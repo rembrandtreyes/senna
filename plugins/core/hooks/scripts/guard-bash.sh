@@ -47,6 +47,8 @@ block() {
 # (gh pr merge), git push -f>/dev/null, (sudo ls).
 # flat joins a line that ends in a backslash to the next. Two backslashes are a backslash, not a
 # continuation, so they are set aside while the joining is done.
+# (bash 5.2 would otherwise read the backslashes in the text put back as escapes.)
+shopt -u patsub_replacement 2>/dev/null || true
 bsnl="\\"$'\n'
 two='\\'; held=$'\001\001'
 flat="${cmd//"$two"/$held}"; flat="${flat//"$bsnl"/ }"; flat="${flat//"$held"/$two}"
@@ -206,6 +208,8 @@ OPT='([[:space:]]+-[^[:space:];&|]+([[:space:]]+[^-[:space:];&|][^[:space:];&|]*
 GIT="git${OPT}[[:space:]]+"
 GHPR="gh${OPT}[[:space:]]+pr${OPT}[[:space:]]+"
 
+# Commands that only carry text: what they are given is a message, a pattern or a file's content.
+TEXTCMD="${GIT}(commit|log|grep|show|diff|tag|notes|blame|add|status|branch)|grep|egrep|fgrep|rg|ag|echo|printf|cat|sed|awk|jq|head|tail|wc|ls|tee"
 # lead <segment> : the segment without leading assignments, shell keywords and wrappers, so its
 # first word is the command. Nothing is cut from its end: a # further on may be inside text that
 # was joined from a quote, with a command on the line after it.
@@ -224,7 +228,8 @@ while IFS= read -r seg; do
   # process: a long file being written has many lines that only contain "rm" or "push".
   seg=" ${seg//(/ } "; seg="${seg//\/rm / rm }"
   case "$seg" in *" rm "*|*git*push*) ;; *) continue ;; esac
-  has_re " $(lead "$seg")" "^ (${GIT}(grep|log)|grep|egrep|fgrep|rg|ag)([[:space:]]|$)" && continue
+  # (Not when a ) follows the word: that is a case label, and a command comes after it.)
+  has_re " $(lead "$seg")" "^ (${GIT}(grep|log)|grep|egrep|fgrep|rg|ag)([[:space:]]+[^)[:space:]]|[[:space:]]*$)" && continue
   # Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
   # without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Only rm's own
   # arguments count, so `find . -exec rm -rf {} +` is not judged by find's dot.
@@ -268,14 +273,17 @@ if is_strict; then
   sw=""
   while IFS= read -r seg; do
     case "$seg" in *git*checkout*|*git*switch*|*git*push*) ;; *) continue ;; esac
-    seg=" $seg "
+    # A trailing comment is cut, and a command that only carries text (a commit message, a note,
+    # a search) is passed over: naming a checkout is not doing one.
+    seg=" $seg "; seg="${seg%% \#*} "
+    has_re " $(lead "$seg")" "^ (${TEXTCMD})([[:space:]]+[^)[:space:]]|[[:space:]]*$)" && continue
     # `git checkout <ref> -- <path>` takes files, not a branch.
-    if has_re "$seg" "[[:space:]]${GIT}(checkout|switch)[[:space:]]" && ! has_re "$seg" '[[:space:]]--[[:space:]]+[^[:space:]]'; then
+    if has_re "$seg" "[[:space:]/]${GIT}(checkout|switch)[[:space:]]" && ! has_re "$seg" '[[:space:]]--[[:space:]]+[^[:space:]]'; then
       # Where it lands: the first word that is no option (after -b or -c that is the new branch).
       t="$(printf '%s' "$seg" | sed -E -e 's/^.*[[:space:]](checkout|switch)[[:space:]]+//' -e 's/^(-[^[:space:]]+[[:space:]]+)*//' -e 's/[[:space:]].*$//')"
       sw=""; for b in $prot; do [ "$t" = "$b" ] && sw="$b"; done
     fi
-    [ -n "$sw" ] && has_re "$seg" "[[:space:]]${GIT}push([[:space:]]|$)" \
+    [ -n "$sw" ] && has_re "$seg" "[[:space:]/]${GIT}push([[:space:]]|$)" \
       && block "switching to protected branch '$sw' and pushing in one command in $(harness_mode) mode"
   done <<SEGS2
 $(segments "$cl")
@@ -321,7 +329,7 @@ if is_strict; then
     [ -n "$s" ] || continue
     # A comment, as far as the next separator.
     case "$s" in '#'*) continue ;; esac
-    has_re " $s" "^ (${GIT}(commit|log|grep|show|diff|tag|notes|blame|add|status|branch)|grep|egrep|fgrep|rg|ag|echo|printf|cat|sed|awk|jq|head|tail|wc|ls|tee)([[:space:]]|$)" && continue
+    has_re " $s" "^ (${TEXTCMD})([[:space:]]|$)" && continue
     s=" $s "
     ss() { has_re "$s" "$1"; }
     # When the segment's command is gh itself, only that command counts, so a title or body that

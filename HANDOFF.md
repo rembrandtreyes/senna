@@ -786,7 +786,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     inside double quotes is blocked in unattended modes when the command is one of the three,
     because the shell would run it; single quotes or a message file avoid it.
 - **Fourth review (a new reviewer with no earlier context, on the full diff at `a049b75`: FIX
-  FIRST, three blockers; then PASS on the fixes), and what changed** (core 0.15.5):
+  FIRST, three blockers; then PASS on the fixes, twice), and what changed** (core 0.15.6):
   - *Blocker: a `)` or a redirect straight after a command's last word got past every rule.*
     `(gh pr merge)`, `(cd ../wt && git push origin main)`, `gh pr ready>/dev/null`, `(rm -rf ~)`
     and `(git clean -fd)` all passed; the last was a regression against main. In the views the
@@ -831,7 +831,14 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     next for the `rm` and push rules either. A heredoc body follows a pipe but not `&&`, `;` or
     `||`, so a commit message from a heredoc that names a command no longer blocks the push
     after it. `(sudo ls)` is seen.
-  - Tests: `guards.sh` 371 checks, `evals.sh` 129, `evidence.sh` 66; 31 more mutations checked
+  - *The reviewer's second PASS, on the full branch at `b4c3c00`, left one should-fix and some
+    nits.* Fixed: a trailing comment that says "switch" or "checkout" no longer hides the
+    branch from the switch rule; a command that only carries text (a commit message, a note, a
+    search) is passed over there, so naming a checkout is not doing one; `git` by its path is
+    seen; a `case` label that is a search word (`grep)`) no longer excuses the command after it;
+    and on bash 5.2 two backslashes stay two in every view (the commit before turned them into
+    one, so a project rule about them stopped matching).
+  - Tests: `guards.sh` 382 checks, `evals.sh` 129, `evidence.sh` 66; 37 more mutations checked
     (one survived at first: the speed check needed 1,500 lines to tell the two filters apart).
   - **Changes to the lists above:** item 2 now also covers a switch and a push in one command
     (still the guard's job alone). Item 8: `$'...'` strings and a `case` pattern at the top level are
@@ -841,4 +848,15 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     `git checkout .` are matched anywhere in the command, so a script that writes a file whose
     text holds one of them is refused (2 of the 12 replay blocks). A heredoc given to python or
     node may run what it holds, and the guard cannot tell a test file from a script, so these
-    three stay strict.
+    three stay strict. (12) The switch rule does not follow an option that takes a value
+    before the branch (`git checkout --conflict merge main`, `git checkout -t origin/main`):
+    that needs git's own option table, and the forms people write are covered. (13) A heredoc
+    body is followed down a pipe to plain commands only, so `cat <<EOF | (echo start; bash)`
+    and `(bash; echo done) <<EOF` pass: grouped receivers are not a shape seen in practice.
+    (14) A quoted option value with a space that is neither `-C` nor a `-c` setting
+    (`git --work-tree="/tmp/a (1)" push --force`) still hides the push: rewriting every quoted
+    value would risk swallowing a script. (15) `gh pr merge --help` is blocked in unattended
+    modes: harmless, and not worth a rule. (16) A file written from a heredoc whose text holds
+    `git checkout main`, with a push later in the same call, is blocked in unattended modes:
+    the view the push rules read does not know heredocs. Write the file in one call and push
+    in the next.

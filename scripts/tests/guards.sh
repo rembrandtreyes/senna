@@ -442,6 +442,19 @@ allowed "auto: a commit message from a heredoc that names the command, then a pu
 blocked "auto: a heredoc fed to bash, with || after it" $'bash <<\'EOF\' || echo failed\ngh pr merge 12\nEOF' auto
 blocked "auto: a heredoc through cat and |& into bash" $'cat <<\'EOF\' |& bash\ngh pr merge 12\nEOF' auto
 blocked "auto: sudo straight after a parenthesis" '(sudo ls)' auto
+# ---- The reviewer's last findings ------------------------------------------------------------
+blocked "auto: a comment that says switch, after a switch to main, then a push" $'git switch main # switch to it\ngit push' auto
+blocked "auto: a comment that says switch branch, after a checkout of main, then a push" $'git checkout main # then switch branch\ngit push' auto
+blocked "auto: checkout -q main, then push" 'git checkout -q main && git push' auto
+blocked "auto: switch -C main, then push HEAD" 'git switch -C main && git push origin HEAD' auto
+blocked "auto: git by its path: checkout main, then push" '/usr/bin/git checkout main && /usr/bin/git push' auto
+allowed "auto: a commit message that names the checkout, then a push" 'git commit -m "docs: run git checkout main first" && git push -u origin HEAD' auto
+allowed "auto: a comment that names the checkout, then a push" $'# never git checkout main in a worktree\ngit push -u origin HEAD' auto
+allowed "auto: a note that names the switch, then a push" 'echo "git switch main" >> notes.txt && git push -u origin HEAD' auto
+allowed "auto: a log search that names the checkout, then a push" 'git log --grep "git checkout main" --oneline && git push -u origin HEAD' auto
+blocked "a force push behind a case label that is a search word" $'case "$1" in\n  grep) git push --force origin feat ;;\nesac'
+HARNESS_EXTRA_BLOCK_REGEX='x\\\\y' bash_guard 'echo x\\y'
+ok "a project rule about two backslashes still matches them" '[ "$code" -eq 2 ]'
 # The hook has ten seconds and fails closed, so a long script must not run it out of time.
 long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"
 t0="$(date +%s)"; bash_guard "$long" auto; t1="$(date +%s)"
