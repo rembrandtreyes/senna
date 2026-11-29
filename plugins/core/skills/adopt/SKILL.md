@@ -52,7 +52,9 @@ One row per skill, then stop for the user:
 ## 3. Approve, one by one
 Ask about each skill: adopt as proposed, adopt at another step, or skip. Record only a yes:
 `team-skills.sh add <skill dir> <step> [paths]`. In parallel or auto mode, or whenever nobody is
-there to answer, stop after the proposal: never approve on the user's behalf.
+there to answer, stop after the proposal: never approve on the user's behalf. The script refuses
+`add` in those modes for the same reason. If the user wants none of them, run
+`team-skills.sh init`: it records an empty map, so the session start stops mentioning them.
 
 A `changed` skill is the same decision again. Show what changed
 (`git diff`/`git log -p -- <path>` when the repo tracks it), and re-adopt only on a yes.
@@ -70,8 +72,9 @@ A `changed` skill is the same decision again. Show what changed
   step ran and its adopted skill never loaded, the gate asks once. `HARNESS_TEAM_SKILLS_GATE=off`
   turns that off.
 - `.agents/skills/` is not a folder Claude Code loads; those skills are read by path.
-- Undo: `team-skills.sh remove <name>`. To stop the "this repo has skills" line without adopting
-  any, adopt nothing and the empty map stays quiet.
+- Undo: `team-skills.sh remove <name>`.
+- A map that the repo commits is not an approval: git tracks it, so senna ignores it and the
+  session start says so. Review those skills here and adopt the ones the user agrees to.
 
 A loaded skill is not a better result: whether adoption earns its tokens is for the replay eval
 (`evals/` in the senna repo) to show, on this repo's own tickets.

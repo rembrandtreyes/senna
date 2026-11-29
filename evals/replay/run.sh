@@ -13,7 +13,9 @@
 # A real run costs money and time (cases x arms x runs sessions on your Claude account) and lets
 # each session run shell commands in a throwaway copy of the repo. Results land in
 # evals/replay/results/<timestamp>/ (ignored by git): runs.jsonl, summary.md, and per run the
-# transcript, the patch and the grader's output. Work trees are built outside this checkout.
+# transcript, the patch and the grader's output. Each work tree is built in its own temp folder,
+# outside this checkout, and removed once graded (KEEP=1 keeps them, hidden tests included, so
+# do not use it for a run whose results you mean to count).
 # Exit 0 = ran (or self-test passed), 1 = a case is invalid or a run could not start, 2 = usage.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -92,7 +94,7 @@ grade() {
   : > "$log" 2>/dev/null || log=/dev/null
   for t in $(cfg "$1" TESTS); do
     echo "== $t" >> "$log"
-    (cd "$2" && with_timeout 600 bash "$t") >> "$log" 2>&1 || rc=1
+    (cd "$2" && with_timeout 600 env -u KEEP bash "$t") >> "$log" 2>&1 || rc=1
   done
   return $rc
 }
@@ -175,13 +177,13 @@ done
 [ -n "$out" ] || out="$here/results/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out/runs" || exit 1
 out="$(cd "$out" && pwd)"
-# Work trees and the plugin copy live outside this checkout: these cases are senna's own PRs, so
-# this checkout, and the plugins the senna arm loads, hold the answers. Each run's transcript is
-# then checked for tool calls that name either place (see answer_reads in run_one).
-workroot="$(mktemp -d "${TMPDIR:-/tmp}/replay-work.XXXXXX")" || exit 1
-trap '[ -n "${KEEP:-}" ] || rm -rf "$workroot"' EXIT
-[ -n "${KEEP:-}" ] && echo "replay: work trees kept in $workroot"
-plug="$workroot/plugins"; mkdir -p "$plug" "$workroot/w"
+# These cases are senna's own PRs, so this checkout, and the plugins the senna arm loads, hold
+# the answers. Every run gets its own temp folder with nothing beside it, the plugin copy sits in
+# another, and audit.sh checks each transcript for a tool call that names the checkout, reads the
+# plugin copy, or names another run's folder. A case whose answer senna's own hooks produce in
+# the work tree carries SENNA_TAINT in its case.env: its senna runs are reported and not counted.
+plug="$(mktemp -d "${TMPDIR:-/tmp}/replay-plugins.XXXXXX")" || exit 1
+trap '[ -n "${KEEP:-}" ] || rm -rf "$plug"' EXIT
 for p in $plugins; do cp -R "$root/plugins/$p" "$plug/$p" || exit 1; done
 # Installed copies of senna's plugins are switched off in both arms, so "plain" is plain and
 # "senna" is this checkout.
@@ -191,14 +193,18 @@ footer='
 Work in this repository only. There is no remote: do not push or open a pull request. Stop when the change is complete and you have checked it.'
 
 run_one() {
-  local id="$1" arm="$2" n="$3" work rd t0 t1 rc res p f calls
-  local added deleted files checks=false resolved=false answer_reads=0 checkout_reads=0
-  work="$workroot/w/$id-$arm-$n"; rd="$out/runs/$id-$arm-$n"; mkdir -p "$rd"
+  local id="$1" arm="$2" n="$3" parent work rd t0 t1 rc res p aud taint=""
+  local added deleted files checks=false retried=false resolved=false
+  parent="$(mktemp -d "${TMPDIR:-/tmp}/replay-run.XXXXXX")" || { echo "replay: no temp folder for $id $arm $n" >&2; return 1; }
+  work="$parent/repo"; rd="$out/runs/$id-$arm-$n"; mkdir -p "$rd"
   tree_at "$(cfg "$id" BASE)" "$work" || { echo "replay: could not build $work" >&2; return 1; }
   set -- -p --output-format stream-json --verbose --max-turns "$max_turns" --permission-mode acceptEdits \
     --allowedTools "Bash Read Edit Write Glob Grep Agent Task Skill TodoWrite" --settings "{\"enabledPlugins\":$off}"
   [ -n "$model" ] && set -- "$@" --model "$model"
-  if [ "$arm" = senna ]; then for p in $plugins; do set -- "$@" --plugin-dir "$plug/$p"; done; fi
+  if [ "$arm" = senna ]; then
+    for p in $plugins; do set -- "$@" --plugin-dir "$plug/$p"; done
+    taint="$(cfg "$id" SENNA_TAINT)"
+  fi
   t0="$(date +%s)"
   (cd "$work" && { cat "$cases_dir/$id/ticket.md"; printf '%s\n' "$footer"; } \
     | with_timeout "$timeout_s" claude "$@" > "$rd/transcript.jsonl" 2> "$rd/stderr.txt")
@@ -209,37 +215,39 @@ run_one() {
   added="$(cd "$work" && git diff --cached --numstat HEAD | awk '{a += $1} END {print a + 0}')"
   deleted="$(cd "$work" && git diff --cached --numstat HEAD | awk '{d += $2} END {print d + 0}')"
   files="$(cd "$work" && git diff --cached --name-only HEAD | grep -c .)"
-  (cd "$work" && with_timeout 900 bash scripts/validate.sh) > "$rd/validate.txt" 2>&1 && checks=true
+  # The repo's own checks, as the run left it. Run a second time on failure: with several
+  # sessions sharing a machine a fixture test can fail once for no reason of the change's.
+  # (KEEP is this runner's own switch; the repo's tests read it too, so it is not passed on.)
+  vrun() { (cd "$work" && with_timeout 900 env -u KEEP bash scripts/validate.sh) > "$rd/validate.txt" 2>&1; }
+  if vrun; then checks=true; elif vrun; then checks=true; retried=true; fi
   place_hidden "$id" "$work" && grade "$id" "$work" "$rd/grade.txt" && resolved=true
 
-  # Contamination check. answer_reads: tool calls (other than loading a skill) that name the
-  # plugin copy's version of a file the real PR changed. checkout_reads: any that name this
-  # checkout. A run with either is reported and left out of the resolved counts.
-  calls="$(jq -r 'select(.type == "assistant") | .message.content[]? | select(.type == "tool_use" and .name != "Skill") | .input | tostring' \
-    "$rd/transcript.jsonl" 2>/dev/null)"
-  for f in $(git -C "$repo" diff --name-only "$(cfg "$id" BASE)" "$(cfg "$id" MERGE)" -- plugins/ | sed 's|^plugins/||'); do
-    answer_reads=$((answer_reads + $(printf '%s\n' "$calls" | grep -cF -- "$plug/$f")))
-  done
-  checkout_reads="$(printf '%s\n' "$calls" | grep -cF -- "$root/")"
-  res="$(jq -c 'select(.type == "result")' "$rd/transcript.jsonl" 2>/dev/null | tail -n 1)"
+  aud="$("$here/audit.sh" "$rd/transcript.jsonl" "$work" "$plug" "$root" 2>/dev/null)"
+  [ -n "$aud" ] || aud='{"checkout_reads":0,"plugin_reads":0,"outside_reads":0,"skill_calls":0,"agent_calls":0,"hook_blocks":0,"audit_failed":true}'
+  res="$(jq -Rc 'fromjson? | select(.type == "result")' "$rd/transcript.jsonl" 2>/dev/null | tail -n 1)"
   [ -n "$res" ] || res='{}'
   jq -cn --arg case "$id" --arg arm "$arm" --argjson run "$n" --argjson exit "$rc" --argjson wall "$((t1 - t0))" \
-    --argjson resolved "$resolved" --argjson checks "$checks" --argjson added "$added" --argjson deleted "$deleted" \
-    --argjson files "$files" --argjson ar "$answer_reads" --argjson cr "${checkout_reads:-0}" --argjson res "$res" --arg pr "$(cfg "$id" PR)" '
-    {case: $case, pr: $pr, arm: $arm, run: $run, resolved: $resolved, checks_green: $checks,
+    --argjson resolved "$resolved" --argjson checks "$checks" --argjson retried "$retried" --argjson added "$added" \
+    --argjson deleted "$deleted" --argjson files "$files" --argjson aud "$aud" --arg taint "$taint" \
+    --argjson res "$res" --arg pr "$(cfg "$id" PR)" '
+    {case: $case, pr: $pr, arm: $arm, run: $run, resolved: $resolved, checks_green: $checks, checks_retried: $retried,
      lines_added: $added, lines_deleted: $deleted, files_changed: $files,
      cost_usd: ($res.total_cost_usd // null), turns: ($res.num_turns // null),
      duration_s: (if $res.duration_ms then ($res.duration_ms / 1000 | floor) else $wall end),
      output_tokens: ($res.usage.output_tokens // null),
      input_tokens: (if $res.usage then (($res.usage.input_tokens // 0) + ($res.usage.cache_creation_input_tokens // 0) + ($res.usage.cache_read_input_tokens // 0)) else null end),
-     session_error: ($res.is_error // ($exit != 0)), claude_exit: $exit,
-     answer_reads: $ar, checkout_reads: $cr, contaminated: ($ar + $cr > 0)}' > "$rd/result.json"
+     session_error: ($res.is_error // ($exit != 0)), claude_exit: $exit, tainted: (if $taint == "" then null else $taint end)}
+    + $aud
+    | .contaminated = ((.checkout_reads + .plugin_reads + .outside_reads) > 0 or .tainted != null or (.audit_failed // false))' > "$rd/result.json"
   printf '%s %-6s run %s: %s\n' "$id" "$arm" "$n" "$(jq -r '"resolved=\(.resolved) checks=\(.checks_green) cost=\(.cost_usd) turns=\(.turns) \(.duration_s)s contaminated=\(.contaminated)"' "$rd/result.json")"
-  [ -n "${KEEP:-}" ] || rm -rf "$work"
+  # The tree goes as soon as it is graded: a finished tree holds the hidden tests.
+  if [ -n "${KEEP:-}" ]; then echo "replay: kept $work"; else rm -rf "$parent"; fi
 }
 
 echo "replay: $((n_cases * n_arms * runs)) run(s) into $out (jobs $jobs${model:+, model $model})"
-{ echo "claude: $(claude --version 2>/dev/null)"; echo "model: ${model:-session default}"; echo "senna: $(git -C "$root" rev-parse --short HEAD 2>/dev/null) plugins: $plugins"
+{ echo "claude: $(claude --version 2>/dev/null)"; echo "model asked for: ${model:-session default}"
+  echo "senna: $(git -C "$root" rev-parse --short HEAD 2>/dev/null), $(git -C "$root" status --porcelain -- plugins 2>/dev/null | grep -c .) uncommitted change(s) under plugins/"
+  for p in $plugins; do echo "plugin $p: $(jq -r '.version // "?"' "$root/plugins/$p/.claude-plugin/plugin.json" 2>/dev/null)"; done
   echo "arms: $arms  runs: $runs  max_turns: $max_turns  timeout_s: $timeout_s"; echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } > "$out/meta.txt"
 active=0
 for id in $ids; do for a in $(printf '%s' "$arms" | tr ',' ' '); do
@@ -252,5 +260,11 @@ for id in $ids; do for a in $(printf '%s' "$arms" | tr ',' ' '); do
   done
 done; done
 wait
-cat "$out"/runs/*/result.json > "$out/runs.jsonl" 2>/dev/null
+first="$(find "$out/runs" -name transcript.jsonl | LC_ALL=C sort | head -n 1)"
+[ -n "$first" ] && echo "model served: $(jq -Rr 'fromjson? | select(.type == "system" and .subtype == "init") | .model' "$first" 2>/dev/null | head -n 1)" >> "$out/meta.txt"
+: > "$out/runs.jsonl"
+for f in "$out"/runs/*/result.json; do [ -f "$f" ] && cat "$f" >> "$out/runs.jsonl"; done
 "$here/summarize.sh" "$out/runs.jsonl" > "$out/summary.md" && cat "$out/summary.md"
+# A run that could not start leaves no record; that is a failure of the run, not a result.
+expected=$((n_cases * n_arms * runs)); got="$(grep -c . "$out/runs.jsonl")"
+if [ "$got" -lt "$expected" ]; then echo "replay: $((expected - got)) of $expected run(s) left no result" >&2; exit 1; fi

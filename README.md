@@ -63,8 +63,8 @@ with you, so you never ship alone.
 - **`/adopt`** brings a team's own skills into senna's steps without copying them. It finds the
   skills a repo already has (`.claude/skills`, `.agents/skills`, a team plugin), shows what each
   would run, proposes a step for each (plan, build, verify, review, ship), and records only the
-  ones you approve, each pinned to a hash of its files. From then on a step loads its skills
-  before senna's own instructions, the team's conventions win where the two differ, a skill whose
+  ones you approve, each pinned to a hash of its files. From then on each step is handed its
+  skills to load first, the team's conventions win where the two differ, a skill whose
   files changed is not trusted until you re-approve it, and a gate asks once if a step finished
   without its skill. The map stays on your machine (`.harness/team-skills.json`, never
   committed). senna's guards and review gate stay on whatever a skill says.
@@ -207,17 +207,22 @@ It sets `HARNESS_MODE=auto` and lets `/send-it` push the current feature branch
 (`git push -u origin HEAD`) and open a **draft** PR (`gh pr create --draft ...`), once the task
 is complete. You read the draft and mark it ready; an unattended run never does. Two layers
 hold that:
-- The template's deny rules, which apply in every permission mode: force pushes, pushes to a
-  protected branch, `gh pr ready` and `gh pr merge`.
+- The template's deny rules, which apply in every permission mode: force pushes, pushes that
+  name a protected branch, `gh pr ready` and `gh pr merge`.
 - The Bash guard, in `parallel` and `auto` modes: the same, plus any `gh pr create` that doesn't
-  start with `--draft`. Permission rules can't express "without `--draft`", and in a live run in
-  Claude Code's auto permission mode with the template and no senna hooks, a non-draft
-  `gh pr create` was let through. So the guard is the layer that keeps PRs as drafts; where
-  senna's hooks don't run (a cloud session, a managed-hooks lock), only the deny rules remain.
+  start with `--draft`, and a push made while a protected branch is checked out (the template
+  pre-allows `git push origin HEAD`, and no permission rule can tell which branch `HEAD` is).
+  Permission rules can't express "without `--draft`" either: in a live run in Claude Code's
+  auto permission mode with the template and no senna hooks, a non-draft `gh pr create` was let
+  through. So the guard is the layer that keeps PRs as drafts; where senna's hooks don't run (a
+  cloud session, a managed-hooks lock), only the deny rules remain.
+
+Both layers stop the commands an agent writes. Neither is a wall against a command hidden on
+purpose, such as a script written to disk and run later.
 
 Claude Code's auto permission mode drops allow rules for package-manager run commands
 (`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`
-stay. `scripts/tests/live/unattended.sh` re-checks all of this in real sessions. Set
+stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
 ## Make it yours

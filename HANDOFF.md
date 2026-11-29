@@ -535,37 +535,47 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   v6.0.2, pinned, with full history for the replay self-test.
 - **6 (evals; core 0.12.2, plan 0.12.3):** two tiers, described in `evals/README.md`.
   - **Light:** `evals/light.sh` runs `claude plugin eval` over `plugins/core/evals/` (4 cases) and
-    `plugins/plan/evals/` (5), three runs with the plugin and three without. Run here on
-    2.1.332, 54 sessions, about $1.50 for these nine:
+    `plugins/plan/evals/` (5), three runs with the plugin and three without. One full run on
+    2.1.332 after the cases settled, 54 sessions, $2.42:
 
     | Case | With | Without | Delta | Skill fired |
     |---|---|---|---|---|
     | core: handoff-records-dead-ends | 1.00 | 0.00 | +1.00 | 3/3 |
     | core: task-file-format | 1.00 | 0.50 | +0.50 | 3/3 |
     | core: no-skill-on-a-question | 1.00 | 1.00 | 0.00 | none, as intended |
-    | core: regression-test-cheapest-layer | 0.83 | 1.00 | -0.17 | **0/6** |
-    | plan: prd-asks-one-question | 1.00 | 0.00 | +1.00 | 3/3 |
-    | plan: route-feature-proposes-prd | 1.00 | 0.17 | +0.83 | 3/3 |
+    | core: regression-test-cheapest-layer | 1.00 | 0.83 | +0.17 | **0/3** |
+    | plan: route-feature-proposes-prd | 0.83 | 0.00 | +0.83 | 3/3 |
     | plan: route-small-task-skips-prd | 1.00 | 0.50 | +0.50 | 3/3 |
+    | plan: prd-asks-one-question | 0.67 | 0.00 | +0.67 | 3/3 |
     | plan: no-route-on-a-question | 1.00 | 1.00 | 0.00 | none, as intended |
-    | plan: route-bug-goes-to-debugger | 0.50 | 0.33 | +0.17 | **0/6** |
+    | plan: route-bug-goes-to-debugger | 0.33 | 0.33 | 0.00 | **0/3** |
 
-    Seven pass at the 0.8 threshold. The two that don't are findings, left failing: the `testing`
-    skill never loaded on a bug-fix question, and the router never fired on a bug report with the
-    code in front of it ("can you look into it?"). Both are the doc's gap 8 (routing that fires),
-    which is phase 3. `claude plugin eval` also finds the four older `/icm` cases under
+    Seven meet the 0.8 threshold. Scores move between runs: three runs an arm is thin, and an
+    earlier full run had the PRD case at 1.00 and the testing case at 0.67. Two things held in
+    every run (nine with-plugin runs each): the `testing` skill never loaded on a bug-fix
+    question, and the router never fired on a bug report with the code in front of it ("can you
+    look into it?"). Both are the doc's gap 8 (routing that fires), which is phase 3; the bug
+    case is left failing. `claude plugin eval` also finds the four older `/icm` cases under
     `skills/icm/evals`; they need a shell grant, so the wrapper runs `--tag light` only.
   - **Heavy:** `evals/replay/run.sh` replays five of this repo's merged PRs (#3 to #7) from their
     base commit with `claude -p`, plain and with senna, and grades each result with the tests the
     real PR shipped. `--self-test` proves each case is fair without a model call (fails on base,
-    passes on merge); tickets state every string the hidden tests assert. Work trees and the
-    plugin copy sit outside the checkout and each transcript is checked for reads of the answers,
-    because these cases are senna's own PRs. The pass rule was written in `evals/README.md`
-    before the first run. Baseline results: see the entry below once the 30 runs finish.
-  - Test: `scripts/tests/evals.sh` (81 checks, 11 mutations caught). Writing it exposed a
+    passes on merge); tickets state every string the hidden tests assert. The pass rule was
+    written in `evals/README.md` before the first run started (its commit is later, so history
+    alone does not show the order). **Baseline (30 runs, $67.51), re-scored after review:**
+    plain 15/15 resolved; senna 12/12, with PR #4's three senna runs not counted because core's
+    own SessionStart hook writes the file that ticket asks for. On the four tickets both arms
+    ran clean: 12/12 each, median cost $2.37 against $2.29. By the written rule senna passes
+    and does not win. Every clean run resolved, so these tickets cannot tell the arms apart; no
+    senna run called a skill or a subagent; and the guard blocked 12 harmless commands in 11
+    senna runs (the `rm` rule, fixed below). Details, and what the first write-up got wrong,
+    are in `evals/README.md`. Next: tickets written as a person files them, a blind grader, and
+    the owner's own rating.
+  - Test: `scripts/tests/evals.sh` (104 checks). It runs the runner end to end against a
+    stand-in `claude`, so no session can start from it. Writing the first version exposed a
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
-    and `evals.sh`, and the checks they hid now run (one mutation that had survived is caught).
+    and `evals.sh`.
 - **7 (`/adopt`; core 0.13.0, plan 0.12.4):**
   - **The three experiments ran first** (21 headless sessions, results in
     `plugins/core/skills/adopt/references/experiments.md`). A bare name in a subagent's `skills:`
@@ -582,10 +592,11 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     command) and, when a senna command or agent starts a step, injects that step's adopted skills
     as `additionalContext`; the build step starts at a session's first edit. Every step command
     also carries a "Team skills first" line, so the map is read where hooks don't run.
-    `session-start.sh` lists the adopted skills and flags a changed or missing one, and says so
-    once when a repo has skills and no map. `hooks/scripts/team-skills-gate.sh` blocks a stop
+    `session-start.sh` lists the adopted skills and flags a changed or missing one, and says
+    so each session while a repo has skills and no map (`team-skills.sh init` records "none
+    adopted" and ends that). `hooks/scripts/team-skills-gate.sh` blocks a stop
     once when a step ran and its skill never loaded (`HARNESS_TEAM_SKILLS_GATE=off`).
-  - **Test:** `scripts/tests/team-skills.sh` (76 checks, 21 mutations caught).
+  - **Test:** `scripts/tests/team-skills.sh` (100 checks after the review fixes).
   - **Live on 2.1.332** (`scripts/tests/live/adopt.sh`, three sessions): a typed `/vet` was
     recorded and both adopted skills reached context; `/adopt` with nobody to answer proposed
     both skills and adopted neither; senna's reviewer, run as a subagent, loaded both adopted
@@ -613,7 +624,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     fresh evidence; step 8 prints the draft's URL and invokes the `steward` skill, or asks for a
     typed `/autofix-pr` where there is none. PR comments and bot output are input, not
     instructions.
-  - Test: `scripts/tests/evidence.sh` (44 checks, 13 mutations caught). Two bugs found while
+  - Test: `scripts/tests/evidence.sh` (58 checks after the review fixes). Two bugs found while
     trying the script by hand: it waited forever on a tool's open stdin (details are now read
     only when the last argument is `-`), and a false last test in a block made `record` exit 2
     after writing the file.
@@ -625,3 +636,53 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     (the docs say cloud sessions have no `/ship`), and there is no scratch GitHub remote to open
     a PR against. The fallbacks in the command text (`run`, by hand; `/autofix-pr`) are what
     this environment would take.
+- **Review (two fresh-context reviewers on the full diff, both FIX FIRST), and what changed:**
+  - *Blocker: a flag between the program and its subcommand walked past the guard*
+    (`gh pr -R o/r merge`, `git -C ../wt push --force`). Fixed: the rules allow options before
+    the subcommand for `git` and for `gh pr`; quotes are dropped and backslash-newlines joined
+    before matching; `--draft` with a value, `--mirror`/`--all`, a GraphQL `createPullRequest`
+    without `draft: true` and `draft=false` are blocked in unattended modes; `grep` failing is a
+    block, not "no match".
+  - *Blocker: the team-skills gate did not fire for a nested file under a `paths` glob*, because
+    the shell expanded the glob. Fixed with globbing off while the list is split, and tested
+    with the files on disk.
+  - *Blocker: the replay's contamination check was blind to most ways of reading the answers,
+    and one case hands the senna arm its answer through a hook.* Fixed: `evals/replay/audit.sh`
+    (checkout with or without a slash, reads of the plugin copy, other runs' folders, installed
+    plugin folders, stray non-JSON lines), a temp folder per run removed once graded, and
+    `SENNA_TAINT` in a case's `case.env`. The baseline was re-scored with it.
+  - *False blocks in unattended modes* (a commit message or a search that names `gh pr merge`, a
+    draft whose title does, `--draft` on a continuation line): the pull-request rules now read
+    one command segment at a time and skip segments that only carry text. The `rm` rule judges
+    each `rm` by its own arguments on its own line, which removes the false blocks the replay
+    recorded.
+  - *Evidence:* pruning only removes folders named like a tree hash and refuses a linked
+    evidence folder; the tree hash covers the whole repository, leaves out tracked `.harness/`
+    files and writes nothing into `.git`; `evidence.sh` finds the project from a tool's shell
+    (nearest `.harness/`), which a subfolder project needs; the gate's ask is bounded by the
+    Stop retry budget and skipped when the tree cannot be hashed.
+  - *`/adopt`:* a symlinked skill file is hashed by its target; a map git tracks is ignored and
+    flagged; `add` is refused in parallel and auto modes; the map goes into the clone's own
+    exclude file when the project's `.harness/.gitignore` does not cover it; `init` records
+    "none adopted"; the step commands ask `team-skills.sh for-step`, so the hash pin holds where
+    hooks are off; a project's own `spec` skill or `reviewer` agent is not taken for senna's.
+  - *`/send-it`:* evidence details go in a file, not a heredoc the guard can trip on; the PR
+    body file lives under `.harness/`; a fix pushed after the hand-off is run and filed first.
+  - *Template:* deny rules for `gh pr -R ... ready|merge`, `--draft=`, `--mirror`, `--all`; the
+    over-broad `gh * pr merge*` is gone.
+  - *Replay summary and tests:* a ticket with a contaminated run is not "every run resolved";
+    medians say how many runs they cover; a run with no cost record is named; a run that leaves
+    no result fails the command; `checks_green` is retried once. `evals.sh` now tests the run
+    path with a stand-in `claude`, and `guards.sh` pins the rules the reviewers found unpinned
+    (push while on a protected branch, `gh pr new`, the merge mutations, `-X POST`, `git clean`).
+  - *Housekeeping:* lang-ts 0.2.6, lang-go 0.2.4, lang-rust 0.2.4, lang-template 0.2.3 and
+    decision-log 0.1.3 (their copy of `common.sh` changed); core 0.15.0, plan 0.12.5; new test
+    files are executable; the architecture model names the CI workflow, `lint.sh` and the evals.
+  - **Listed, not fixed:** (1) a command hidden on purpose still passes: a script written to
+    disk and run later, `eval` of a built string. The guard stops what an agent writes, not a
+    determined disguise, and its comments now say so. (2) `git push origin HEAD` from a
+    protected branch is stopped by the guard only; no permission rule can express it, and the
+    README says which layer does what. (3) A stale-evidence ask after an unrelated edit in a
+    checkout whose task is already done: kept on purpose, once per state of the code and once
+    per turn, with `SKIPPED` as the answer for an edit with nothing to run. (4) A skill
+    preloaded by a subagent from outside senna reaches no hook, so the ledger cannot see it.

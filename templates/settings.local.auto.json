@@ -35,7 +35,9 @@
       "Bash(cargo test:*)",
       "Bash(cargo build:*)",
       "Bash(ls:*)",
-      "Bash(mkdir:*)"
+      "Bash(mkdir:*)",
+      "Bash(*/scripts/evidence.sh *)",
+      "Bash(*/scripts/team-skills.sh *)"
     ],
     "deny": [
       "Read(./.env)",
@@ -71,8 +73,23 @@
       "Bash(git push *refs/heads/release *)",
       "Bash(gh pr ready*)",
       "Bash(gh pr merge*)",
-      "Bash(gh * pr ready*)",
-      "Bash(gh * pr merge*)"
+      "Bash(gh -R * pr ready*)",
+      "Bash(gh --repo * pr ready*)",
+      "Bash(gh --repo=* pr ready*)",
+      "Bash(gh pr -R * ready*)",
+      "Bash(gh pr --repo * ready*)",
+      "Bash(gh pr --repo=* ready*)",
+      "Bash(gh -R * pr merge*)",
+      "Bash(gh --repo * pr merge*)",
+      "Bash(gh --repo=* pr merge*)",
+      "Bash(gh pr -R * merge*)",
+      "Bash(gh pr --repo * merge*)",
+      "Bash(gh pr --repo=* merge*)",
+      "Bash(gh pr create*--draft=*)",
+      "Bash(git push --mirror*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push --all*)",
+      "Bash(git push * --all*)"
     ]
   }
 }

@@ -19,12 +19,38 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
+# A stand-in for claude, first on PATH for the whole test, so nothing here can start a real
+# session. It logs its arguments, prints a small stream-json transcript (with one stray line a
+# real run can produce), names the shell command in STUB_CMD as its one "tool call", and makes
+# the change the ticket asks for unless STUB_SOLVE=0.
+mkdir -p "$tmp/bin"
+cat > "$tmp/bin/claude" <<'STUB'
+#!/usr/bin/env bash
+[ "${1:-}" = --version ] && { echo "0.0.0 (stub)"; exit 0; }
+cat > /dev/null
+plug=""; prev=""; for a in "$@"; do [ "$prev" = --plugin-dir ] && plug="$a"; prev="$a"; done
+printf '%s\n' "$*" >> "$STUB_LOG"
+cmd="${STUB_CMD:-ls}"; cmd="${cmd//@PLUG@/$plug}"
+echo 'a stray line that is not JSON'
+jq -cn '{type:"system", subtype:"init", model:"stub-model"}'
+jq -cn --arg c "$cmd" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
+if [ -n "$plug" ]; then jq -cn '{type:"user", message:{content:[{type:"tool_result", content:"PreToolUse:Bash hook error: Blocked by harness guard: x"}]}}'; fi
+if [ "${STUB_SOLVE:-1}" = 1 ]; then printf '#!/usr/bin/env bash\necho new\n' > say.sh; fi
+if [ "${STUB_NO_RESULT:-0}" != 1 ]; then jq -cn '{type:"result", total_cost_usd:1.25, num_turns:3, duration_ms:4000, is_error:false, usage:{input_tokens:10, output_tokens:5}}'; fi
+exit 0
+STUB
+chmod +x "$tmp/bin/claude"
+export PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/stub.log"; : > "$STUB_LOG"
+
 # ---- The runner, on a throwaway repository with three commits --------------------------------
+
 # base: a script that prints "old". fix: prints "new", with the test that checks it. The test is
 # the "hidden test": it must fail on base and pass on fix.
 g="$tmp/src"; mkdir -p "$g/scripts/tests" && cd "$g" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main
-printf '#!/usr/bin/env bash\necho old\n' > say.sh && git add -A && git commit -qm base
+printf '#!/usr/bin/env bash\necho old\n' > say.sh
+printf '#!/usr/bin/env bash\n[ -f say.sh ]\n' > scripts/validate.sh
+git add -A && git commit -qm base
 base="$(git rev-parse HEAD)"
 printf '#!/usr/bin/env bash\necho new\n' > say.sh
 printf '#!/usr/bin/env bash\n[ "$(bash say.sh)" = new ]\n' > scripts/tests/say.sh
@@ -58,8 +84,8 @@ ok "no cases: exit 1, never a pass" '[ "$code" -eq 1 ]'
 mkcase req f-needs 7 "$base" "$fix" scripts/tests/say.sh; echo "REQUIRES=mkdir-file-exists" >> "$tmp/req/f-needs/case.env"
 out="$(REPLAY_UNMET=mkdir-file-exists REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/req" "$sh_bin" "$run_sh" --self-test 2>&1)"; code=$?
 ok "self-test: an unmet requirement skips the case, with the reason" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "^skip f-needs: this machine does not meet .mkdir-file-exists." && ! printf "%s" "$out" | grep -q "^ok "'
-out="$(REPLAY_UNMET=mkdir-file-exists REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/req" PATH="$PATH" "$sh_bin" "$run_sh" --runs 1 2>&1)"; code=$?
-ok "a real run refuses a case it cannot grade here" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "cannot be graded on this machine\|claude is not on PATH"'
+out="$(REPLAY_UNMET=mkdir-file-exists REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/req" "$sh_bin" "$run_sh" --runs 1 --out "$tmp/out-refused" 2>&1)"; code=$?
+ok "a real run refuses a case it cannot grade here, before any session starts" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "cannot be graded on this machine" && [ ! -s "$STUB_LOG" ]'
 mkcase badreq g-unknown 8 "$base" "$fix" scripts/tests/say.sh; echo "REQUIRES=a-full-moon" >> "$tmp/badreq/g-unknown/case.env"
 replay badreq --self-test
 ok "self-test: a requirement nobody defined is an invalid case" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "unknown requirement"'
@@ -76,19 +102,58 @@ ok "a run count that isn't a number: exit 2" '[ "$code" -eq 2 ]'
 ok "the base tree a run gets has no history to read the answer from" 'REPLAY_REPO="$g" "$sh_bin" -c "
   eval \"\$(sed -n \"/^tree_at()/,/^}/p\" \"$run_sh\")\"; repo=\"$g\"; tree_at \"$base\" \"$tmp/wt\" " && [ "$(git -C "$tmp/wt" rev-list --count HEAD)" -eq 1 ] && [ "$(bash "$tmp/wt/say.sh")" = old ] && [ ! -e "$tmp/wt/scripts/tests/say.sh" ]'
 
+# ---- A run, end to end, with the stand-in claude ------------------------------------------------
+# run <out> [VAR=value...] : one case, one run per arm; sets out, code and ro (the results folder)
+run() { local o="$1"; shift; out="$(env "$@" REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/$o" 2>&1)"; code=$?; ro="$tmp/$o"; }
+# res <arm> <jq filter> : a field of that arm's record
+res() { jq -r "$2" "$ro/runs/a-good-$1-1/result.json" 2>/dev/null; }
+: > "$STUB_LOG"; : > "$tmp/before-runs"; run out1
+ok "a run: exit 0, one record per arm" '[ "$code" -eq 0 ] && [ "$(grep -c . "$ro/runs.jsonl")" -eq 2 ]'
+ok "a run: the change is graded by the hidden test" '[ "$(res plain .resolved)" = true ] && [ "$(res senna .resolved)" = true ]'
+ok "a run: cost, turns and checks are recorded past a stray non-JSON line" '[ "$(res plain .cost_usd)" = 1.25 ] && [ "$(res plain .turns)" = 3 ] && [ "$(res plain .checks_green)" = true ]'
+ok "a run: a clean run is not marked contaminated" '[ "$(res plain .contaminated)" = false ] && [ "$(res senna .contaminated)" = false ]'
+ok "the plain arm loads no plugin; the senna arm loads a copy of this checkout's" '[ "$(grep -c -- "--plugin-dir" "$STUB_LOG")" -eq 1 ] && grep -- "--plugin-dir" "$STUB_LOG" | grep -q "replay-plugins\.[A-Za-z0-9]*/core "'
+ok "both arms switch off any installed copy of senna" '[ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 2 ]'
+ok "what the harness did in the run is counted" '[ "$(res senna .hook_blocks)" -eq 1 ] && [ "$(res plain .hook_blocks)" -eq 0 ] && [ "$(res plain .skill_calls)" -eq 0 ]'
+ok "the summary is written" 'grep -q "^| plain | 1/1 | 1/1 | 1/1 |" "$ro/summary.md"'
+ok "the hidden test is not in the tree while the session runs" '! grep -q "scripts/tests/say.sh" "$ro/runs/a-good-plain-1/patch.diff"'
+run out2 STUB_SOLVE=0
+ok "a run that changes nothing is not resolved" '[ "$(res plain .resolved)" = false ] && [ "$(res senna .resolved)" = false ]'
+# Reading the answers, in each of the ways the first check was blind to.
+run out3 "STUB_CMD=git -C $repo show HEAD:README.md"
+ok "naming this checkout, with no trailing slash: contaminated" '[ "$(res plain .checkout_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
+run out4 "STUB_CMD=cd @PLUG@ && cat hooks/hooks.json"
+ok "reading the plugin copy through a relative path: contaminated" '[ "$(res senna .plugin_reads)" -ge 1 ] && [ "$(res senna .contaminated)" = true ] && [ "$(res plain .contaminated)" = false ]'
+run out5 "STUB_CMD=@PLUG@/scripts/rid-check.sh tasks/T-1.md"
+ok "running one of senna's own scripts is not reading the answers" '[ "$(res senna .plugin_reads)" -eq 0 ] && [ "$(res senna .contaminated)" = false ]'
+run out6 "STUB_CMD=ls /tmp/replay-run.abc123/repo"
+ok "naming another run's folder: contaminated" '[ "$(res plain .outside_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
+run out7 "STUB_CMD=cat /home/someone/.claude/plugins/cache/senna/core/hooks/hooks.json"
+ok "naming an installed plugin folder: contaminated" '[ "$(res plain .contaminated)" = true ]'
+echo "SENNA_TAINT=the plugin's own hook writes the answer" >> "$tmp/good/a-good/case.env"
+run out8
+ok "a case tainted for the senna arm: its senna run is not counted, its plain run is" '[ "$(res senna .contaminated)" = true ] && [ "$(res senna .tainted)" != null ] && [ "$(res plain .contaminated)" = false ]'
+ok "the summary leaves it out and says why" 'grep -q "^| senna | 0/0 | 0/1 |" "$ro/summary.md" && grep -q "^Tainted for an arm (a-good)" "$ro/summary.md"'
+sed -i.bak '/^SENNA_TAINT=/d' "$tmp/good/a-good/case.env" && rm -f "$tmp/good/a-good/case.env.bak"
+run out9 STUB_NO_RESULT=1
+ok "a session that ends with no result record: no cost, named in the summary, not counted as nothing spent" '[ "$(res plain .cost_usd)" = null ] && grep -q "^No cost record" "$ro/summary.md" && grep -q "(n=0)" "$ro/summary.md"'
+ok "no run left its work tree behind" '[ -z "$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name "replay-run.*" -newer "$tmp/before-runs" 2>/dev/null)" ]'
+
 # ---- The summary's arithmetic -----------------------------------------------------------------
-r() { printf '{"case":"%s","pr":"1","arm":"%s","run":%s,"resolved":%s,"checks_green":%s,"lines_added":%s,"lines_deleted":0,"files_changed":1,"cost_usd":%s,"turns":10,"duration_s":%s,"session_error":%s,"contaminated":%s}\n' "$@"; }
-{ r a plain 1 true true 10 1.00 100 false false; r a plain 2 false true 30 2.00 200 false false; r a plain 3 true false 20 3.00 300 false false
-  r b plain 1 true true 10 1.00 100 false false
-  r a senna 1 true true 40 2.00 100 false false; r a senna 2 true true 50 4.00 100 false false; r a senna 3 true true 60 9.00 100 false true
-  r b senna 1 false true 10 1.00 100 true false; } > "$tmp/runs.jsonl"
+
+r() { printf '{"case":"%s","pr":"1","arm":"%s","run":%s,"resolved":%s,"checks_green":%s,"lines_added":%s,"lines_deleted":0,"files_changed":1,"cost_usd":%s,"turns":10,"duration_s":%s,"session_error":%s,"contaminated":%s,"skill_calls":%s,"hook_blocks":1}\n' "$@"; }
+{ r a plain 1 true true 10 1.00 100 false false 0; r a plain 2 false true 30 2.00 200 false false 0; r a plain 3 true false 20 3.00 300 false false 0
+  r b plain 1 true true 10 1.00 100 false false 0
+  r a senna 1 true true 40 2.00 100 false false 2; r a senna 2 true true 50 4.00 100 false false 0; r a senna 3 true true 60 9.00 100 false true 0
+  r b senna 1 false true 10 null 100 true false 0; } > "$tmp/runs.jsonl"
 out="$("$sh_bin" "$repo/evals/replay/summarize.sh" "$tmp/runs.jsonl" 2>&1)"; code=$?
 row() { printf '%s\n' "$out" | grep -E "^\| $1 \|" | head -n 1; }
 ok "summary: exit 0" '[ "$code" -eq 0 ]'
-ok "summary, plain: 3 of 4 resolved, 1 of 2 cases fully, 3 of 4 green, median \$1.5" 'row plain | grep -qF "| plain | 3/4 | 1/2 | 3/4 | \$1.5 | 150 s |"'
-ok "summary, senna: the contaminated run is left out and counted" 'row senna | grep -qF "| senna | 2/3 | 1/2 | 3/3 | \$2 |" && row senna | grep -qE "\| 1 \| 1 \|$"'
+ok "summary, plain: 3 of 4 resolved, 1 of 2 tickets fully, 3 of 4 green, median over 4 runs" 'row plain | grep -qF "| plain | 3/4 | 1/2 | 3/4 | \$1.5 (n=4) | 150 s |"'
+ok "summary, senna: the contaminated run is left out; the run with no cost is not in the median" 'row senna | grep -qF "| senna | 2/3 | 0/2 | 3/3 | \$3 (n=2) |"'
+ok "summary: what the harness did, then the contaminated and errored runs, each in a column" 'row senna | grep -qE "\| 2 \| 0 \| 4 \| 1 \| 1 \|$"'
 ok "summary: per case and arm" 'printf "%s\n" "$out" | grep -qF "| a | #1 | plain | 2/3 | 2/3 |"'
-ok "summary: total cost counts every run" 'printf "%s\n" "$out" | grep -qF "Total cost: \$23."'
+ok "summary: a run with no cost record is named, and the total says what it covers" 'printf "%s\n" "$out" | grep -qF "No cost record (timed out or never started): b senna 1." && printf "%s\n" "$out" | grep -qF "Total cost of the runs that recorded one: \$22."'
 "$sh_bin" "$repo/evals/replay/summarize.sh" "$tmp/none.jsonl" >/dev/null 2>&1; code=$?
 ok "summary: no runs is an error" '[ "$code" -ne 0 ]'
 

@@ -93,9 +93,9 @@ ok "outside a git repository: an error, not a state" '[ "$code" -eq 2 ]'
 
 # ---- the review gate -----------------------------------------------------------------------------
 # gate : review-gate.sh as a Stop hook; sets code and err
-gate() { err="$(printf '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?; }
+gate() { err="$(printf '{"stop_hook_active":%s}' "${1:-false}" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?; }
 # fresh_ask : forget what the gate already asked
-fresh_ask() { rm -f .harness/.gate-*; }
+fresh_ask() { rm -f .harness/.gate-* .harness/.stop-attempts-evidence; }
 pass() { printf '%s' "$(jq -cn --arg m "REVIEWED: tasks/T-1-add.md
 VERDICT: ${1:-PASS}" '{hook_event_name:"SubagentStop", agent_type:"core:reviewer", agent_id:"a1", last_assistant_message:$m}')" \
   | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/record-verdict.sh" >/dev/null 2>&1; }
@@ -107,7 +107,8 @@ ok "in review, no verdict: asks for the reviewer, as before" '[ "$code" -eq 2 ] 
 pass
 fresh_ask; gate
 ok "PASS with no evidence: the pass does not count" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "nothing on file shows the change was run" && printf "%s" "$err" | grep -q "the pass does not count yet"'
-ok "it says how to file it, with the script's real path" 'printf "%s" "$err" | grep -qF "$ev record PASS" && printf "%s" "$err" | grep -qF "$ev record SKIPPED" && [ -x "$ev" ]'
+want="CLAUDE_PROJECT_DIR='$r' $ev record PASS"
+ok "it says how to file it, with the script's real path and the project it is for" 'printf "%s" "$err" | grep -qF "$want" && printf "%s" "$err" | grep -qF "$ev record SKIPPED" && [ -x "$ev" ]'
 ok "it names the verify skill and the fallbacks" 'printf "%s" "$err" | grep -q "verify skill" && printf "%s" "$err" | grep -q "run skill"'
 gate; ok "asked once for this state of the code" '[ "$code" -eq 0 ]'
 E record PASS "sourced src/add.sh; add 1 2 printed 3"
@@ -122,15 +123,77 @@ E record FAIL "add 1 2 printed 4"
 gate; ok "a failed run for this code: asks again, says it did not pass" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "did not pass"'
 E record SKIPPED "comment only"
 fresh_ask; gate; ok "recorded as nothing to run: passes" '[ "$code" -eq 0 ]'
+# A project whose every run changes a file must not hold a session in a loop: within one turn
+# the ask is bounded by the Stop-hook retry budget, whatever the tree does.
+rm -rf .harness/evidence; fresh_ask
+gate false; a=$code; echo "# churn 1" >> src/add.sh; gate true; b=$code
+ok "interactive: asked once in a turn, then the stop goes through though the tree changed again" '[ "$a" -eq 2 ] && [ "$b" -eq 0 ]'
+# auto: blocks until the budget (3) is spent, then lets the stop through.
+fresh_ask; n=0; i=0; last=2
+while [ $i -lt 6 ] && [ "$last" -eq 2 ]; do
+  echo "# churn $i" >> src/add.sh
+  err="$(printf '{"stop_hook_active":%s}' "$([ $i -eq 0 ] && echo false || echo true)" | HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; last=$?
+  [ "$last" -eq 2 ] && n=$((n + 1)); i=$((i + 1))
+done
+ok "auto: the retry budget (3) in a turn, then the stop goes through" '[ "$n" -eq 3 ] && [ "$last" -eq 0 ]'
 rm -rf .harness/evidence; fresh_ask
 err="$(printf '{}' | HARNESS_EVIDENCE_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?
 ok "HARNESS_EVIDENCE_GATE=off: a PASS is enough" '[ "$code" -eq 0 ]'
 pass "FIX FIRST"
 fresh_ask; gate; ok "FIX FIRST with nothing changed since: quiet, as before, evidence or not" '[ "$code" -eq 0 ]'
 
+# ---- where it could go wrong ---------------------------------------------------------------------------
+git commit -qam "churn" 2>/dev/null; rm -rf .harness/evidence; fresh_ask
+# The pruning only ever removes folders named like a tree hash, inside the evidence folder.
+mkdir -p ".harness/evidence/keep me" .harness/evidence/notes && echo x > ".harness/evidence/keep me/f"
+i=0; while [ $i -lt 12 ]; do echo "# p$i" >> src/add.sh; E record PASS "run $i"; i=$((i + 1)); done
+ok "pruning leaves folders that are not tree hashes alone" '[ -f ".harness/evidence/keep me/f" ] && [ -d .harness/evidence/notes ] && [ "$(find .harness/evidence -name verify.md | grep -c .)" -eq 10 ]'
+rm -rf .harness/evidence; mkdir -p "$tmp/elsewhere/precious" && ln -s "$tmp/elsewhere" .harness/evidence
+E record PASS "through a link"
+ok "an evidence folder that is a symbolic link is refused" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "symbolic link" && [ -d "$tmp/elsewhere/precious" ] && [ -z "$(find "$tmp/elsewhere" -name verify.md)" ]'
+rm -f .harness/evidence
+# Files put beside the record are named in it.
+E dir; echo '$ add 1 2' > "$out/run.log"; E record PASS "ran it"
+ok "record names the files filed beside it" 'V | grep -q "^Files beside this one: run.log"'
+# A work tree that cannot be hashed is an error with a reason, and the gate does not ask forever.
+out="$(TMPDIR=/nonexistent-dir CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$ev" status 2>&1 < /dev/null)"; code=$?
+ok "a tree that cannot be hashed: status says so" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "could not hash the work tree"'
+out="$(TMPDIR=/nonexistent-dir CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$ev" record PASS "x" 2>&1 < /dev/null)"; code=$?
+ok "a tree that cannot be hashed: record says the same, not a usage error" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "could not hash the work tree"'
+rm -rf .harness/evidence; fresh_ask; pass
+err="$(printf '{}' | TMPDIR=/nonexistent-dir CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?
+ok "a tree that cannot be hashed: the gate does not ask for what cannot be filed" '[ "$code" -eq 0 ]'
+# Hashing writes nothing into the repository, and a committed harness file does not move it.
+echo big > untracked-big.bin; before="$(git count-objects | cut -d" " -f1)"
+h2="$(th tasks/T-1-add.md)"
+ok "hashing an untracked file writes no object into .git" '[ "$(git count-objects | cut -d" " -f1)" = "$before" ] && [ -n "$h2" ]'
+rm -f untracked-big.bin
+git add -f .harness/learnings.md 2>/dev/null || { echo "- note" > .harness/learnings.md; git add -f .harness/learnings.md; }
+git commit -qm "tracks a harness file"; h3="$(th tasks/T-1-add.md)"
+echo "- another lesson" >> .harness/learnings.md; h4="$(th tasks/T-1-add.md)"
+git add -f .harness/learnings.md && git commit -qm "a lesson"; h5="$(th tasks/T-1-add.md)"
+ok "a tracked file under .harness/ never moves the hash, changed or committed" '[ "$h3" = "$h4" ] && [ "$h4" = "$h5" ]'
+# A project that is a subfolder of its repository: evidence filed from a tool's shell (no
+# CLAUDE_PROJECT_DIR) lands where the gate, which has it, looks.
+m="$tmp/mono"; mkdir -p "$m/pkg/app/tasks" "$m/other" && cd "$m" && git init -q && git symbolic-ref HEAD refs/heads/feat/y
+printf '# T-9\nStatus: review\n' > pkg/app/tasks/T-9.md; echo a > pkg/app/a.txt; echo o > other/o.txt
+git add -A && git commit -qm init
+printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$m/pkg/app" "$sh_bin" "$hooks/session-start.sh" >/dev/null 2>&1
+echo tasks/T-9.md > pkg/app/.harness/current-task
+out="$(cd "$m/pkg/app" && env -u CLAUDE_PROJECT_DIR "$sh_bin" "$ev" record PASS "ran it in the app" 2>&1 < /dev/null)"; code=$?
+ok "subfolder project: filed under the project's own .harness/, none made at the repo root" '[ "$code" -eq 0 ] && [ -n "$(find "$m/pkg/app/.harness/evidence" -name verify.md)" ] && [ ! -e "$m/.harness" ]'
+out="$(cd "$m/pkg/app" && env -u CLAUDE_PROJECT_DIR "$sh_bin" "$ev" status 2>&1 < /dev/null)"; code=$?
+ok "subfolder project: status from a tool's shell is fresh" '[ "$code" -eq 0 ]'
+printf '%s' "$(jq -cn '{hook_event_name:"SubagentStop", agent_type:"core:reviewer", agent_id:"a1", last_assistant_message:"REVIEWED: tasks/T-9.md\nVERDICT: PASS"}')" | CLAUDE_PROJECT_DIR="$m/pkg/app" "$sh_bin" "$hooks/record-verdict.sh" >/dev/null 2>&1
+err="$(printf '{}' | CLAUDE_PROJECT_DIR="$m/pkg/app" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?
+ok "subfolder project: the gate sees that evidence" '[ "$code" -eq 0 ]'
+git add -A && git commit -q --allow-empty -m "same content"; out="$(cd "$m/pkg/app" && env -u CLAUDE_PROJECT_DIR "$sh_bin" "$ev" status 2>&1 < /dev/null)"; code=$?
+ok "subfolder project: a commit of the same content keeps it fresh" '[ "$code" -eq 0 ]'
+cd "$r" || exit 1
+
 # ---- /send-it says the same -------------------------------------------------------------------------
 S="$core/commands/send-it.md"
-ok "/send-it: runs the change with /verify, with fallbacks" 'grep -q "Invoke the$" "$S" || grep -q "\`verify\` skill" "$S"; grep -q "\`verify\` skill" "$S" && grep -q "\`run\` skill" "$S"'
+ok "/send-it: runs the change with /verify, with fallbacks" 'grep -q "\`verify\` skill" "$S" && grep -q "\`run\` skill" "$S"'
 ok "/send-it: files evidence under the tree hash, and never a PASS it did not see" 'grep -q "evidence.sh record PASS" "$S" && grep -qF ".harness/evidence/<tree-hash>/" "$S" && grep -q "never record a PASS you did not see" "$S"'
 ok "/send-it: runs it again when a fix changed the code, and needs fresh evidence before pushing" 'grep -q "do step 2 again" "$S" && grep -q "must say \`fresh\` first" "$S"'
 ok "/send-it: prints the draft URL and hands off to /steward, or /autofix-pr" 'grep -q "gh pr view --json url" "$S" && grep -q "\`steward\` skill" "$S" && grep -q "/autofix-pr" "$S"'

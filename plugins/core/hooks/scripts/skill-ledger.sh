@@ -23,17 +23,24 @@ map="$root/.harness/team-skills.json"
 [ -s "$map" ] || exit 0
 ts="$(dirname "$0")/../../skills/adopt/scripts/team-skills.sh"
 [ -f "$ts" ] || exit 0
+# A map git tracks came with the repo: nobody approved it on this machine, so it is not used.
+git -C "$root" ls-files --error-unmatch -- .harness/team-skills.json >/dev/null 2>&1 && exit 0
 event="$(jget '.hook_event_name')"
 sid="$(jget '.session_id')"; sid="${sid:-unknown}"
 ledger="$(harness_dir)/skill-loads.log"
 
 note() { printf '%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$sid" "$1" "$2" >> "$ledger" 2>/dev/null; }
 seen() { [ -f "$ledger" ] && awk -F'\t' -v s="$sid" -v k="$1" -v n="$2" '$2 == s && $3 == k && $4 == n {f = 1} END {exit !f}' "$ledger"; }
-# step_of <command, skill or agent name> : the step(s) one of senna's own entry points starts.
-# Only a bare name or one of senna's plugins counts, so a team's own "spec" in another plugin
-# is not taken for senna's.
+# step_of <command, skill or agent name> [agent] : the step(s) one of senna's own entry points
+# starts. A name under one of senna's plugins counts. A bare name counts only for a command or
+# skill, and only when the project has none of that name: a team's own "spec" skill, or its own
+# "reviewer" agent (a plugin's agents always carry the plugin's name), is not senna's.
 step_of() {
-  case "$1" in *:*) case "${1%%:*}" in core|plan|ops) ;; *) return 0 ;; esac ;; esac
+  case "$1" in
+    *:*) case "${1%%:*}" in core|plan|ops) ;; *) return 0 ;; esac ;;
+    *) [ "${2:-}" = agent ] && return 0
+       if [ -e "$root/.claude/skills/$1" ] || [ -e "$root/.claude/commands/$1.md" ]; then return 0; fi ;;
+  esac
   case "${1##*:}" in
     breakdown|prd|spec) echo plan ;;
     worktree) echo build ;;
@@ -68,6 +75,8 @@ case "$event" in
         # did exactly that. A command that names an adopted skill's SKILL.md counts as a load.
         cmd="$(jget '.tool_input.command')"
         case "$cmd" in *SKILL.md*) ;; *) exit 0 ;; esac
+        # Only a command that prints the file: `ls -la .../SKILL.md` reads nothing.
+        printf '%s' "$cmd" | grep -Eq '(^|[;&|[:space:]])(cat|head|tail|less|more|bat|sed|awk|nl)[[:space:]]' || exit 0
         jq -r --arg c "$cmd" '.skills[]? | (.path + "/SKILL.md") as $s | select($c | contains($s)) | .name' "$map" 2>/dev/null \
           | while IFS= read -r n; do [ -n "$n" ] && note skill "$n"; done ;;
       Edit|Write|MultiEdit)
@@ -83,6 +92,6 @@ case "$event" in
     note skill "$name"
     steps="$(step_of "$name")"; [ -n "$steps" ] && start UserPromptExpansion "$steps" ;;
   SubagentStart)
-    steps="$(step_of "$(jget '.agent_type')")"; [ -n "$steps" ] && start SubagentStart "$steps" ;;
+    steps="$(step_of "$(jget '.agent_type')" agent)"; [ -n "$steps" ] && start SubagentStart "$steps" ;;
 esac
 exit 0

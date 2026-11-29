@@ -2,11 +2,15 @@
 # Stop: once the current task is marked review or done, require a reviewer verdict on it.
 #   no verdict yet         -> ask Claude to run the reviewer
 #   FIX FIRST, code since  -> ask for a re-review of the fixes
-#   PASS                   -> done (later small edits don't re-trigger it), if there is evidence
+#   PASS                   -> done, if there is evidence for the code as it is now
 # A PASS counts only with evidence that the change was run and seen working on the code as it is
 # now (.harness/evidence/<tree-hash>/, filed by scripts/evidence.sh): with none, or only for an
-# earlier state of the code, the pass is treated as no verdict and the gate asks for the run.
-# Asks once per state of the work, so if the user chose to skip the review it isn't re-asked.
+# earlier state of the code, the pass is treated as no verdict and the gate asks for the run. So
+# a later edit does not ask for another review, but it does ask for the change to be run again,
+# or recorded as SKIPPED when the edit has nothing to run.
+# Asks once per state of the work, so if the user chose to skip the review it isn't re-asked,
+# and within one turn no more often than the Stop-hook retry budget allows, so a project whose
+# every run changes a file cannot hold a session in a loop.
 # HARNESS_REVIEW_GATE=off disables it; HARNESS_EVIDENCE_GATE=off keeps the verdict check only.
 source "$(dirname "$0")/common.sh"
 
@@ -27,21 +31,26 @@ if [ -f "$v" ]; then
     [ "${HARNESS_EVIDENCE_GATE:-on}" = off ] && exit 0
     # shellcheck disable=SC2046  # two words: the state and the tree
     set -- $(evidence_state "$task"); est="${1:-missing}"; tree="${2:-none}"
-    [ "$est" = fresh ] && exit 0
+    if [ "$est" = fresh ]; then stop_passed evidence; exit 0; fi
+    # A tree that cannot be hashed cannot have evidence filed for it; asking would never end.
+    [ "$tree" = none ] && exit 0
     case "$est" in
       stale) ewhy="the evidence on file is for an earlier state of the code" ;;
       failed) ewhy="the run filed for this code did not pass" ;;
       *) ewhy="nothing on file shows the change was run and seen working" ;;
     esac
     gate_once "evidence-$(printf '%s' "$task" | sed 's|/|__|g')" "$est $tree" || exit 0
-    ev="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/evidence.sh"
+    stop_may_block evidence || exit 0
+    # A tool's shell has no CLAUDE_PROJECT_DIR, so the command carries it.
+    ev="CLAUDE_PROJECT_DIR='$root' $(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/evidence.sh"
     cat >&2 <<MSG
 Harness review gate: $task is marked "$status" and the reviewer passed it, but $ewhy, so the pass does not count yet.
 Run the change and watch it work: invoke the verify skill, or the run skill, or where neither is
 listed run it yourself the way the project's README or scripts say. Then file what you ran and saw:
   $ev record PASS "<what you ran and what you saw>"
-(add - as a last argument to send the commands and output on stdin; record FAIL if it did not
-work, and fix it). Where there is nothing to run (docs, comments, config no program reads):
+(first write the commands and their output to run.log in the folder "$ev dir" prints, with the
+Write tool; record FAIL if it did not work, and fix it). Where there is nothing to run (docs,
+comments, config no program reads):
   $ev record SKIPPED "<why>"
 Never record a PASS you did not see. If the user has chosen to skip this, say so and finish; this
 is asked once per state of the code.

@@ -11,7 +11,7 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh)"
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, team-skills.sh)"
 
 # Stack detection (shallow, skips heavy dirs)
 stacks=""
@@ -99,7 +99,13 @@ fi
 # Team skills adopted with /adopt (.harness/team-skills.json): what loads at which step, and any
 # whose files changed since the user approved them, which are not trusted until re-approved.
 ts="$(dirname "$0")/../../skills/adopt/scripts/team-skills.sh"
-if [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
+# The ledger of skill loads only matters for the session it was written in; keep its tail.
+if [ -f "$H/skill-loads.log" ] && [ "$(wc -l < "$H/skill-loads.log" | tr -d ' ')" -gt 4000 ]; then
+  tail -n 1000 "$H/skill-loads.log" > "$H/skill-loads.log.tmp" 2>/dev/null && mv -f "$H/skill-loads.log.tmp" "$H/skill-loads.log"
+fi
+if [ -s "$H/team-skills.json" ] && git -C "$root" ls-files --error-unmatch -- .harness/team-skills.json >/dev/null 2>&1; then
+  echo "- This repo commits a team-skills map (.harness/team-skills.json). A map counts only when you approved it on this machine, so it is ignored. /adopt lets you review those skills yourself."
+elif [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
   tlist="$(bash "$ts" --project "$root" list 2>/dev/null)"
   if [ -n "$tlist" ]; then
     echo
@@ -118,7 +124,7 @@ if [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
 elif [ ! -e "$H/team-skills.json" ]; then
   n_own=0
   for f in "$root"/.claude/skills/*/SKILL.md "$root"/.agents/skills/*/SKILL.md; do [ -f "$f" ] && n_own=$((n_own + 1)); done
-  [ "$n_own" -gt 0 ] && echo "- This repo has $n_own skill(s) of its own (.claude/skills, .agents/skills) that senna's steps don't know about. /adopt maps them, with your approval for each."
+  [ "$n_own" -gt 0 ] && echo "- This repo has $n_own skill(s) of its own (.claude/skills, .agents/skills) that senna's steps don't know about. /adopt maps them, with your approval for each (or records that none is wanted, which ends this note)."
 fi
 
 if [ -f "$H/current-task" ]; then

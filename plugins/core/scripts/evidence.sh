@@ -8,13 +8,16 @@
 #
 #   evidence.sh status                      fresh | failed | stale | missing, and where; exit 0 only when fresh
 #   evidence.sh dir                         make and print the folder for this tree (for screenshots, logs)
-#   evidence.sh record PASS "<one line>"    what was run and what was seen
-#   evidence.sh record PASS "<one line>" -  the same, with the details (commands, output) on stdin
+#   evidence.sh record PASS "<one line>"    what was run and what was seen. Put the commands and
+#                                           their output in a file in that folder first (run.log);
+#                                           record lists what is there
+#   evidence.sh record PASS "<one line>" -  the same, with the details on stdin instead
 #   evidence.sh record FAIL "<one line>"    it was run and did not work
 #   evidence.sh record SKIPPED "<why>"      nothing to run (docs, comments, config no program reads)
 #
-# Run it from the project (or with CLAUDE_PROJECT_DIR set). Never record PASS for something that
-# was not seen. Stdin is read only when the last argument is "-": a tool's stdin can be a pipe
+# Run it from inside the project, or with CLAUDE_PROJECT_DIR set: a tool's shell does not carry
+# that variable, so without it the project is the nearest folder up that has a .harness/.
+# Never record PASS for something that was not seen. Stdin is read only when the last argument is "-": a tool's stdin can be a pipe
 # that never closes, and waiting on it would hang the command.
 set -uo pipefail
 cmd="${1:-status}"; [ $# -gt 0 ] && shift
@@ -27,7 +30,11 @@ if [ "$cmd" = record ] && [ $# -gt 0 ]; then
   fi
 fi
 command -v jq >/dev/null || { echo "evidence: jq is required" >&2; exit 2; }
-[ -n "${CLAUDE_PROJECT_DIR:-}" ] || CLAUDE_PROJECT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [ -z "${CLAUDE_PROJECT_DIR:-}" ]; then
+  d="$(pwd)"
+  while [ "$d" != / ] && [ ! -d "$d/.harness" ]; do d="$(dirname "$d")"; done
+  if [ -d "$d/.harness" ]; then CLAUDE_PROJECT_DIR="$d"; else CLAUDE_PROJECT_DIR="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; fi
+fi
 export CLAUDE_PROJECT_DIR
 # common.sh reads the hook's JSON from stdin when sourced; there is none here.
 source "$(dirname "$0")/../hooks/scripts/common.sh" < /dev/null
@@ -36,11 +43,13 @@ root="$(project_dir)"
 git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "evidence: $root is not a git repository" >&2; exit 2; }
 task=""
 if [ -f "$root/.harness/current-task" ]; then task="$(tr -d '\n' < "$root/.harness/current-task")"; task="${task#"$root"/}"; fi
-# shellcheck disable=SC2046  # two words: the state and the tree
-set -- "$cmd" $(evidence_state "$task") "$@"
-state="$2"; tree="$3"; shift 3
-[ -n "$tree" ] || { echo "evidence: could not hash the work tree" >&2; exit 2; }
-dir="$(harness_dir)/evidence/$tree"
+st="$(evidence_state "$task")"
+state="${st%% *}"; tree="${st##* }"
+[ -n "$tree" ] && [ "$tree" != none ] || { echo "evidence: could not hash the work tree of $root (is the index readable?)" >&2; exit 2; }
+evd="$(harness_dir)/evidence"
+# The folder is the harness's own. A link here could point the pruning below at anything.
+if [ -L "$root/.harness" ] || [ -L "$evd" ]; then echo "evidence: $evd is a symbolic link; refusing to use it" >&2; exit 2; fi
+dir="$evd/$tree"
 
 case "$cmd" in
   status)
@@ -68,10 +77,16 @@ case "$cmd" in
       printf 'When: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       if [ -n "$summary" ]; then printf '\n%s\n' "$summary"; fi
       if [ -n "$body" ]; then printf '\n%s\n' "$body"; fi
+      others="$(cd "$dir" 2>/dev/null && find . -type f ! -name verify.md | sed 's|^\./||' | LC_ALL=C sort | tr '\n' ' ')"
+      if [ -n "$others" ]; then printf '\nFiles beside this one: %s\n' "$others"; fi
     } > "$dir/verify.md" || { echo "evidence: could not write $dir/verify.md" >&2; exit 2; }
-    # Keep the ten most recent trees; older evidence is for code that no longer exists.
-    # shellcheck disable=SC2012  # the names are 40-character hashes
-    ls -1dt "$(dirname "$dir")"/*/ 2>/dev/null | sed -n '11,$p' | while IFS= read -r old; do rm -rf "$old"; done
+    touch "$dir" 2>/dev/null
+    # Keep the ten most recent trees; older evidence is for code that no longer exists. Only
+    # folders named like a tree hash are ever removed, and only inside the evidence folder.
+    # shellcheck disable=SC2010,SC2012  # only names that are hashes pass the grep
+    ls -1t "$evd" 2>/dev/null | grep -E '^[0-9a-f]{40,64}$' | sed -n '11,$p' | while IFS= read -r old; do
+      [ "$old" = "$tree" ] || rm -rf -- "${evd:?}/$old"
+    done
     echo "filed: $dir/verify.md ($res)" ;;
   *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

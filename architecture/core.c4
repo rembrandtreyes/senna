@@ -13,8 +13,8 @@ model {
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }
       guards = component 'guard-bash.sh / guard-files.sh' {
-        description 'Blocks destructive commands and secret-file access (exit 2)'
-        technology 'PreToolUse hooks'
+        description 'Blocks destructive commands, secret-file access and, in unattended modes, any pull request that is not a draft (exit 2). Fail closed: a guard that cannot run blocks'
+        technology 'PreToolUse and PreSkillShellCommand hooks'
         link ../plugins/core/hooks/scripts/guard-bash.sh 'code'
       }
       progressLog = component 'progress-log.sh' {
@@ -161,7 +161,7 @@ model {
 
   // Hook events
   claudeCode -> harness.core.sessionStart 'SessionStart'
-  claudeCode -> harness.core.guards 'PreToolUse (Bash, Read/Edit/Write)'
+  claudeCode -> harness.core.guards 'PreToolUse (Bash, Read/Edit/Write), PreSkillShellCommand'
   claudeCode -> harness.core.progressLog 'PostToolUse' { style { line dashed } }
   claudeCode -> harness.core.preCompact 'PreCompact'
   claudeCode -> harness.core.notify 'Notification' { style { line dashed } }

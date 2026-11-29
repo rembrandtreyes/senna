@@ -7,7 +7,8 @@
 #   evals/light.sh                      # both plugins
 #   evals/light.sh plan --case 'route*' # one plugin; the rest goes to `claude plugin eval`
 #   EVAL_THRESHOLD=1.0 evals/light.sh   # a case passes at or above this score (default 0.8)
-# Every run is a model call on your account (about $0.03 a run when this was written). Results:
+# Every run is a model call on your account (about $2.40 for the suite when this was written).
+# Results:
 # plugins/<plugin>/evals/results/<timestamp>/ (ignored by git). Needs Claude Code 2.1.269+.
 # Exit 0 = every case passed, 1 = a case scored under the threshold or could not load.
 set -uo pipefail

@@ -7,11 +7,11 @@ argument-hint: <task ids or branch names>
 Create parallel worktrees for: $ARGUMENTS
 
 **Team skills first.** If nothing above this line has already given you a "Team skills for this
-step" block, and `.harness/team-skills.json` exists, read it and load every skill whose `step` is
-`build` or `all` before you begin: with the Skill tool under its `invoke` name, or by reading
-`<path>/SKILL.md` when `invoke` is null. Skip any the session context marks as changed or missing.
-Where a team skill and senna differ on a convention, the team's wins; senna's guards, review gate
-and asking before outward actions stay on.
+step" block, and `.harness/team-skills.json` exists, run `team-skills.sh for-step build` (the
+script is in the session context's "Harness scripts dir") and load each skill it lists before
+you begin. It leaves out any whose files changed since they were approved; never load a skill
+straight from the map file. Where a team skill and senna differ on a convention, the team's
+wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. For each task, read its task file and check that `Touches:` doesn't overlap another task in
    this batch. Warn me about any overlap before creating anything.

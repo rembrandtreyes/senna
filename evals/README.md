@@ -37,11 +37,12 @@ them out and they run on their own:
 `cd plugins/core && claude plugin eval . --tag icm --scaffold --allow-tools Write Edit Bash`.
 
 ## Heavy tier: replay
-`evals/replay/cases/<id>/` holds a `ticket.md` (the task as someone would file it) and a
-`case.env` naming the PR, its base commit, its merge commit and the test files the PR shipped.
-A run builds the base commit as a fresh one-commit repository, gives the ticket to
-`claude -p`, then puts the PR's own tests into the result and runs them. The tests are never in
-the work tree during the run.
+`evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
+its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
+wanted, and every string those tests assert, so it reads closer to a specification than to a
+ticket someone files. A run builds the base commit as a fresh one-commit repository, gives the
+ticket to `claude -p`, then puts the PR's own tests into the result and runs them. The tests are
+never in the work tree during the run.
 
 ```bash
 evals/replay/run.sh --self-test      # no model calls: every case must fail on base, pass on merge
@@ -65,26 +66,42 @@ What each run records (`runs.jsonl`, summarized in `summary.md`):
 | Field | Meaning |
 |---|---|
 | `resolved` | The PR's own tests pass on the run's result |
-| `checks_green` | `scripts/validate.sh` passes on the result as the run left it |
-| `cost_usd`, `turns`, `duration_s`, tokens | From the session's own result record |
+| `checks_green` | `scripts/validate.sh` passes on the result as the run left it (run again once if it fails: a fixture test can fail once with several sessions sharing a machine) |
+| `cost_usd`, `turns`, `duration_s`, tokens | From the session's own result record; `null` when the session left none |
 | `lines_added`, `lines_deleted`, `files_changed` | Size of the run's change; compare with the real PR for scope creep |
-| `contaminated` | The run named this checkout, or the plugin copy's version of a file the PR changed, in a tool call. Counted and left out of the resolved figures |
+| `skill_calls`, `agent_calls`, `hook_blocks` | What the harness did in the run: skills loaded, subagents started, commands the guard blocked |
+| `checkout_reads`, `plugin_reads`, `outside_reads` | Tool calls that named this checkout, read the plugin copy, or named another run's folder or an installed plugin folder (`audit.sh`) |
+| `tainted` | The case's `SENNA_TAINT`, for a senna run of a case whose answer senna's own hooks produce |
+| `contaminated` | Any of the three reads, or tainted. Counted in its own column and left out of every other figure |
 
-The last row exists because these five cases are senna's own PRs: the plugins the senna arm loads
-contain the merged answers. Work trees and the plugin copy are built outside this checkout, and
-each transcript is checked for reads of either. Tickets from other repositories do not have this
-problem and are the better test; keep them, and their results, outside this repo.
+### Why contamination gets this much attention
+These five cases are senna's own PRs, so the answers are in three places a run could reach:
+this checkout, the plugins the senna arm loads, and the trees of other runs (the cases chain:
+one PR's merge is the next one's base). Each run therefore gets its own temp folder with nothing
+beside it, the plugin copy sits in another, a graded tree is removed at once, and `audit.sh`
+reads every transcript. One leak cannot be audited away: where the PR changed what a loaded
+hook does, the senna arm's own hooks act out the answer. PR #4 is the case here (core's
+SessionStart hook writes the `.harness/.gitignore` the ticket asks for), so its senna runs are
+marked tainted and not counted. Tickets from other repositories have none of these problems and
+are the better test; keep them, and their results, outside this repo.
 
-### The test, written down before the first run (2026-11-29)
-- **Question:** on this repo's own merged PRs, does senna as it is today resolve more tickets
-  than plain Claude Code, or the same number for no more than 1.5 times the cost?
+### The pass rule
+Written on 2026-11-29 before the first run was started. The commit that carries it is later
+than that run's start, so the history alone does not prove the order.
+
+- **Question:** on this repo's own merged PRs, does senna as it is today resolve more runs than
+  plain Claude Code, or as many for no more than 1.5 times the cost?
 - **Arms:** `plain` (no plugins) and `senna` (this checkout's `core` and `plan`), same model, same
   effort, same ticket, three runs each, five tickets: 30 runs.
+- **Compared on:** the tickets where both arms have three clean runs. A ticket with a
+  contaminated run in either arm is reported and left out of the comparison.
 - **Senna passes if** it resolves at least as many runs as plain, at a median cost per run of no
   more than 1.5 times plain's. It **wins** if it also resolves at least one more ticket in all
   three runs than plain does.
 - **Senna fails if** it resolves fewer runs than plain, or costs more than 1.5 times as much for
   the same result. A failure is a finding to act on, not a number to rerun until it improves.
+- **Undecided** if it resolves more runs at more than 1.5 times the cost: report both figures
+  and settle it with the owner's minutes, which this run does not measure.
 - **What five tickets cannot show:** a difference smaller than about one ticket. With 15 runs an
   arm, 15 of 15 against 14 of 15 is noise. The run sets a baseline and catches large effects; the
   set grows to 10 and then 20 tickets before a small effect is claimed.
@@ -96,3 +113,52 @@ After this baseline, a feature stays only if senna with it beats senna without i
 runs or on the owner's minutes, at no more than 1.5 times the tokens. Re-run on every senna
 release and every model change, and add an arm of plain Claude Code at higher effort before
 crediting the harness with a gain.
+
+### Baseline, 2026-11-29
+30 runs on Claude Code 2.1.332, the session's default model in both arms, six at a time. The
+senna arm loaded `core` 0.12.1 and `plan` 0.12.2 (commit d7412ce: the four defect fixes, before
+`/adopt` and the evidence gate), so this baseline does not measure those two. Raw results stay
+local (`evals/replay/results/baseline-2026-11-29/`). The figures below are the stored runs
+re-scored with `audit.sh`, which a review of the first write-up showed was needed: the first
+check missed most ways of reading the answers.
+
+| Arm | Resolved | Tickets with every run resolved | Median cost | Median time | Skill calls | Subagent calls | Guard blocks | Contaminated |
+|---|---|---|---|---|---|---|---|---|
+| plain | 15/15 | 5/5 | $2.37 (n=15) | 248 s | 0 | 1 | 0 | 0 |
+| senna | 12/12 | 4/5 | $1.91 (n=12) | 302 s | 0 | 0 | 12 | 3 |
+
+On the four tickets where both arms have three clean runs:
+
+| Arm | Resolved | Median cost | Median time |
+|---|---|---|---|
+| plain | 12/12 | $2.37 | 321 s |
+| senna | 12/12 | $2.29 | 302 s |
+
+Total cost $67.51.
+
+- **By the rule, senna passes and does not win.** On the four comparable tickets it resolved as
+  many runs as plain at about the same cost. Nothing here shows it helping.
+- **Three senna runs do not count.** They are PR #4's: the senna arm's SessionStart hook wrote
+  the file that ticket asks for into the work tree, and all three runs read it before their
+  first edit. One of them also listed the plugin copy. The first write-up reported "no run read
+  the answers"; that was wrong for this arm.
+- **The tickets are too easy to tell the arms apart.** Every clean run resolved. Each ticket
+  spells out the strings its hidden tests assert. The next set needs tickets written the way a
+  person files them, graded by more than the PR's own tests.
+- **No senna run used a skill or a subagent.** What the arm added was the session-start context,
+  the hooks, and the skill descriptions in context. That matches the light tier, where the
+  testing skill and the router did not fire on their descriptions.
+- **The guard got in the way 12 times in 11 senna runs.** Each was the recursive-delete rule
+  matching `rm -rf "$tmp"` in a test file the run was writing, because the rule judged the whole
+  command instead of the `rm` itself. That is fixed on this branch (the rule now reads each `rm`
+  by its own arguments), and it is the likeliest cause of the senna arm's extra turns.
+- **The one red check is not a finding.** A plain run of PR #6 left `scripts/validate.sh`
+  failing in a fixture test its change does not touch; re-run three times in the kept work
+  tree, the test passed each time. The runner now runs the check a second time on failure.
+- **This run kept its work trees** (`KEEP=1`), which leaves finished trees, hidden tests
+  included, beside running ones. The audit found no run naming another's tree; the runner now
+  gives each run its own folder and removes it once graded.
+
+What this buys: a working runner, five validated cases, an audit that was itself reviewed, and a
+measured starting point of "no difference". What it does not: any claim that senna improves
+results.

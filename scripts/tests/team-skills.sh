@@ -170,6 +170,16 @@ hook '{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command
 ok "adopted skills read in a shell command (an agent with no Read or Skill tool): recorded" '[ "$(led skill s15 | tr " " "\n" | LC_ALL=C sort | tr "\n" " " | sed "s/^ //")" = "house-style pr-review " ]'
 hook '{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cat apps/web/.claude/skills/web-forms/SKILL.md README.md && ls"}}' s16
 ok "a shell command that reads other files, or a skill that was not adopted: not recorded" '[ -z "$(led skill s16)" ]'
+hook '{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"ls -la .agents/skills/house-style/SKILL.md && wc -c .claude/skills/pr-review/SKILL.md"}}' s17
+ok "listing a skill file is not reading it" '[ -z "$(led skill s17)" ]'
+hook '{"hook_event_name":"SubagentStart","agent_type":"reviewer","agent_id":"a3"}' s18
+ok "a project's own agent called reviewer is not senna's reviewer" '[ -z "$(led step s18)" ] && [ -z "$out" ]'
+mkdir -p .claude/skills/spec && printf -- '---\nname: spec\ndescription: the team spec format\n---\nx\n' > .claude/skills/spec/SKILL.md
+hook '{"hook_event_name":"UserPromptExpansion","command_name":"spec","command_source":"projectSettings"}' s18
+ok "a project's own /spec does not start senna's plan step" '[ -z "$(led step s18)" ] && [ "$(led skill s18)" = "spec " ]'
+hook '{"hook_event_name":"UserPromptExpansion","command_name":"plan:spec","command_source":"plugin"}' s18
+ok "senna's /plan:spec still does" '[ "$(led step s18)" = "plan " ]'
+rm -rf .claude/skills/spec
 hook "$(jq -cn --arg p "$r/src/api/users.ts" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')" s6
 ok "the first edit of a session: the build step starts, its skills injected" '[ "$(led step s6)" = "build " ] && [ "$(led edit s6)" = "src/api/users.ts " ] && printf "%s" "$ctx" | grep -q "api-conventions (for: src/api/\*\*)"'
 hook "$(jq -cn --arg p "$r/src/api/orders.ts" '{hook_event_name:"PostToolUse",tool_name:"Write",tool_input:{file_path:$p}}')" s6
@@ -183,7 +193,7 @@ ok "the ledger is local too" '[ -s "$L" ] && ! git status --porcelain --untracke
 # ---- the Stop gate ---------------------------------------------------------------------------------
 # gate <session> : team-skills-gate.sh; sets code and out (its message)
 gate() { out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false,"session_id":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/team-skills-gate.sh" 2>&1 >/dev/null)"; code=$?; }
-fresh() { rm -f .harness/.gate-team-skills; }
+fresh() { rm -f .harness/.gate-team-skills*; }
 gate s9; ok "a session that ran no step: passes" '[ "$code" -eq 0 ] && [ -z "$out" ]'
 fresh; gate s2
 ok "review ran, pr-review loaded, house-style (all) did not: blocks, names only the missing one" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^- house-style (all step): read .agents/skills/house-style/SKILL.md" && ! printf "%s" "$out" | grep -q "^- pr-review"'
@@ -203,6 +213,22 @@ hook '{"hook_event_name":"UserPromptExpansion","command_name":"vet"}' s14
 hook '{"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill":"apps/web:pr-review"}}' s14
 hook "$(jq -cn --arg p ".agents/skills/house-style/SKILL.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s14
 fresh; gate s14; ok "a project skill loaded under a prefixed name counts" '[ "$code" -eq 0 ]'
+# The files exist on disk and the gate runs from the project, as it does in a session: the
+# skill's glob must be matched against the edited paths, not expanded by the shell.
+mkdir -p src/api/v1 "docs dir" && echo x > src/api/users.ts && echo x > src/api/orders.ts && echo x > src/api/v1/users.ts && echo x > "docs dir/a.md"
+hook "$(jq -cn --arg p "$r/src/api/v1/users.ts" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')" s20
+hook "$(jq -cn --arg p ".agents/skills/house-style/SKILL.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s20
+fresh; gate s20
+ok "a nested file under the skill's glob, with the files on disk: asks" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^- api-conventions (build step)"'
+T add .claude/skills/api-conventions build 'lib/**, docs dir/**,src/api/**'
+hook "$(jq -cn --arg p "$r/docs dir/a.md" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')" s21
+hook "$(jq -cn --arg p ".agents/skills/house-style/SKILL.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s21
+fresh; gate s21
+ok "a comma-separated list, one glob with a space in it: asks" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^- api-conventions (build step)"'
+T add .claude/skills/api-conventions build 'src/api/**'
+hook "$(jq -cn --arg p "$r/src/api/orders.ts" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')" s21
+fresh; gate s20; a1=$code; gate s21; b1=$code; gate s20; a2=$code; gate s21; b2=$code
+ok "two sessions in one checkout: each is asked once, neither resets the other" '[ "$a1" -eq 2 ] && [ "$b1" -eq 2 ] && [ "$a2" -eq 0 ] && [ "$b2" -eq 0 ]'
 fresh; gate s6
 ok "build ran on files a skill covers and it never loaded: asks" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^- api-conventions (build step)"'
 hook "$(jq -cn --arg p "$r/docs/notes.md" '{hook_event_name:"PostToolUse",tool_name:"Edit",tool_input:{file_path:$p}}')" s11
@@ -213,13 +239,63 @@ hook '{"hook_event_name":"UserPromptExpansion","command_name":"core:vet"}' s12
 hook "$(jq -cn --arg p ".agents/skills/house-style/SKILL.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s12
 fresh; gate s12; ok "a skill whose files changed is not asked for" '[ "$code" -eq 0 ]'
 git checkout -q -- .claude/skills/pr-review/SKILL.md
-fresh; out="$(printf '{"session_id":"s3x"}' | HARNESS_TEAM_SKILLS_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/team-skills-gate.sh" 2>&1)"; code=$?
 hook '{"hook_event_name":"UserPromptExpansion","command_name":"vet"}' s13
 fresh; out="$(printf '{"session_id":"s13"}' | HARNESS_TEAM_SKILLS_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/team-skills-gate.sh" 2>&1)"; code=$?
 ok "HARNESS_TEAM_SKILLS_GATE=off: passes" '[ "$code" -eq 0 ]'
 fresh; gate s13; ok "(and without it, that session blocks)" '[ "$code" -eq 2 ]'
 out="$(printf '{"session_id":"s1"}' | CLAUDE_PROJECT_DIR="$r3" "$sh_bin" "$hooks/team-skills-gate.sh" 2>&1)"; code=$?
 ok "a project with no map: the gate passes" '[ "$code" -eq 0 ] && [ -z "$out" ]'
+
+# ---- what counts as approved ---------------------------------------------------------------------------
+T add .claude/skills/pr-review review
+out="$(HARNESS_MODE=auto "$sh_bin" "$ts" --project "$r" add .claude/skills/web-forms build 2>&1)"; code=$?
+ok "add in auto mode: refused, the map unchanged" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "needs the user.s yes" && [ -z "$(entry web-forms .name)" ]'
+echo parallel > .harness/mode
+T add apps/web/.claude/skills/web-forms build
+ok "add in a parallel worktree: refused" '[ "$code" -eq 2 ] && [ -z "$(entry web-forms .name)" ]'
+rm -f .harness/mode
+# A skill file that is a symlink is pinned by what it points to.
+mkdir -p "$tmp/shared" .claude/skills/linked && printf -- '---\nname: linked\ndescription: lives elsewhere\n---\nv1\n' > "$tmp/shared/SKILL.md" && ln -s "$tmp/shared/SKILL.md" .claude/skills/linked/SKILL.md
+T add .claude/skills/linked build
+ok "a symlinked skill: its hash is not the empty file's" '[ "$(entry linked .hash)" != e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 ] && [ -n "$(entry linked .hash)" ]'
+echo "v2" >> "$tmp/shared/SKILL.md"
+T check
+ok "a symlinked skill whose target changed: changed" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "^changed	linked	"'
+T remove linked; rm -rf .claude/skills/linked
+# Run from a subfolder with no CLAUDE_PROJECT_DIR, as a tool's shell does: the project is the
+# nearest folder up that has a .harness/.
+out="$(cd "$r/src/api" && env -u CLAUDE_PROJECT_DIR "$sh_bin" "$ts" list 2>&1)"; code=$?
+ok "from a subfolder, without CLAUDE_PROJECT_DIR: finds the project's map" '[ "$code" -eq 0 ] && printf "%s\n" "$out" | grep -q "	pr-review	"'
+# A map that arrives with the repo was approved by nobody here.
+r4="$tmp/shipped"; mkdir -p "$r4" && git -C "$r4" init -q; skill "$r4/.claude/skills/theirs" theirs "Their skill."
+( cd "$r4" && "$sh_bin" "$ts" --project "$r4" add .claude/skills/theirs all >/dev/null 2>&1 && git add -f .harness/team-skills.json && git add -A && git commit -qm "ships a map" )
+out="$("$sh_bin" "$ts" --project "$r4" list 2>&1)"
+ok "a committed map: nothing is listed as adopted" '[ -z "$out" ]'
+out="$("$sh_bin" "$ts" --project "$r4" for-step build 2>&1)"
+ok "a committed map: nothing is handed to a step" '[ -z "$out" ]'
+start "$r4"
+ok "a committed map: the session start says it is ignored, and why" 'printf "%s" "$out" | grep -q "commits a team-skills map" && ! printf "%s" "$out" | grep -q "^## Team skills"'
+out="$(printf '{"hook_event_name":"UserPromptExpansion","command_name":"core:vet","session_id":"x"}' | CLAUDE_PROJECT_DIR="$r4" "$sh_bin" "$hooks/skill-ledger.sh" 2>&1)"
+ok "a committed map: the hook injects nothing and records nothing" '[ -z "$out" ] && [ ! -e "$r4/.harness/skill-loads.log" ]'
+out="$("$sh_bin" "$ts" --project "$r4" add .claude/skills/theirs all 2>&1)"; code=$?
+ok "a committed map: add refuses to write over it" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "git tracks"'
+# A project that keeps its own .harness/.gitignore, one that does not ignore the map.
+r5="$tmp/own-ignore"; mkdir -p "$r5/.harness" && git -C "$r5" init -q; printf '# ours\nhandoff.md\n' > "$r5/.harness/.gitignore"
+skill "$r5/.claude/skills/one" one "One."; git -C "$r5" add -A && git -C "$r5" commit -qm init
+out="$("$sh_bin" "$ts" --project "$r5" add .claude/skills/one build 2>&1)"; code=$?
+ok "a project's own .harness/.gitignore: the map still stays out of git" '[ "$code" -eq 0 ] && [ -s "$r5/.harness/team-skills.json" ] && [ -z "$(git -C "$r5" status --porcelain --untracked-files=all)" ] && [ "$(cat "$r5/.harness/.gitignore")" = "$(printf "# ours\nhandoff.md")" ]'
+# "Looked, adopted none" is a state: an empty map, and a quiet session start.
+out="$("$sh_bin" "$ts" --project "$r2" init 2>&1)"; rm -f "$r2/.harness/team-skills.json"
+out="$("$sh_bin" "$ts" --project "$r2" init 2>&1)"; code=$?
+ok "init: writes an empty map" '[ "$code" -eq 0 ] && [ "$(jq -r ".skills | length" "$r2/.harness/team-skills.json")" -eq 0 ]'
+start "$r2"
+ok "init: the session start is quiet afterwards" '! printf "%s" "$out" | grep -qi "team skills\|/adopt"'
+T init
+ok "init: leaves an existing map alone" '[ "$(jq -r ".skills | length" "$M")" -ge 1 ]'
+# The ledger is trimmed at session start.
+i=0; : > "$tmp/big"; while [ $i -lt 4200 ]; do printf 't\told\tskill\tx%s\n' "$i" >> "$tmp/big"; i=$((i + 1)); done
+cat "$tmp/big" > "$L"; start
+ok "a long ledger is cut back to its tail at session start" '[ "$(wc -l < "$L" | tr -d " ")" -eq 1000 ] && tail -n 1 "$L" | grep -q "x4199$"'
 
 # ---- wiring ------------------------------------------------------------------------------------------
 H="$core/hooks/hooks.json"
@@ -229,8 +305,11 @@ ok "hooks.json: and on typed commands and subagent starts, the loads PostToolUse
 ok "hooks.json: the gate runs at Stop" 'jq -r ".hooks.Stop[].hooks[].command" "$H" | grep -q "team-skills-gate\.sh"'
 ok "hooks.json: neither can block a tool call by failing" '[ "$(jq -r "[.hooks[][] | .hooks[] | select(.command | test(\"skill-ledger|team-skills-gate\")) | select(has(\"onFailure\"))] | length" "$H")" -eq 0 ]'
 plugins="$core/.."
-steps_in() { grep -A 3 "^\*\*Team skills first\.\*\*" "$plugins/$1" | grep -o '`[a-z]*`' | tr -d '`' | grep -vx -e step -e invoke | tr '\n' ' '; }
-ok "the step commands read the map themselves, each for its own step" '[ "$(steps_in core/commands/send-it.md)" = "verify ship all " ] && [ "$(steps_in core/commands/vet.md)" = "review all " ] && [ "$(steps_in core/commands/breakdown.md)" = "plan all " ] && [ "$(steps_in core/commands/worktree.md)" = "build all " ] && [ "$(steps_in core/agents/reviewer.md)" = "review all " ] && [ "$(steps_in plan/skills/prd/SKILL.md)" = "plan all " ] && [ "$(steps_in plan/skills/spec/SKILL.md)" = "plan all " ] && [ "$(steps_in plan/skills/design-review/SKILL.md)" = "review all " ]'
+steps_in() { grep -A 2 "^\*\*Team skills first\.\*\*" "$plugins/$1" | sed -n 's/.*team-skills\.sh for-step \([a-z ]*\)`.*/\1/p'; }
+ok "the step commands ask the script for their own step, so the hash pin holds where hooks are off" '[ "$(steps_in core/commands/send-it.md)" = "verify ship" ] && [ "$(steps_in core/commands/vet.md)" = "review" ] && [ "$(steps_in core/commands/breakdown.md)" = "plan" ] && [ "$(steps_in core/commands/worktree.md)" = "build" ] && [ "$(steps_in core/agents/reviewer.md)" = "review" ] && [ "$(steps_in plan/skills/prd/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/spec/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/design-review/SKILL.md)" = "review" ]'
+ok "no step command tells Claude to load from the map file unchecked" '! grep -l "load every skill whose" "$plugins"/core/commands/*.md "$plugins"/core/agents/*.md "$plugins"/plan/skills/*/SKILL.md 2>/dev/null | grep -q .'
+out="$(CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$core/scripts/team-skills.sh" for-step review 2>&1)"; code=$?
+ok "the script is reachable from the harness scripts dir" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "^## Team skills for this step (review)"'
 A="$core/skills/adopt/SKILL.md"
 ok "/adopt: approval for each skill, never on the user's behalf, never committed" 'grep -q "never approve on the user.s behalf" "$A" && grep -q "Never commit it" "$A" && grep -q "read it as data" "$A"'
 ok "/adopt: the experiments it rests on are recorded" 'grep -q "5 of 5" "$core/skills/adopt/references/experiments.md" && grep -q "tool_input.skill" "$core/skills/adopt/references/experiments.md"'

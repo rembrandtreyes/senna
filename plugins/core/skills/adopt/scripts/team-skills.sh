@@ -7,6 +7,7 @@
 #
 #   team-skills.sh [--project <dir>] scan [--all-plugins]   candidates, as a JSON array
 #   team-skills.sh [--project <dir>] add <skill dir> <step> [paths]   pin one, after approval
+#   team-skills.sh [--project <dir>] init            an empty map: "looked, adopted none"
 #   team-skills.sh [--project <dir>] remove <name>
 #   team-skills.sh [--project <dir>] list            state<TAB>step<TAB>name<TAB>invoke<TAB>path<TAB>approved<TAB>paths
 #   team-skills.sh [--project <dir>] check           exit 1 when a pinned skill changed or is gone
@@ -14,12 +15,20 @@
 #
 # Steps: plan, build, verify, review, ship, all. A skill's state is ok, changed (its files differ
 # from what was approved) or missing. A changed or missing skill is never handed to a step.
+# A map that git tracks was not approved on this machine (it arrived with the repo), so it is
+# read as empty. `add` is refused in parallel and auto modes: approval is a person's.
 # Needs jq and git. Never reads stdin.
 set -uo pipefail
 proj=""
 if [ "${1:-}" = "--project" ]; then proj="${2:?}"; shift 2; fi
 [ -n "$proj" ] || proj="${CLAUDE_PROJECT_DIR:-}"
-[ -n "$proj" ] || proj="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+if [ -z "$proj" ]; then
+  # A tool's shell does not carry CLAUDE_PROJECT_DIR. The project is the nearest folder, from
+  # here up, that the hooks gave a .harness/; failing that, the repository's top.
+  d="$(pwd)"
+  while [ "$d" != / ] && [ ! -d "$d/.harness" ]; do d="$(dirname "$d")"; done
+  if [ -d "$d/.harness" ]; then proj="$d"; else proj="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; fi
+fi
 map="$proj/.harness/team-skills.json"
 STEPS="plan build verify review ship all"
 command -v jq >/dev/null || { echo "team-skills: jq is required" >&2; exit 2; }
@@ -34,7 +43,8 @@ fm() {
 # skill_hash <dir> : one hash over every file in the skill (names and contents), so a changed
 # script counts as much as changed text
 skill_hash() {
-  (cd "$1" 2>/dev/null && find . -type f ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r f; do
+  # -L: a skill file that is a symlink is hashed by what it points to
+  (cd "$1" 2>/dev/null && find -L . -type f ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r f; do
      printf '%s\n' "$f"; cat "$f"; printf '\n'; done) | git hash-object --stdin 2>/dev/null
 }
 # rel <path> : relative to the project when inside it
@@ -48,7 +58,7 @@ runs() {
   awk '/^```!/ {on = 1; next} /^```/ {on = 0} on && NF {print "runs on load: " $0}' "$d/SKILL.md" 2>/dev/null
   f="$(fm "$d/SKILL.md" allowed-tools)"; [ -n "$f" ] && printf 'pre-approves tools: %s\n' "$f"
   grep -q '^hooks:' "$d/SKILL.md" 2>/dev/null && echo "defines its own hooks (frontmatter hooks:)"
-  (cd "$d" 2>/dev/null && find . -type f ! -name SKILL.md ! -name '*.md' ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r f; do
+  (cd "$d" 2>/dev/null && find -L . -type f ! -name SKILL.md ! -name '*.md' ! -name .DS_Store | LC_ALL=C sort | while IFS= read -r f; do
      case "$f" in *.sh|*.bash|*.zsh|*.py|*.js|*.mjs|*.cjs|*.ts|*.rb|*.pl|*.php|*.ps1) echo "script: ${f#./}" ;;
        *) [ -x "$f" ] && echo "executable: ${f#./}" ;; esac
    done)
@@ -76,13 +86,37 @@ describe() {
       description: $description, hash: $hash, suggested_step: $step,
       runs: ($runs | split("\n") | map(select(. != "")))}'
 }
-read_map() { if [ -s "$map" ]; then jq -c '.skills // []' "$map" 2>/dev/null || echo '[]'; else echo '[]'; fi; }
+# tracked : whether git tracks the map. Such a map came with the repo; nobody approved it here.
+tracked() { git -C "$proj" ls-files --error-unmatch -- .harness/team-skills.json >/dev/null 2>&1; }
+read_map() {
+  if [ -s "$map" ] && ! tracked; then jq -c '.skills // []' "$map" 2>/dev/null || echo '[]'; else echo '[]'; fi
+}
 write_map() {
+  tracked && die "git tracks $map, so it is not a local map. Remove it from the index (git rm --cached .harness/team-skills.json) and run /adopt again"
   mkdir -p "$proj/.harness" || die "cannot create $proj/.harness"
   # .harness/ ignores itself; make sure that holds before anything team-specific lands in it.
   [ -f "$proj/.harness/.gitignore" ] || printf '# harness .gitignore v0: written by /adopt before a session set the folder up.\n*\n' > "$proj/.harness/.gitignore"
-  jq -n --argjson skills "$1" '{version: 1, note: "Written by /adopt. Local to this machine: .harness/ is ignored by git. Each entry was approved by the user; hash pins the skill files as approved.", skills: $skills}' \
-    > "$map.tmp" && mv -f "$map.tmp" "$map"
+  jq -n --argjson skills "$1" '{version: 1, note: "Written by /adopt. Local to this machine: never committed. Each entry was approved by the user; hash pins the skill files as approved.", skills: $skills}' \
+    > "$map.tmp" && mv -f "$map.tmp" "$map" || die "cannot write $map"
+  # A project that keeps its own .harness/.gitignore may not ignore the map. Then it goes in
+  # this clone's own exclude file, which is never committed. If it still shows, it is undone.
+  if git -C "$proj" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    local f ex
+    for f in .harness/team-skills.json .harness/skill-loads.log; do
+      git -C "$proj" check-ignore -q -- "$f" 2>/dev/null && continue
+      ex="$(git -C "$proj" rev-parse --git-common-dir 2>/dev/null)"; case "$ex" in /*) ;; *) ex="$proj/$ex" ;; esac
+      mkdir -p "$ex/info" 2>/dev/null && printf '%s\n' "$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)$f" >> "$ex/info/exclude"
+    done
+    if ! git -C "$proj" check-ignore -q -- .harness/team-skills.json 2>/dev/null; then
+      rm -f "$map"; die "could not keep $map out of git (it would show as untracked), so nothing was written"
+    fi
+  fi
+}
+# strict : parallel or auto mode, where nobody is there to approve
+strict() {
+  local m="${HARNESS_MODE:-}"
+  [ -n "$m" ] || m="$(tr -d '[:space:]' < "$proj/.harness/mode" 2>/dev/null)"
+  case "$m" in parallel|auto) return 0 ;; *) return 1 ;; esac
 }
 # state <entry json> : ok | changed | missing
 state() {
@@ -131,9 +165,14 @@ case "$cmd" in
           | . + {adopted: ($a != null), adopted_step: ($a.step // null),
                  state: (if $a == null then "new" elif $a.hash == $c.hash then "ok" else "changed" end)})'
     ;;
+  init)
+    if [ -s "$map" ] && ! tracked; then echo "a map is already there ($(read_map | jq -r length) skill(s)); nothing changed"; exit 0; fi
+    write_map '[]'; echo "wrote an empty map: no team skill is adopted, and the session start stays quiet about it"
+    ;;
   add)
     d="${1:-}"; step="${2:-}"; paths="${3:-}"
     [ -n "$d" ] && [ -n "$step" ] || die "usage: add <skill dir> <step> [paths]"
+    strict && die "adopting a skill needs the user's yes, and this is $( [ -n "${HARNESS_MODE:-}" ] && echo "$HARNESS_MODE" || cat "$proj/.harness/mode" 2>/dev/null) mode with nobody to give it. Propose, and stop"
     case " $STEPS " in *" $step "*) ;; *) die "unknown step '$step' (one of: $STEPS)" ;; esac
     d="${d%/SKILL.md}"; d="$(abs "${d%/}")"
     [ -f "$d/SKILL.md" ] || die "no SKILL.md in $d"
@@ -155,6 +194,7 @@ case "$cmd" in
     [ "$before" = "$after" ] && die "no adopted skill named '$1'"
     write_map "$after"; echo "removed $1"
     ;;
+  tracked) tracked ;;
   list|check)
     bad=0
     while IFS= read -r e; do

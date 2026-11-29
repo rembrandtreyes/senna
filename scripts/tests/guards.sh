@@ -56,6 +56,52 @@ file_guard Edit '{"file_path":"/p/src/a.ts"}'; ok "Edit a source file: allowed" 
 file_guard Grep '{"path":"/p","glob":"*.env*"}'; ok "Grep over dotenv files: blocked" '[ "$code" -eq 2 ]'
 file_guard Read '{"file_path":"/home/u/.ssh/id_ed25519"}'; ok "Read an SSH key: blocked" '[ "$code" -eq 2 ]'
 
+# A flag between the program and its subcommand does not hide the subcommand.
+blocked "git -C <dir> push --force" "git -C ../wt-T-12 push --force origin feat/x"
+blocked "git -c k=v push --force" "git -c push.default=current push --force"
+blocked "git --no-pager push --force" "git --no-pager push --force origin x"
+blocked "git -C <dir> reset --hard" "git -C ../wt-T-12 reset --hard HEAD~1"
+blocked "git -C <dir> clean -fdx" "git -C ../wt-T-12 clean -fdx"
+blocked "git clean -f" "git clean -f"
+blocked "git clean with the force flag second" "git clean -d -f"
+allowed "git clean -n (a dry run)" "git clean -n -d"
+blocked "git -C <dir> push to main, parallel" "git -C ../wt-T-12 push origin HEAD:main" parallel
+allowed "git -C <dir> push of a feature branch" "git -C ../wt-T-12 push -u origin HEAD"
+blocked "quoted protected branch, auto" 'git push origin "main"' auto
+blocked "quoted refspec to a protected branch, auto" "git push origin 'HEAD:main'" auto
+blocked "push --mirror, auto" "git push --mirror origin" auto
+blocked "push --all, parallel" "git push --all origin" parallel
+allowed "push --all, interactive" "git push --all origin"
+bash_guard "git push --force origin feat/x" auto
+ok "force push in auto mode: the message does not suggest another force push" '[ "$code" -eq 2 ] && ! printf "%s" "$err" | grep -q "force-with-lease"'
+# The rm rule judges each rm by its own arguments, on its own line.
+allowed "rm of a temp dir in a script being written, with dots and slashes on other lines" 'cat > test.sh <<EOF
+tmp=$(mktemp -d)
+. ./lib.sh
+cd / && ls
+rm -rf "$tmp"
+EOF'
+blocked "rm -rf / on a line of its own, wherever it is" 'cat > x.sh <<EOF
+rm -rf /
+EOF'
+blocked "rm -rf of the current dir" "rm -rf ."
+allowed "rm -rf of a build folder, then another command with a slash" "rm -rf ./build && cd /"
+# Pushing from a protected branch, in a repo that is on one.
+onmain="$tmp/onmain"; mkdir -p "$onmain" && git -C "$onmain" init -q && git -C "$onmain" symbolic-ref HEAD refs/heads/main &&
+  echo x > "$onmain/a.txt" && git -C "$onmain" add -A && git -C "$onmain" commit -qm init
+r_feat="$r"; r="$onmain"
+blocked "on main, auto: git push origin HEAD" "git push origin HEAD" auto
+blocked "on main, parallel: a bare git push" "git push" parallel
+allowed "on main, interactive: the user's rule to keep" "git push origin HEAD"
+r="$r_feat"
+blocked "on a feature branch, auto: git -C to a checkout that is on main" "git -C $onmain push origin HEAD" auto
+# A rule the guard cannot evaluate blocks: grep failing is not "no match".
+nogrep="$tmp/nogrep"; mkdir -p "$nogrep"
+for t in dirname basename cat tr sed git head cut date mkdir rm jq awk; do p="$(command -v "$t")" && ln -s "$p" "$nogrep/$t"; done
+printf '#!/bin/sh\nexit 2\n' > "$nogrep/grep"; chmod +x "$nogrep/grep"
+err="$(printf '{"tool_input":{"command":"git push --force origin main"}}' | PATH="$nogrep" CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/guard-bash.sh" 2>&1 >/dev/null)"; code=$?
+ok "grep failing: blocked, says it could not evaluate" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "could not evaluate"'
+
 # Project and user extensions.
 mkdir -p .harness && printf '# house rules\nterraform[[:space:]]+destroy\n' > .harness/blocked-commands.txt
 blocked "project rule" "terraform destroy -auto-approve"
@@ -97,7 +143,7 @@ for g in guard-bash.sh guard-files.sh; do
   ok "$g, no jq: blocked, says to install jq" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "jq is not installed"'
 done
 # Only the guards: every other hook still skips quietly, so a missing tool never stops a session.
-for h in session-start.sh progress-log.sh review-gate.sh boundary-check.sh record-verdict.sh pre-compact.sh notify.sh; do
+for h in session-start.sh progress-log.sh review-gate.sh boundary-check.sh record-verdict.sh pre-compact.sh notify.sh skill-ledger.sh team-skills-gate.sh; do
   printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$nojq" HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$h" >/dev/null 2>&1; code=$?
   ok "$h, no jq: exit 0" '[ "$code" -eq 0 ]'
 done
@@ -151,6 +197,49 @@ for mode in auto parallel; do
   blocked "$mode: push to refs/heads/main" "git push origin HEAD:refs/heads/main" "$mode"
   allowed "$mode: push to a branch that only starts like one" "git push origin refs/heads/main-fix" "$mode"
 done
+for mode in auto parallel; do
+  # gh takes -R and --repo after `pr` too.
+  blocked "$mode: gh pr -R repo merge" "gh pr -R o/r merge 12 --squash --admin" "$mode"
+  blocked "$mode: gh pr --repo repo ready" "gh pr --repo o/r ready 12" "$mode"
+  blocked "$mode: gh pr -R repo create, no draft" "gh pr -R o/r create --title x --body y" "$mode"
+  blocked "$mode: gh pr --repo=repo create, no draft" "gh pr --repo=o/r create --fill" "$mode"
+  allowed "$mode: gh pr -R repo create --draft" "gh pr -R o/r create --draft --fill" "$mode"
+  blocked "$mode: gh pr new (the alias)" "gh pr new --fill" "$mode"
+  blocked "$mode: a quoted subcommand" 'gh pr "create" --title x' "$mode"
+  blocked "$mode: --draft, then --draft=false" "gh pr create --draft --draft=false --title x" "$mode"
+  blocked "$mode: --undo only in a comment" "gh pr ready 12 # --undo" "$mode"
+  allowed "$mode: --draft on a continuation line" 'gh pr create \
+  --draft \
+  --title "add x"' "$mode"
+  blocked "$mode: behind bash -c" 'bash -c "gh pr merge 12"' "$mode"
+  blocked "$mode: behind npx" "npx gh pr ready 1" "$mode"
+  blocked "$mode: inside an if" "if true; then gh pr merge 1; fi" "$mode"
+  blocked "$mode: in a heredoc fed to a shell" 'bash <<EOF
+gh pr merge 12
+EOF' "$mode"
+  # Writing about a command is not running it.
+  allowed "$mode: a commit message that names the command" 'git commit -m "fix(core): block gh pr merge in auto mode"' "$mode"
+  blocked "$mode: in a command substitution" 'echo "$(gh pr merge 12)"' "$mode"
+  blocked "$mode: in backticks" 'echo `gh pr ready 12`' "$mode"
+  blocked "$mode: in a subshell" "(gh pr merge 12)" "$mode"
+  blocked "$mode: after a commit, on the same line" 'git commit -m "x" && gh pr ready 12' "$mode"
+  allowed "$mode: a commit heredoc that names it" "git commit -F - <<'EOF'
+fix(core): refuse gh pr ready in unattended runs
+
+gh pr create without --draft is refused too.
+EOF" "$mode"
+  allowed "$mode: a draft whose title names it" 'gh pr create --draft --title "docs: when to run gh pr ready" --body-file .harness/pr.md' "$mode"
+  allowed "$mode: searching history for it" 'git log --oneline | grep -i "gh pr create"' "$mode"
+  allowed "$mode: git log --grep with a mutation name" 'git log --grep="mergePullRequest"' "$mode"
+  allowed "$mode: listing PRs through the API with a filter" "gh api repos/o/r/pulls -X GET -f state=open" "$mode"
+  blocked "$mode: POST to pulls with a body file" "gh api repos/o/r/pulls -X POST --input pr.json" "$mode"
+  blocked "$mode: POST to pulls, body on stdin" "gh api repos/o/r/pulls --method POST < pr.json" "$mode"
+  blocked "$mode: draft=true, then draft=false" "gh api repos/o/r/pulls -f title=x -F draft=true -F draft=false" "$mode"
+  blocked "$mode: merge through GraphQL" "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'" "$mode"
+  blocked "$mode: auto-merge through GraphQL" "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {pullRequestId: \"x\"}) { clientMutationId } }'" "$mode"
+  blocked "$mode: a non-draft PR through GraphQL" "gh api graphql -f query='mutation { createPullRequest(input: {title: \"x\"}) { clientMutationId } }'" "$mode"
+  allowed "$mode: a draft PR through GraphQL" "gh api graphql -f query='mutation { createPullRequest(input: {title: \"x\", draft: true}) { clientMutationId } }'" "$mode"
+done
 bash_guard "gh pr create --fill" auto
 ok "the block says how to do it right" 'printf "%s" "$err" | grep -q "gh pr create --draft"'
 allowed "interactive: a ready PR is the user's call" 'gh pr create --title "x"'
@@ -187,6 +276,15 @@ done
 denied "gh pr ready 12"
 denied "gh pr merge 12 --squash"
 denied "gh -R o/r pr ready 12"
+denied "gh --repo o/r pr merge 12"
+denied "gh pr -R o/r ready 12"
+denied "gh pr --repo o/r merge 12 --squash"
+denied "gh pr --repo=o/r ready 12"
+denied "gh pr create --draft --draft=false --fill"
+denied "git push --mirror origin"
+denied "git push origin --all"
+runs 'gh pr create --draft --title "ci: block pr merge on red" --body-file .harness/pr-body.md'
+runs "/home/u/.claude/plugins/cache/senna/core/scripts/evidence.sh record PASS ran-it"
 runs "git push -u origin HEAD"
 runs "git push origin HEAD"
 runs "gh pr create --draft --title x --body-file /tmp/b.md"
@@ -202,7 +300,7 @@ ok "template: still denies .env reads" 'jq -e ".permissions.deny | index(\"Read(
 ok "template: puts the harness in auto mode, so the guard's unattended rules apply" '[ "$(jq -r .env.HARNESS_MODE "$T")" = auto ]'
 S="$core/commands/send-it.md"
 ok "/send-it: opens the PR as a draft, --draft first" 'grep -q "gh pr create --draft" "$S" && ! grep -E "gh pr create" "$S" | grep -vq -- "--draft"'
-ok "/send-it: unattended only once the task is complete" 'grep -q "only once the task is complete" "$S" && grep -q "push$" "$S" && grep -q "nothing and open nothing" "$S"'
+ok "/send-it: unattended only once the task is complete" 'grep -q "only once the task is complete" "$S" && grep -q "push nothing and open nothing" "$S"'
 
 # hooks.json: a guard that crashes, is missing or times out blocks the call; no other hook does.
 H="$core/hooks/hooks.json"

@@ -238,20 +238,27 @@ gate_once() {
 # ---- Evidence: what was run and seen working, filed under the tree it was seen on ---------------
 # /send-it files it with core's scripts/evidence.sh; the review gate reads it.
 
-# tree_hash [path] : the git tree id of the work tree as it is now, tracked changes and untracked
-# files included, without .harness/ and without the given path (the task file: its Status line
-# changes after the review). Unlike work_hash it does not move when the same content is
-# committed, so evidence gathered before a commit still counts after it. Built in a scratch
-# index; the real index is not touched.
+# tree_hash [path] : the git tree id of the repository's work tree as it is now, tracked changes
+# and untracked files included, without the project's .harness/ and without the given path (the
+# task file: its Status line changes after the review). Unlike work_hash it does not move when
+# the same content is committed, so evidence gathered before a commit still counts after it.
+# Built in a scratch index with a scratch object store: the real index is not touched and
+# nothing is written into .git. The scratch index starts as a copy of the real one, so files
+# that did not change are not read again. Prints nothing when the tree cannot be hashed.
 tree_hash() {
-  local r t idx h; r="$(project_dir)"
+  local r t top pre idx obj h; r="$(project_dir)"
+  top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || return 1
+  pre="$(git -C "$r" rev-parse --show-prefix 2>/dev/null)"
   t="$(mktemp -d "${TMPDIR:-/tmp}/harness-tree.XXXXXX" 2>/dev/null)" || return 1
-  idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"
-  case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
+  idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"; case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
+  obj="$(git -C "$r" rev-parse --git-path objects 2>/dev/null)"; case "$obj" in /*) ;; *) obj="$r/$obj" ;; esac
   [ -f "$idx" ] && cp "$idx" "$t/index" 2>/dev/null
-  h="$(cd "$r" 2>/dev/null && export GIT_INDEX_FILE="$t/index" \
-    && git add -A -- . ':(exclude).harness' >/dev/null 2>&1 \
-    && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "$1" >/dev/null 2>&1; } \
+  mkdir -p "$t/objects"
+  h="$(cd "$top" 2>/dev/null && export GIT_INDEX_FILE="$t/index" GIT_OBJECT_DIRECTORY="$t/objects" \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+    && git add -A >/dev/null 2>&1 \
+    && git rm -r -q --cached --ignore-unmatch -- "${pre}.harness" >/dev/null 2>&1 \
+    && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "${pre}$1" >/dev/null 2>&1; } \
     && git write-tree 2>/dev/null)"
   rm -rf "$t"
   printf '%s' "$h"
@@ -262,11 +269,13 @@ tree_hash() {
 #   failed   a run was filed for this tree and it failed
 #   stale    evidence exists, for an earlier state of the code only
 #   missing  none at all
+# The tree is "none" when the work tree cannot be hashed (not a repository, a broken index).
 evidence_state() {
   local d tree f res
   d="$(project_dir)/.harness/evidence"; tree="$(tree_hash "${1:-}")"
+  [ -n "$tree" ] || { printf 'missing none'; return 0; }
   f="$d/$tree/verify.md"
-  if [ -n "$tree" ] && [ -f "$f" ]; then
+  if [ -f "$f" ]; then
     res="$(sed -n 's/^RESULT:[[:space:]]*\([A-Z]*\).*/\1/p' "$f" | head -n 1)"
     case "$res" in PASS|SKIPPED) printf 'fresh %s' "$tree" ;; *) printf 'failed %s' "$tree" ;; esac
   elif ls "$d"/*/verify.md >/dev/null 2>&1; then printf 'stale %s' "$tree"

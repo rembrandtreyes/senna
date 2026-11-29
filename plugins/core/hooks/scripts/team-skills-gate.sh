@@ -24,18 +24,25 @@ was_loaded() {
   printf '%s\n' "$loaded" | awk -v n="$1" -v i="$2" '{b = $0; sub(/^.*:/, "", b)} $0 == n || $0 == i || b == n {f = 1} END {exit !f}'
 }
 # covers <paths> : whether a file edited in this session matches one of the skill's globs
+# (comma separated). Globbing is off while the list is split: left on, the shell would expand
+# src/api/** against the files on disk and compare file names with file names.
 covers() {
-  local g f
+  local g f rc=1 oldifs="$IFS"
   [ "$1" = - ] && return 0
-  for g in $(printf '%s' "$1" | tr ',' ' '); do
+  set -f; IFS=,
+  for g in $1; do
+    g="${g# }"; g="${g% }"
+    [ -n "$g" ] || continue
     while IFS= read -r f; do
       # shellcheck disable=SC2254  # the skill's paths are globs on purpose
-      case "$f" in $g) return 0 ;; esac
+      case "$f" in $g) rc=0; break ;; esac
     done <<EDITS
 $edits
 EDITS
+    [ "$rc" -eq 0 ] && break
   done
-  return 1
+  set +f; IFS="$oldifs"
+  return "$rc"
 }
 
 missing=""
@@ -54,7 +61,8 @@ done <<LIST
 $(bash "$ts" --project "$root" list 2>/dev/null)
 LIST
 [ -n "$missing" ] || exit 0
-gate_once team-skills "$(printf '%s\n%s' "$sid" "$missing" | git hash-object --stdin 2>/dev/null)" || exit 0
+# One memory per session: two sessions in one checkout must not reset each other's.
+gate_once "team-skills-$(printf '%s' "$sid" | tr -c 'A-Za-z0-9' '_' | cut -c1-40)" "$(printf '%s' "$missing" | git hash-object --stdin 2>/dev/null)" || exit 0
 
 cat >&2 <<MSG
 Harness team-skills gate: this session ran a step whose adopted team skill never loaded:
