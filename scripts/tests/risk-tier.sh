@@ -48,7 +48,9 @@ ok "an ordinary change is standard, with the count" '[ "$code" -eq 0 ] && line "
 # every pattern of the default list, one path each
 high() { change "$2"; T; tc="$1"; tp="$2"; ok "high ($1): $2" '[ "$code" -eq 0 ] && line "tier: high" && line "$tc: $tp"'; }
 for p in src/auth/login.ts src/AuthService.ts lib/oauth.go app/authz.py web/login-form.tsx api/logout.ts pages/signin.tsx pages/sign-in.tsx app/sign_in.rb pages/signup.tsx pages/sign-up.tsx app/sign_up.rb \
-    src/password-reset.ts etc/passwd.conf src/credentials.ts src/oidc/client.ts src/saml.ts src/permissions.ts src/sso/index.ts src/jwt.ts lib/rbac.rb src/acl.go src/mfa.ts src/2fa.ts src/totp.py; do
+    src/password-reset.ts etc/passwd.conf src/credentials.ts src/oidc/client.ts src/saml.ts src/permissions.ts src/sso/index.ts src/jwt.ts lib/rbac.rb src/acl.go src/mfa.ts src/2fa.ts src/totp.py \
+    src/authorization/policy.ts src/authorize.py lambda/authorizer/index.js src/AuthorizationFilter.java config/authority.ts src/authorised.ts src/session/store.ts src/sessions.rb src/token.ts lib/tokens.go \
+    src/secrets.ts config/.env .env.production; do
   high auth "$p"
 done
 for p in src/payments/charge.ts src/billing.py app/checkout/page.tsx src/invoice.rb src/invoicing.ts lib/stripe.ts lib/paypal.js src/braintree.go src/adyen.ts src/subscriptions.ts \
@@ -61,14 +63,15 @@ done
 for p in .github/workflows/ci.yml .github/actions/setup/action.yml .gitlab-ci.yml .circleci/config.yml Jenkinsfile ci/Jenkinsfile.release .buildkite/pipeline.yml azure-pipelines.yml bitbucket-pipelines.yml; do
   high ci "$p"
 done
-for p in .claude/settings.json .claude/settings.local.json .mcp.json plugins/x/hooks/hooks.json hooks/hooks.json .claude-plugin/marketplace.json plugins/x/.claude-plugin/plugin.json; do
+for p in .claude/settings.json .claude/settings.local.json .mcp.json plugins/x/hooks/hooks.json hooks/hooks.json .claude-plugin/marketplace.json plugins/x/.claude-plugin/plugin.json \
+    .claude/hooks/guard.sh plugins/core/hooks/scripts/guard-bash.sh packages/web/.claude/settings.json packages/web/.mcp.json; do
   high agents "$p"
 done
 # names that only look like one
 change src/author.ts src/authoring/index.ts src/coauthors.py src/display.ts src/repay_note.ts src/paywall.ts src/sql_helpers.ts src/social.ts src/oracle.ts src/blossom.ts src/totpad.ts \
-  docs/auth.md notes/billing.txt .github/CODEOWNERS src/ci.ts src/settings.json
+  src/StripedRow.tsx src/tokenizer.ts src/sessionize.ts src/environment.ts config/app.environment.ts src/hooks/useThing.ts docs/auth.md notes/billing.txt .github/CODEOWNERS src/ci.ts src/settings.json
 T
-ok "author, display, oracle, a .ts about SQL, docs about auth, CODEOWNERS: none of these is on the list" '[ "$code" -eq 0 ] && has "tier: standard"'
+ok "author, display, oracle, striped, tokenizer, a React hook, a .ts about SQL, docs about auth, CODEOWNERS: none of these is on the list" '[ "$code" -eq 0 ] && has "tier: standard"'
 # deleted files count: taking a check out is a change to it
 change src/a.ts; g rm -q src/auth_old.ts
 T
@@ -84,11 +87,11 @@ change src/tenants/isolation.ts src/auth/fixtures/users.ts
 mkdir -p "$r/.harness/checks"
 printf '# ours\ntenancy: (^|/)tenants/\nnot: /fixtures/\n\n' > "$r/.harness/checks/risk-paths.txt"
 T
-ok "a project line adds a category, and a comment line is not a mistake" 'line "tier: high" && line "tenancy: src/tenants/isolation.ts" && ! has unreadable'
-ok "a not: line takes paths off the list" '! has "fixtures"'
+ok "a project line adds a category at once, and a comment line is not a mistake" 'line "tier: high" && line "tenancy: src/tenants/isolation.ts" && ! has unreadable'
+ok "a not: line written in the change it would exempt is not in force, and the answer says so" 'line "auth: src/auth/fixtures/users.ts" && has "note: 1 \"not:\" line(s)"'
 printf 'not: .\n' > "$r/.harness/checks/risk-paths.txt"
 T
-ok "a not: line that matches everything leaves nothing high" 'has "tier: standard"'
+ok "so one line cannot switch the list off for the change that adds it" 'line "tier: high" && line "auth: src/auth/fixtures/users.ts"'
 printf 'tenancy: (^|/)tenants/\r\n' > "$r/.harness/checks/risk-paths.txt"
 T
 ok "a list saved with CRLF line ends still reads" 'line "tenancy: src/tenants/isolation.ts"'
@@ -98,18 +101,24 @@ for bad in 'tenancy: (unclosed' 'no colon here' ': src/' 'two words: src/' 'empt
   ok "a line that cannot be used ($bad): high, and the line is named" '[ "$code" -eq 0 ] && line "tier: high" && has "unreadable: .harness/checks/risk-paths.txt line 2"'
 done
 rm -rf "$r/.harness"
-# the project's checks are part of what decides: a change to a tracked one is high, and a "not:"
-# line cannot take that away
+# a list that is on the base of the change: its not: lines are in force. And the project's checks
+# are part of what decides: a change to a tracked one is high, and no not: line takes that away
 g checkout -q -f main && { g branch -q -D feat 2>/dev/null; g clean -q -fdx; }
-mkdir -p "$r/.harness/checks" && printf 'tenancy: (^|/)tenants/\n' > "$r/.harness/checks/risk-paths.txt" && printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh" &&
-  g add -f .harness/checks && commit "the project's checks"
-g checkout -q -b feat; printf 'export const b = 1\n' >> "$r/src/a.ts"
+mkdir -p "$r/.harness/checks" && printf 'tenancy: (^|/)tenants/\nnot: /fixtures/\n' > "$r/.harness/checks/risk-paths.txt" && printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh" &&
+  printf 'terraform destroy\n' > "$r/.harness/blocked-commands.txt" && g add -f .harness/checks .harness/blocked-commands.txt && commit "the project's checks"
+change src/tenants/isolation.ts src/auth/fixtures/users.ts src/auth/login.ts
+T
+ok "a not: line that is on the base of the change takes paths off the list" 'line "tenancy: src/tenants/isolation.ts" && line "auth: src/auth/login.ts" && ! has fixtures && ! has "note:"'
+change src/a.ts
 T
 ok "tracked checks, untouched: an ordinary change is still standard" 'has "tier: standard (1 file(s) changed"'
 printf 'not: .\n' >> "$r/.harness/checks/risk-paths.txt"
 T
-ok "a change to the risk list is itself high, even when the change is a not: line for everything" 'line "tier: high" && line "agents: .harness/checks/risk-paths.txt"'
-g checkout -q -- .harness/checks/risk-paths.txt; printf 'exit 0 # no checks\n' >> "$r/.harness/checks/ts-stop.sh"; commit "quieter checks"
+ok "a change to the risk list is itself high, and the not: line it adds is not in force" 'line "tier: high" && line "agents: .harness/checks/risk-paths.txt" && has "note: 1 \"not:\" line(s)"'
+g checkout -q -- .harness/checks/risk-paths.txt; : > "$r/.harness/blocked-commands.txt"
+T
+ok "emptying the guard's list of blocked commands is high" 'line "tier: high" && line "agents: .harness/blocked-commands.txt"'
+g checkout -q -- .harness/blocked-commands.txt; printf 'exit 0 # no checks\n' >> "$r/.harness/checks/ts-stop.sh"; commit "quieter checks"
 T
 ok "so is a committed change to a check override" 'line "tier: high" && line "agents: .harness/checks/ts-stop.sh"'
 g checkout -q -f main; T main feat
@@ -117,8 +126,12 @@ ok "and in base-and-head mode" 'line "tier: high" && line "agents: .harness/chec
 rm -rf "$r/.harness" && commit "checks kept local again"
 change src/auth/login.ts; mkdir -p "$r/.harness/checks" && printf 'not: (^|/)auth/\n' > "$r/.harness/checks/risk-paths.txt"
 T
-ok "a list git does not track is the user's own: it is in force, and is not a change" 'has "tier: standard"'
+ok "a list git does not track: its not: lines are not in force either" 'line "tier: high" && line "auth: src/auth/login.ts"'
 rm -rf "$r/.harness"
+# a project that is a folder inside the repository: the whole change is read, from the root
+change .github/workflows/deploy.yml services/api/a.ts services/api/.claude/settings.json
+out="$("$sh_bin" "$rt" --project "$r/services/api" 2>&1)"; code=$?
+ok "a project folder inside the repository: a workflow changed outside it still makes the change high" '[ "$code" -eq 0 ] && line "tier: high" && line "ci: .github/workflows/deploy.yml" && line "agents: services/api/.claude/settings.json"'
 
 # ---- Two commits instead of the work tree (a PR that is not checked out) ---------------------------
 change src/a.ts; commit plain; plain="$(g rev-parse HEAD)"
@@ -132,6 +145,9 @@ ok "base and head: a risky change is high, and docs are not counted" 'line "tier
 mkdir -p "$r/src/billing" && printf 'x\n' > "$r/src/billing/charge.ts" && commit "main: billing"
 T main "$plain"
 ok "base and head: what the base gained since the branch point is not the change" 'has "tier: standard"'
+change services/billing/package-lock.json; T; one="$out"; commit lockfile; lk="$(g rev-parse HEAD)"; g checkout -q -f main
+T main "$lk"
+ok "both ways of asking leave the same files out (a lock file under billing/ is not a payments change)" 'has "tier: standard" && printf "%s" "$one" | grep -q "tier: standard"'
 T main no-such-ref
 ok "a ref that does not exist: exit 2, not an answer" '[ "$code" -eq 2 ]'
 T one-arg
@@ -141,6 +157,8 @@ out="$(cd "$tmp/plain" && GIT_CEILING_DIRECTORIES="$tmp" "$sh_bin" "$rt" --proje
 ok "not a git repository: exit 2, not an answer" '[ "$code" -eq 2 ]'
 
 # ---- The verdict recorder stores the change's patch-id, and the gate reads it ----------------------
+# a tracked file under .harness/ (a team's learnings), to show it stays out of the id
+g checkout -q -f main && g clean -q -fdx && mkdir -p "$r/.harness" && printf 'a lesson\n' > "$r/.harness/learnings.md" && g add -f .harness/learnings.md && commit "learnings"
 V="$r/.harness/verdicts/tasks__T-1.md"
 record() {  # record <PASS|FIX FIRST> : the reviewer's verdict on the current task, as SubagentStop delivers it
   jq -cn --arg v "$1" '{hook_event_name:"SubagentStop", agent_type:"core:reviewer", agent_id:"a1", last_assistant_message:("REVIEWED: tasks/T-1.md\nVERDICT: " + $v)}' \
@@ -235,14 +253,57 @@ printf 'edit\n' >> "$r/src/auth/login.ts"
 err="$(printf '{}' | HARNESS_REVIEW_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/review-gate.sh" 2>&1 >/dev/null)"; code=$?
 ok "HARNESS_REVIEW_GATE=off turns this off with the rest of the gate" '[ "$code" -eq 0 ] && [ -z "$err" ]'
 
+# an indentation-only edit is an edit: in Python and YAML it changes what the code does
+change src/a.ts; mkdir -p "$r/app/auth"; printf 'def allowed(user):\n    if user.is_admin:\n        audit(user)\n        return True\n    return False\n' > "$r/app/auth/check.py"; task
+record PASS
+printf 'def allowed(user):\n    if user.is_admin:\n        audit(user)\n    return True\n    return False\n' > "$r/app/auth/check.py"
+gate
+ok "PASS on a high-tier change, then an indentation-only edit: asks" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "auth: app/auth/check.py"'
+# asked once per version of the change, however it is committed
+gate; c1=$code; commit "same content"; gate; c2=$code; g -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q --amend -m reworded; gate; c3=$code
+ok "that ask is remembered through a commit and an amend of the same content" '[ "$c1 $c2 $c3" = "0 0 0" ]'
+# a verdict from a caller that named no agent type still carries its id where the gate finds it
+change src/auth/login.ts; task
+jq -cn '{hook_event_name:"SubagentStop", last_assistant_message:"REVIEWED: tasks/T-1.md\nVERDICT: PASS"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/record-verdict.sh" >/dev/null 2>&1
+ok "a verdict with no agent type has its five fields all the same" '[ "$(wc -w < "$V" | tr -d " ")" = 5 ] && [ "$(cut -d" " -f3 "$V")" = unknown ]'
+printf 'edit\n' >> "$r/src/auth/login.ts"; gate
+ok "and the gate still finds its id" '[ "$code" -eq 2 ]'
+# the user's diff settings
+change src/auth/login.ts; task; g config diff.external /bin/true; g config color.ui always
+record PASS
+ok "an external diff tool or forced colour in the user's git config does not empty the id" 'patch_of | grep -qE "^patch:[0-9a-f]{40}$"'
+p3="$(patch_of)"; g config --unset diff.external; g config --unset color.ui; record PASS
+ok "and the id is the same with and without those settings" '[ "$(patch_of)" = "$p3" ]'
+# a verdict path shipped as a link
+change src/a.ts; task; echo "the user's own file" > "$tmp/victim"; mkdir -p "$r/.harness/verdicts"; ln -s "$tmp/victim" "$V"
+record PASS
+ok "a verdict path that is a link: the link is replaced, and what it pointed at is untouched" '[ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$V" ] && grep -q "^PASS " "$V"'
+
+# ---- The hooks and baselines.sh measure a change from the same commit ---------------------------------
+bl="$repo/plugins/core/scripts/baselines.sh"
+cb() { printf '{}' | CLAUDE_PROJECT_DIR="$1" "$sh_bin" -c '. "$0"; change_base' "$hooks/common.sh"; }
+ok "a feature branch off a local main: the same base" '[ -n "$(cb "$r")" ] && [ "$(cb "$r")" = "$("$sh_bin" "$bl" --project "$r" base)" ] && [ "$(cb "$r")" = "$(g merge-base HEAD main)" ]'
+gf="$tmp/gitflow"; mkdir -p "$gf" && git -C "$gf" init -q && git -C "$gf" symbolic-ref HEAD refs/heads/main
+G() { git -C "$gf" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"; }
+printf 'a\n' > "$gf/a.ts"; G add -A; G commit -q -m release
+G checkout -q -b develop; printf 'd\n' > "$gf/d.ts"; G add -A; G commit -q -m "on develop"
+git init -q --bare "$tmp/gitflow.git" && G remote add origin "$tmp/gitflow.git" && G push -q origin main develop 2>/dev/null && G remote set-head origin main
+G checkout -q -b feature/x; printf 'f\n' > "$gf/f.ts"; G add -A; G commit -q -m mine
+ok "a branch cut from develop, with the remote's default at main: both say develop" '[ "$(cb "$gf")" = "$(G rev-parse origin/develop)" ] && [ "$(cb "$gf")" = "$("$sh_bin" "$bl" --project "$gf" base)" ]'
+G checkout -q develop; printf 'more\n' >> "$gf/d.ts"; G commit -q -a -m "straight to develop"
+ok "on develop itself with a commit its remote lacks: both say the remote's develop" '[ "$(cb "$gf")" = "$(G rev-parse origin/develop)" ] && [ "$(cb "$gf")" = "$("$sh_bin" "$bl" --project "$gf" base)" ]'
+ok "with HARNESS_BASELINE_REF: both follow it" '[ "$(HARNESS_BASELINE_REF=main cb "$gf")" = "$(G rev-parse main)" ] && [ "$(HARNESS_BASELINE_REF=main "$sh_bin" "$bl" --project "$gf" base)" = "$(G rev-parse main)" ]'
+
 # ---- The entry point, and the instructions that carry the rules -------------------------------------
+change src/auth/login.ts
 printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1
 out="$(cd "$r/src" && env -u CLAUDE_PROJECT_DIR ../.harness/bin/risk-tier 2>&1)"; code=$?
 ok "session start writes .harness/bin/risk-tier, and it answers from any folder" '[ "$code" -eq 0 ] && line "tier: high" && grep -qF ".harness/bin/risk-tier" "$tmp/start.out"'
 RV="$repo/plugins/core/agents/reviewer.md"; VET="$repo/plugins/core/commands/vet.md"; SI="$repo/plugins/core/commands/send-it.md"
 ok "reviewer: a blocker about behaviour carries a command it ran and saw fail" 'grep -q "Repro:" "$RV" && grep -q "that you ran and saw fail" "$RV"'
-ok "reviewer: what it could not make fail is not a blocker" 'grep -q "If you$" "$RV" || grep -q "could not make it fail, it is not a blocker" "$RV"'
-ok "reviewer: the command only reads and runs" 'grep -q "nothing that$" "$RV" || grep -q "installs, deletes, writes outside a temp folder, pushes or reaches the network" "$RV"'
+flat() { tr '\n' ' ' < "$1" | tr -s ' '; }   # a sentence may break across lines
+ok "reviewer: what it could not make fail is not a blocker" 'flat "$RV" | grep -q "If you could not make it fail, it is not a blocker"'
+ok "reviewer: the command only reads and runs" 'flat "$RV" | grep -q "It must only read and run: nothing that installs, deletes, writes outside a temp folder, pushes or reaches the network"'
 ok "reviewer: the output format has the Repro line under each blocker" 'awk "/^## Output/{o=1} o" "$RV" | grep -q "^  Repro: "'
 ok "/vet: asks the tier before it dispatches, and the reviewer always runs" 'grep -q "risk-tier" "$VET" && grep -q "always, the \*\*reviewer\*\* subagent" "$VET"'
 ok "/vet: best-practices and security-auditor on the high tier only" 'grep -q "on the high tier only" "$VET"'

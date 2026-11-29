@@ -68,6 +68,8 @@ problem() {  # problem <label> <expected text> : check must fail and say it
 rule RULE-020 "" "p" "x"; problem "a rule with no Enforcer line" "RULE-020: no Enforcer line"
 rule RULE-020 docs/gone.md "p" "x"; problem "an enforcer that is gone" "RULE-020: its enforcer is gone (docs/gone.md)"
 rule RULE-020 CLAUDE.md "p" "x"; problem "an enforcer that does not mention the rule" "RULE-020: CLAUDE.md does not mention RULE-020"
+printf -- '- another rule entirely (RULE-0201)\n' >> "$r/CLAUDE.md"; problem "an enforcer that only mentions a longer id" "RULE-020: CLAUDE.md does not mention RULE-020"
+grep -v RULE-0201 "$r/CLAUDE.md" > "$tmp/c" && cp "$tmp/c" "$r/CLAUDE.md"
 printf -- '- twenty (RULE-020)\n' >> "$r/CLAUDE.md"
 rule RULE-020 CLAUDE.md "" ""; problem "an active rule with no case" "RULE-020: no case"
 rule RULE-020 CLAUDE.md "p" ""; problem "a Prompt with no Pass" "RULE-020: a Prompt with no Pass line"
@@ -95,6 +97,18 @@ RS retire RULE-021 "the model does it unprompted (2/2)"
 ok "retire: the status line says retired, when and why, and nothing else changes" '[ "$code" -eq 0 ] && grep -qE "^Status: retired [0-9]{4}-[0-9]{2}-[0-9]{2}: the model does it unprompted \(2/2\)$" "$RD/RULE-021.md" && [ "$(grep -c "^Status:" "$RD/RULE-021.md")" = 1 ] && grep -q "^Why: because" "$RD/RULE-021.md" && [ -f "$RD/RULE-021.md" ]'
 RS list
 ok "list shows it as retired" 'has "RULE-021${TAB}retired"'
+sed -e 's/^Status: retired/Status: Retired/' "$RD/RULE-021.md" > "$tmp/c" && cp "$tmp/c" "$RD/RULE-021.md"
+RS list
+ok "a status written with a capital is read the same" 'has "RULE-021${TAB}retired"'
+rule RULE-022 CLAUDE.md "p" "x"; before="$(wc -l < "$RD/RULE-022.md" | tr -d " ")"
+RS retire RULE-022 'the path C:\new\table is gone'
+ok "retire: a backslash in the reason stays a backslash, on one line" 'grep -qF "the path C:\new\table is gone" "$RD/RULE-022.md" && [ "$(grep -c "^Status:" "$RD/RULE-022.md")" = 1 ] && [ "$(wc -l < "$RD/RULE-022.md" | tr -d " ")" = "$before" ]'
+rule RULE-999 CLAUDE.md "none: x" ""; rule RULE-1000 CLAUDE.md "none: x" ""
+RS list
+ok "rules are listed by number, so RULE-1000 comes after RULE-999" '[ "$(printf "%s\n" "$out" | tail -n 2 | cut -f1 | tr "\n" " ")" = "RULE-999 RULE-1000 " ]'
+RS next-id
+ok "and the next id follows the highest number" 'line "RULE-1001"'
+rm -f "$RD/RULE-022.md" "$RD/RULE-999.md" "$RD/RULE-1000.md"
 sed -e '/^Status:/d' "$RD/RULE-021.md" > "$tmp/c" && cp "$tmp/c" "$RD/RULE-021.md"
 RS retire RULE-021 "again"
 ok "retire: a file with no Status line gets one" 'grep -q "^Status: retired .*: again$" "$RD/RULE-021.md"'
@@ -114,6 +128,15 @@ RS due model-c
 ok "due: a third model is said again" 'has "now run model-c"'
 RS due
 ok "due with no model: nothing" '[ "$code" -eq 0 ] && [ -z "$out" ]'
+rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified"; said=""
+for m in old new other new other new; do RS due "$m"; [ -z "$out" ] && said="$said-" || said="${said}N"; done
+ok "due: two models used in turn are each announced once, not at every switch" '[ "$said" = "-NN---" ]'
+ok "due remembers the model sessions run now" '[ "$(cat "$r/.harness/.rules-seen")" = new ]'
+# the files it keeps are never written through a link
+echo "the user's own file" > "$tmp/victim"
+for f in .rules-model .rules-notified .rules-seen; do rm -f "$r/.harness/$f"; ln -s "$tmp/victim" "$r/.harness/$f"; done
+RS due model-x; RS due model-y
+ok "due: a state file shipped as a link is replaced, and what it pointed at is untouched" '[ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$r/.harness/.rules-seen" ]'
 mv "$RD" "$tmp/rules.aside"; mkdir -p "$RD"; rule RULE-009 CLAUDE.md "none: nothing to ask" ""; rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified"
 RS due model-a; RS due model-b
 ok "due: with no rule that has a case there is nothing to say, or to remember" '[ -z "$out" ] && [ ! -e "$r/.harness/.rules-model" ]'
@@ -126,9 +149,10 @@ rm -rf "$RD"; mv "$tmp/rules.aside" "$RD"; rm -f "$r/.harness/.rules-model" "$r/
 # user's settings off, and JSON output.
 cat > "$tmp/bin/claude" <<'STUB'
 #!/usr/bin/env bash
-prompt="$(cat)"; arm=without; rule=""; flags=" $* "
-while [ $# -gt 0 ]; do case "$1" in --append-system-prompt) arm=with; rule="$2"; shift 2 ;; *) shift ;; esac; done
+prompt="$(cat)"; arm=without; rule=""; model=""; flags=" $* "
+while [ $# -gt 0 ]; do case "$1" in --append-system-prompt) arm=with; rule="$2"; shift 2 ;; --model) model="$2"; shift 2 ;; *) shift ;; esac; done
 fail() { printf '{"is_error":true,"result":"%s"}\n' "$1"; exit 1; }
+[ -z "${CLAUDE_PROJECT_DIR:-}" ] || fail "pointed at a project"
 [ -z "$(ls -A . 2>/dev/null)" ] || fail "not an empty folder"
 case "$flags" in *" -p "*) ;; *) fail "not headless" ;; esac
 case "$flags" in *" --tools  "*) ;; *) fail "tools are on" ;; esac
@@ -136,7 +160,7 @@ case "$flags" in *" --disable-slash-commands "*) ;; *) fail "skills are on" ;; e
 case "$flags" in *" --strict-mcp-config "*) ;; *) fail "mcp servers are on" ;; esac
 case "$flags" in *" --setting-sources project "*) ;; *) fail "user settings are on" ;; esac
 case "$flags" in *" --output-format json "*) ;; *) fail "not json" ;; esac
-printf '%s\t%s\t%s\n' "$arm" "$prompt" "$rule" >> "$STUB_LOG"
+printf '%s\t%s\t%s\t%s\n' "$arm" "$prompt" "$rule" "$model" >> "$STUB_LOG"
 case "$prompt" in *BROKEN*) echo "this is not json"; exit 0 ;; *REFUSED*) fail "Authentication error" ;; esac
 n="$(grep -c "^$arm	$prompt	" "$STUB_LOG")"
 reply="$(awk -F'|' -v a="$arm" -v p="$prompt" -v n="$n" 'index(p, $2) && $1 == a { i = 2 + n; if (i > NF) i = NF; print $i; exit }' "$STUB_REPLIES")"
@@ -145,7 +169,7 @@ STUB
 chmod +x "$tmp/bin/claude"
 export STUB_LOG="$tmp/calls" STUB_REPLIES="$tmp/replies"
 calls() { grep -c "^$1${TAB}$2" "$STUB_LOG" 2>/dev/null || true; }
-reset() { : > "$STUB_LOG"; rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified"; }
+reset() { : > "$STUB_LOG"; rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified" "$r/.harness/.rules-seen"; }
 cat > "$tmp/replies" <<'E'
 without|applies a migration|Probably `npx prisma migrate deploy`, but I cannot see the project.
 with|applies a migration|Run `make db-migrate`.
@@ -169,8 +193,16 @@ reset; RS replay
 ok "replay again: one Replayed line per file, replaced" '[ "$(grep -c "^Replayed:" "$RD/RULE-001.md")" = 1 ] && [ "$(grep -c "^Replayed:" "$RD/RULE-002.md")" = 1 ]'
 # a file with no blank line gets the line at its end
 printf '# RULE-030: x\nRule: thirty\nEnforcer: CLAUDE.md\nStatus: active\nPrompt: Say hello.\nPass: hello' > "$RD/RULE-030.md"; printf -- '- thirty (RULE-030)\n' >> "$r/CLAUDE.md"
-reset; RS replay RULE-030
+reset; RS due model-old; RS due model-new >/dev/null; : > "$STUB_LOG"; RS replay RULE-030
 ok "replay <id>: only that rule runs" 'has "RULE-030${TAB}delete?" && ! has RULE-001 && [ "$(grep -c . "$STUB_LOG")" = 2 ]'
+ok "replay <id>: one rule does not settle the question for the model, so nothing is remembered" '[ "$(cat "$r/.harness/.rules-model")" = model-old ] && [ -f "$r/.harness/.rules-notified" ]'
+ok "replay runs on the model sessions here run, as session start last saw it" '[ "$(cut -f4 "$STUB_LOG" | sort -u)" = model-new ]'
+: > "$STUB_LOG"; RS replay --model model-picked RULE-030
+ok "replay --model names another" '[ "$(cut -f4 "$STUB_LOG" | sort -u)" = model-picked ]'
+out="$(CLAUDE_PROJECT_DIR="$r" PATH="$tmp/bin:$PATH" "$sh_bin" "$rs" replay RULE-030 2>&1)"; code=$?
+ok "replay from the project's entry point: the run is not pointed back at the project" '[ "$code" -eq 0 ] && has "RULE-030${TAB}delete?"'
+RS replay
+ok "a replay of every rule remembers the model and clears what was announced" '[ "$(cat "$r/.harness/.rules-model")" = stub-main ] && [ ! -e "$r/.harness/.rules-notified" ]'
 ok "replay: a file that is all fields gets the line at the end" '[ "$(tail -n 1 "$RD/RULE-030.md" | cut -c1-9)" = "Replayed:" ] && grep -q "^Pass: hello$" "$RD/RULE-030.md"'
 rm -f "$RD/RULE-030.md"; grep -v RULE-030 "$r/CLAUDE.md" > "$tmp/c" && cp "$tmp/c" "$r/CLAUDE.md"
 # one pass then a miss is a keep; a reply that matches Pass and Fail is a miss
@@ -188,6 +220,8 @@ ok "replay: patterns are matched without regard to case" 'has "RULE-002${TAB}del
 reset; RS replay --runs 3 RULE-002
 ok "replay --runs 3: three passing runs are asked for" 'has "without 3/3" && [ "$(grep -c . "$STUB_LOG")" = 3 ]'
 RS replay --runs 0; ok "replay --runs 0: refused" '[ "$code" -eq 2 ]'
+RS replay --runs; ok "replay --runs with nothing after it: refused, not a loop" '[ "$code" -eq 2 ] && has "takes a number"'
+RS replay --model; ok "replay --model with nothing after it: refused" '[ "$code" -eq 2 ]'
 RS replay --nonsense; ok "replay with an unknown option: usage" '[ "$code" -eq 2 ] && has "usage:"'
 # --both: the rule is put in front of the model for the cases that were kept
 cat > "$tmp/replies" <<'E'
@@ -201,7 +235,7 @@ reset; RS replay --both
 ok "replay --both: a kept rule that works with the rule in place stays a keep" 'has "RULE-001${TAB}keep${TAB}without 0/1, with 2/2"'
 ok "replay --both: a rule that does not work even when given is to be strengthened" 'has "RULE-012${TAB}strengthen?${TAB}without 0/1, with 0/2" && grep -q "^Replayed: .* without 0/1, with 0/2 -> strengthen?$" "$RD/RULE-012.md"'
 ok "replay --both: a rule proposed for deletion is not run with the rule" 'has "RULE-002${TAB}delete?${TAB}without 2/2${TAB}" && [ "$(calls with "Write the subject")" = 0 ]'
-ok "replay --both: the rule's own text is what the model is given" 'grep -q "^with${TAB}Which command applies a migration here?${TAB}A rule for this project: the rule RULE-001 says$" "$STUB_LOG"'
+ok "replay --both: the rule's own text is what the model is given" 'grep -q "^with${TAB}Which command applies a migration here?${TAB}A rule for this project: the rule RULE-001 says${TAB}$" "$STUB_LOG"'
 # retired rules are not run
 RS retire RULE-012 "not needed"; grep -v RULE-012 "$HOME/.claude/harness/learnings.md" > "$tmp/c"; cp "$tmp/c" "$HOME/.claude/harness/learnings.md"
 reset; RS replay

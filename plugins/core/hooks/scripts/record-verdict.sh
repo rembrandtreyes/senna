@@ -108,6 +108,9 @@ case "$subject" in
   *) pid="$(change_id "$subject")" ;;
 esac
 note patch_id "${pid:-(none)}"
-line="$(printf '%s %s %s %s patch:%s' "$verdict" "$(subject_hash "$subject")" "$(printf '%s' "$agent" | tr -d '[:space:]')" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${pid:--}")"
-err="$( { printf '%s\n' "$line" > "$f"; } 2>&1 )" || finish "failed: write: ${err##*: }"
+# Five fields, none empty and none with a space in it, so a reader can count on their places
+agent_field="$(printf '%s' "$agent" | tr -d '[:space:]')"
+line="$(printf '%s %s %s %s patch:%s' "$verdict" "$(subject_hash "$subject")" "${agent_field:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${pid:--}")"
+# not through a link: a repository could ship the verdict's path as one
+hwrite "$f" "$line" || finish "failed: write: $f could not be written (a link in the way, or no permission)"
 finish "wrote: $line"

@@ -3,11 +3,12 @@
 # (eslint-disable, @ts-ignore, # noqa, //nolint, ...), skips or focuses tests, or leaves fewer
 # test cases or test files than the code it started from, ask for it to be put right.
 # scripts/baselines.sh does the counting: only the files the change touches, against the commit
-# where the branch left the default branch, so it costs a fraction of a second and a pull or a
-# branch switch is never blamed on the session. What the user accepted for a branch is kept in
+# where the branch left its mainline branch. What the user accepted for a branch is kept in
 # .harness/baselines.json and only tightens.
-# Asked once per set of worse lines, so "it is right as it is" is an answer, and within one turn
-# no more often than the Stop-hook retry budget allows. HARNESS_BASELINES=off disables it.
+# Asked once per branch and set of worse lines, so "it is right as it is" is an answer, and
+# within one turn no more often than the Stop-hook retry budget allows; a set the budget let go
+# is asked about at the next stop. Lines that were on the branch when the session started are
+# not asked about (session-start.sh marks them). HARNESS_BASELINES=off disables it.
 source "$(dirname "$0")/common.sh"
 
 [ "${HARNESS_BASELINES:-on}" = off ] && exit 0
@@ -20,11 +21,14 @@ worse="$(bash "$bl" --project "$root" check 2>/dev/null)"; rc=$?
 if [ "$rc" -eq 0 ]; then stop_passed baselines; exit 0; fi
 # 1 is "worse"; anything else is "could not measure", which is not the change's fault
 [ "$rc" -eq 1 ] && [ -n "$worse" ] || exit 0
-gate_once baselines "$(printf '%s\n' "$worse" | git hash-object --stdin 2>/dev/null)" || exit 0
+# Look, ask the retry budget, then mark: a set the budget let go is asked about at a later stop.
+key="$(baselines_gate_key)"; sig="$(printf '%s\n' "$worse" | git hash-object --stdin 2>/dev/null)"
+gate_seen "$key" "$sig" && exit 0
 stop_may_block baselines || exit 0
+gate_mark "$key" "$sig" || exit 0
 
 if [ -x "$root/.harness/bin/baselines" ]; then cmd=".harness/bin/baselines"
-else cmd="CLAUDE_PROJECT_DIR='$root' $bl"; fi
+else cmd="CLAUDE_PROJECT_DIR=$(printf '%q' "$root") $(printf '%q' "$bl")"; fi
 if is_strict; then
   how="Nobody is here to accept a worse count in $(harness_mode) mode. Where a line is right as it is,
 leave it and say which line and why in your final message and in the pull request description."
@@ -39,6 +43,7 @@ Harness baselines: this change switches off checks, or leaves fewer tests, than 
 $(printf '%s\n' "$worse" | sed 's/^/  /')
 These counts only tighten. For each line, take the suppression or the skip out and fix what it
 was hiding, or put the test back ("$cmd status" shows what is measured and from which commit).
+A line that was already on this branch before this session is not yours to fix: say so.
 $how
 This is asked once per set of lines.
 MSG

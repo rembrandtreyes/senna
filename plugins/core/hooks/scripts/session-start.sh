@@ -185,6 +185,23 @@ if [ -n "$latest" ]; then
   head -n 60 "$latest"
 fi
 
+# Baselines: what is already worse on this branch than where it left its mainline branch was
+# not this session's doing. Say so, and mark it as asked, so the Stop gate asks only about what
+# the session adds. Not after a compaction: that can come in the middle of a turn, before the
+# gate has seen what the turn added. A fraction of a second on an ordinary branch.
+bl="$(dirname "$0")/../../scripts/baselines.sh"
+if [ "${HARNESS_BASELINES:-on}" != off ] && [ -f "$bl" ] && [ "$(jget '.source')" != compact ] \
+  && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  already="$(bash "$bl" --project "$root" check 2>/dev/null)"
+  if [ $? -eq 1 ] && [ -n "$already" ]; then
+    gate_mark "$(baselines_gate_key)" "$(printf '%s\n' "$already" | git hash-object --stdin 2>/dev/null)"
+    echo
+    echo "## Baselines: already on this branch"
+    echo "Compared with where this branch left its mainline branch, it already carries the lines below. They were here before this session, so the baselines gate will not ask about them; it asks when one is added."
+    printf '%s\n' "$already" | head -n 6 | sed 's/^/- /'
+  fi
+fi
+
 # The rules' model check (.harness/rules/, kept by /retro): when the model the project's sessions
 # run is not the one its rules were last replayed on, say so once. The hook is not told the
 # model, so it is read from the newest transcript of this project that has an answer in it,

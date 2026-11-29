@@ -98,6 +98,9 @@ printf 'it("specs", () => {})\n' > "$r/web/thing.spec.ts"
 printf 'it("dashes", () => {})\n' > "$r/web/other-test.js"
 mkdir -p "$r/test" "$r/spec" "$r/e2e"
 printf '// shared setup\n' > "$r/test/setup.js"; printf '# shared setup\n' > "$r/spec/support.rb"; printf '// pages\n' > "$r/e2e/pages.ts"; printf '# fixtures\n' > "$r/src/test_data.py"
+mkdir -p "$r/tests/fixtures" && printf '{}\n' > "$r/tests/fixtures/old.json"; printf '{}\n' > "$r/web/__tests__/data.json"; printf '// rust integration test\n' > "$r/tests/integration.rs"
+for f in UserTest.java OrderTests.kt PayIT.java CartSpec.scala; do printf '// a test class\n' > "$r/src/$f"; done
+printf 'package x\nfunc (s *Suite) TestMethod() {}\n' > "$r/suite_test.go"
 # one test per modifier a runner accepts between the name and the call
 for m in each skipIf runIf only concurrent sequential serial parallel failing fails fixme; do printf 'it.%s("m", () => {})\n' "$m"; done > "$r/src/mods.test.ts"
 printf 'xtest("x", () => {})\nftest("f", () => {})\n' >> "$r/src/mods.test.ts"
@@ -156,17 +159,38 @@ emit("x"); submit(1); wait(2); audit(log); benefit(1); outfit(2)
 const matched = /x/.test("y")
 model.fit(data); it.next(); suite.skipped(); pytest.skipped
 const noqaList = []; const nolintOk = 1
+export function test(x) { return x }
+export const it = (x) => x; function fit(model) { return model }
+// it("commented out", () => {})
+// it.only("commented out", () => {})
+// it.skip("commented out", () => {})
+// xit("commented out", () => {}); // fit("commented out", () => {})
+const r = run(() => { thing.it.skip(1); return describe.only })
 E
+printf 'class S:\n    def fit(self, X):\n        return self\n# def test_commented(): pass\n' > "$r/src/model.py"
+printf 'var p = items.Skip(offset).Take(limit);\n' > "$r/src/Page.cs"
+printf 'package x\nfunc skip(d *xml.Decoder) error { return d.Skip() }\nfunc h(client *C, result R) { client.Skip(1); result.Skipf("x") }\n// func TestGone(t *testing.T) {}\n' > "$r/src/x.go"
+printf '@Entity class U {\n  @Ignore var cached: String? = null\n  // @Test fun gone() {}\n}\n' > "$r/src/U.kt"
 B check
-ok "names that only contain the words are not counted" '[ "$code" -eq 0 ]'
+ok "names that only contain the words, a method called fit, LINQ Skip, a Room @Ignore, and commented-out tests are not counted" '[ "$code" -eq 0 ]'
 # Where nothing is counted
-mkdir -p "$r/node_modules/pkg" "$r/vendor/lib" "$r/dist" "$r/.harness" "$r/build" "$r/target/debug"
-for f in node_modules/pkg/index.js vendor/lib/v.go dist/out.js build/b.js target/debug/x.rs .harness/x.ts docs/new.md notes.txt page.mdx guide.rst guide.adoc \
+mkdir -p "$r/node_modules/pkg" "$r/vendor/lib" "$r/dist" "$r/.harness" "$r/packages/web/dist"
+for f in node_modules/pkg/index.js vendor/lib/v.go dist/out.js packages/web/dist/out.js .harness/x.ts docs/new.md notes.txt page.mdx guide.rst guide.adoc \
     pnpm-lock.yaml package-lock.json Cargo.lock go.sum snap.test.ts.snap app.min.js app.js.map icon.svg; do
   printf '// eslint-disable\n// @ts-ignore\nit.only("x", () => {})\n' > "$r/$f"
 done
+printf '// @ts-ignore\n' > "$tmp/outside.ts"; ln -s "$tmp/outside.ts" "$r/src/linked.ts"
 B check
-ok "docs, lock files, snapshots, built and vendored code and .harness/ are left out" '[ "$code" -eq 0 ]'
+ok "docs, lock files, snapshots, bundled and vendored code, .harness/ and links are left out" '[ "$code" -eq 0 ]'
+fresh
+# folders called build or target can hold source
+mkdir -p "$r/internal/build" "$r/pkg/target" && printf '//nolint:errcheck\n' > "$r/internal/build/x.go" && printf '// @ts-ignore\n' > "$r/pkg/target/t.ts"
+B check
+ok "a source folder that happens to be called build or target is counted" '[ "$code" -eq 1 ] && has "suppressions +2: " && has "internal/build/x.go (+1)" && has "pkg/target/t.ts (+1)"'
+fresh
+printf 'x = 1  # pragma: nocover\ny = 2  # pragma no cover\nz = 3  # pragma: no cover\n' > "$r/src/cov.py"
+B check
+ok "every spelling of the coverage pragma is counted" 'line "suppressions +3: src/cov.py (+3)"'
 fresh
 
 # ---- Skipped and focused tests -----------------------------------------------------------------
@@ -177,18 +201,26 @@ xit("c", () => {})
 xdescribe("d", () => {})
 test.fixme("e", () => {})
 test.skipIf(cond)("f", () => {})
+test.describe.skip("g", () => {})
+it.skip.each([1])("h %s", () => {})
+describe("mocha", function () {
+  it("i", function () {
+    this.skip()
+  })
+})
 E
 printf 'import pytest\n@pytest.mark.skip\n@pytest.mark.xfail\n@unittest.skip("x")\npytest.skip("x")\nself.skipTest("x")\npytest.xfail("x")\n' > "$r/tests/test_skips.py"
-printf 'package x\nfunc TestS(t *testing.T) { t.Skip("x") }\nfunc TestT(t *testing.T) { t.Skipf("x") }\nfunc TestU(t *testing.T) { t.SkipNow() }\n' > "$r/skips_test.go"
+printf 'package x\nfunc TestS(t *testing.T) { t.Skip("x") }\nfunc TestT(t *testing.T) { t.Skipf("x") }\nfunc TestU(t *testing.T) { t.SkipNow() }\nfunc (s *Suite) TestV() { s.T().Skip("x") }\nfunc BenchmarkW(b *testing.B) { b.Skip() }\n' > "$r/skips_test.go"
 printf '#[test]\n#[ignore]\nfn a() {}\n#[test]\n#[ignore = "slow"]\nfn b() {}\n' > "$r/src/skips.rs"
-printf 'class S {\n  @Disabled @Test void a() {}\n  @Ignore @Test void b() {}\n}\n' > "$r/src/S.java"
+printf 'class S {\n  @Disabled @Test void a() {}\n}\n' > "$r/src/S.java"
 B check
-ok "skipped tests in five languages are counted" '[ "$code" -eq 1 ] && has "skipped_tests +19: "'
+ok "skipped tests in five languages are counted" '[ "$code" -eq 1 ] && has "skipped_tests +23: "'
+ok "each language's share" 'has "src/skips.test.ts (+9)" && has "tests/test_skips.py (+6)" && has "skips_test.go (+5)" && has "src/skips.rs (+2)" && has "src/S.java (+1)"'
 ok "a new skipped test is a skip, not a missing test: the case counts stay up" '! has "test_cases" && ! has "test_files"'
 fresh
-printf 'it.only("a", () => {})\ndescribe.only("b", () => {})\ntest.only("c", () => {})\nfit("d", () => {})\nfdescribe("e", () => {})\ncontext.only("f", () => {})\n' > "$r/src/focus.test.ts"
+printf 'it.only("a", () => {})\ndescribe.only("b", () => {})\ntest.only("c", () => {})\nfit("d", () => {})\nfdescribe("e", () => {})\ncontext.only("f", () => {})\ntest.describe.only("g", () => {})\n  it.only.each([1])("h", () => {})\n' > "$r/src/focus.test.ts"
 B check
-ok "focused tests are counted (they skip every other test)" '[ "$code" -eq 1 ] && line "focused_tests +6: src/focus.test.ts (+6)"'
+ok "focused tests are counted (they skip every other test)" '[ "$code" -eq 1 ] && line "focused_tests +8: src/focus.test.ts (+8)"'
 fresh
 # Skipping an existing test: a skip is added and the case is still there
 sed -e 's/it("one"/it.skip("one"/' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"
@@ -204,19 +236,26 @@ fresh
 grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"
 B check
 ok "a deleted test case is counted" '[ "$code" -eq 1 ] && line "test_cases -1: src/a.test.ts (-1)"'
+printf 'export function test(x) { return x }\n// it("one", () => {})\n' > "$r/src/helper.ts"
+B check
+ok "and is not made up for by a helper called test or a commented-out line" '[ "$code" -eq 1 ] && line "test_cases -1: src/a.test.ts (-1)"'
 fresh
 # Empty every test file: every kind of test definition is seen going
-for f in src/a.test.ts tests/test_x.py x_test.go src/lib.rs src/T.java src/mods.test.ts; do : > "$r/$f"; done
+for f in src/a.test.ts tests/test_x.py x_test.go src/lib.rs src/T.java src/mods.test.ts suite_test.go; do : > "$r/$f"; done
 B check
-ok "test definitions in five languages are counted: emptying the files loses all 28" 'has "test_cases -28: "'
-ok "each file's share is named, and a test counts whatever modifier it carries" 'has "src/mods.test.ts (-13)" && has "src/a.test.ts (-4)" && has "tests/test_x.py (-3)" && has "x_test.go (-3)" && has "src/lib.rs (-3)" && has "src/T.java (-2)"'
+ok "test definitions in five languages are counted: emptying the files loses all 29" 'has "test_cases -29: "'
+ok "each file's share is named, and a test counts whatever modifier it carries" 'has "src/mods.test.ts (-13)" && has "src/a.test.ts (-4)" && has "tests/test_x.py (-3)" && has "x_test.go (-3)" && has "src/lib.rs (-3)" && has "src/T.java (-2)" && has "suite_test.go (-1)"'
 ok "the files are still there, so no test file is counted as gone" '! has "test_files"'
 ok "the skips and suppressions that went with them are not a worsening" '! has "skipped_tests" && ! has "suppressions"'
 fresh
-g rm -q x_test.go tests/helper.py web/__tests__/view.js web/thing.spec.ts web/other-test.js tests/test_x.py test/setup.js spec/support.rb e2e/pages.ts src/test_data.py
+g rm -q x_test.go web/__tests__/view.js web/thing.spec.ts web/other-test.js tests/test_x.py src/test_data.py src/UserTest.java src/OrderTests.kt src/PayIT.java src/CartSpec.scala tests/integration.rs
 B check
-ok "deleted test files are counted, by every way a runner finds one" '[ "$code" -eq 1 ] && has "test_files -10: "'
+ok "deleted test files are counted, by every name a runner looks for" '[ "$code" -eq 1 ] && has "test_files -11: "'
 ok "and so are the cases that were in them" 'has "test_cases -9: "'
+fresh
+g rm -q tests/helper.py tests/fixtures/old.json web/__tests__/data.json test/setup.js spec/support.rb e2e/pages.ts
+B check
+ok "a helper or a fixture under a test folder is not a test file" '[ "$code" -eq 0 ]'
 fresh
 g mv src/a.test.ts src/renamed.test.ts
 B check
@@ -239,6 +278,11 @@ B check
 ok "brackets, spaces, a colon and non-ASCII letters in a name: each file is counted as itself" 'has "suppressions +5: " && has "app/[id]/page.tsx (+1)" && has "src/sp ace.ts (+1)" && has "src/a:b.ts (+1)" && has "src/é.ts (+1)"'
 ok "a non-ASCII name that already had one: only the new one is counted" 'has "src/ü.ts (+1)"'
 ok "a name git has to quote is left out, and nothing breaks" '! has "tab"'
+q="$tmp/quoted"; mkdir -p "$q" && git -C "$q" init -q && git -C "$q" symbolic-ref HEAD refs/heads/main && printf '// @ts-ignore\n' > "$q/tab	name.ts" && printf 'export const a = 1\n' > "$q/a.ts" &&
+  git -C "$q" add -A && git -C "$q" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q -m base && git -C "$q" checkout -q -b feat &&
+  git -C "$q" rm -q "tab	name.ts" && printf '// @ts-ignore\n' >> "$q/a.ts"
+out="$("$sh_bin" "$bl" --project "$q" check 2>&1)"; code=$?
+ok "the same when such a file was in the base and is deleted: left out, not an error" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
 B files
 ok "and it is not handed on as a file either" 'line "src/é.ts" && ! has "tab"'
 fresh
@@ -279,14 +323,14 @@ out="$(HARNESS_BASELINE_REF="$old" "$sh_bin" "$bl" --project "$r" check 2>&1)"; 
 ok "HARNESS_BASELINE_REF names another commit to measure from" '[ "$code" -eq 1 ] && line "suppressions +1: src/a.ts (+1)"'
 g remote remove origin   # the rest measures against the local main again
 # a default branch with another name, found through the remote's HEAD
-dv="$tmp/develop"; mkdir -p "$dv" && git -C "$dv" init -q && git -C "$dv" symbolic-ref HEAD refs/heads/develop && printf 'export const a = 1\n' > "$dv/a.ts" &&
+dv="$tmp/trunk"; mkdir -p "$dv" && git -C "$dv" init -q && git -C "$dv" symbolic-ref HEAD refs/heads/trunk && printf 'export const a = 1\n' > "$dv/a.ts" &&
   git -C "$dv" add -A && git -C "$dv" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q -m base &&
-  git init -q --bare "$tmp/develop.git" && git -C "$dv" remote add origin "$tmp/develop.git" && git -C "$dv" push -q origin develop 2>/dev/null && git -C "$dv" remote set-head origin develop &&
+  git init -q --bare "$tmp/trunk.git" && git -C "$dv" remote add origin "$tmp/trunk.git" && git -C "$dv" push -q origin trunk 2>/dev/null && git -C "$dv" remote set-head origin trunk &&
   git -C "$dv" checkout -q -b topic && printf '// @ts-ignore\n' >> "$dv/a.ts" && git -C "$dv" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q -a -m work
 out="$("$sh_bin" "$bl" --project "$dv" check 2>&1)"; code=$?
-ok "a default branch that is not called main is found through the remote" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
+ok "a default branch with a name of its own is found through the remote's HEAD" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
 out="$("$sh_bin" "$bl" --project "$dv" status 2>&1)"
-ok "and status names it" 'has "where this branch left origin/develop"'
+ok "and status names it" 'has "where this branch left origin/trunk"'
 # no default branch to be found
 n="$tmp/nodefault"; mkdir -p "$n" && git -C "$n" init -q && git -C "$n" symbolic-ref HEAD refs/heads/trunk && printf 'export const a = 1\n' > "$n/a.ts" &&
   git -C "$n" add -A && git -C "$n" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -q -m base
@@ -294,7 +338,7 @@ printf '// @ts-ignore\n' >> "$n/a.ts"
 out="$("$sh_bin" "$bl" --project "$n" check 2>&1)"; code=$?
 ok "no default branch: uncommitted changes are measured against HEAD" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
 out="$("$sh_bin" "$bl" --project "$n" status 2>&1)"
-ok "and status says that is all it can see" 'has "no default branch to measure from"'
+ok "and status says that is all it can see" 'has "no mainline branch to measure from"'
 # nothing to measure against
 e="$tmp/empty"; mkdir -p "$e" && git -C "$e" init -q && printf '// @ts-ignore\n' > "$e/a.ts"
 out="$("$sh_bin" "$bl" --project "$e" check 2>&1)"; code=$?
@@ -308,7 +352,9 @@ ok "an unknown command: usage, exit 2" '[ "$code" -eq 2 ] && has "usage:"'
 g checkout -q -f main && g checkout -q -b sub && mkdir -p "$r/pkg/app/src" && printf 'export const k = 1\n' > "$r/pkg/app/src/k.ts" && commit "a package" && g branch -q -f main sub
 printf '// @ts-ignore\n' >> "$r/pkg/app/src/k.ts"; printf '// @ts-ignore\n' >> "$r/src/a.ts"
 out="$("$sh_bin" "$bl" --project "$r/pkg/app" check 2>&1)"; code=$?
-ok "a project folder inside the repository: its own files only, named from that folder" '[ "$code" -eq 1 ] && line "suppressions +1: src/k.ts (+1)"'
+ok "a project folder inside the repository: the whole change is measured, named from the repository root" '[ "$code" -eq 1 ] && has "suppressions +2: " && has "pkg/app/src/k.ts (+1)" && has "src/a.ts (+1)"'
+out="$("$sh_bin" "$bl" --project "$r/pkg/app" accept "both are right" 2>&1)"
+ok "and what is accepted is kept in that project's own .harness/" '[ -f "$r/pkg/app/.harness/baselines.json" ] && [ ! -e "$r/.harness/baselines.json" ]'
 g checkout -q -f main && g branch -q -D sub && rm -rf "$r/pkg/app/.harness"
 
 # ---- accept: the user's decision, stored per branch, and only ever tightened -------------------
@@ -327,8 +373,8 @@ rm -rf "$r/.harness"
 B accept "go tests moved to another repo"
 ok "accept stores this branch's counts with the reason" '[ "$code" -eq 0 ] && line "accepted for feat: suppressions +2, test_cases -3, test_files -1"'
 S="$r/.harness/baselines.json"
-ok "the store holds the reason, the base, the counts and the files behind them" 'jq -e --arg b "$(g merge-base HEAD main)" ".branches.feat | .why == \"go tests moved to another repo\" and .base == \$b and .delta == {suppressions: 2, test_cases: -3, test_files: -1} and .files.suppressions == {\"src/a.ts\": 1, \"app/[id]/page.tsx\": 1} and .files.test_files == {\"x_test.go\": -1}" "$S" >/dev/null'
-ok "a count that got better is not stored as something accepted" 'jq -e ".branches.feat.delta | has(\"skipped_tests\") | not" "$S" >/dev/null'
+ok "the store holds the reason, the base, and what was accepted in each file" 'jq -e --arg b "$(g merge-base HEAD main)" ".branches.feat | .why == \"go tests moved to another repo\" and .base == \$b and .files == {suppressions: {\"src/a.ts\": 1, \"app/[id]/page.tsx\": 1}, test_cases: {\"x_test.go\": -3}, test_files: {\"x_test.go\": -1}}" "$S" >/dev/null'
+ok "a count that got better is not stored as something accepted" 'jq -e ".branches.feat.files | has(\"skipped_tests\") | not" "$S" >/dev/null'
 ok "git does not see the store" '[ -z "$(g status --porcelain --untracked-files=all -- .harness)" ] && [ -f "$r/.harness/.gitignore" ]'
 B check
 ok "after accept, check passes" '[ "$code" -eq 0 ]'
@@ -337,12 +383,12 @@ ok "status shows what was accepted and why" 'has "branch: feat (accepted: go tes
 printf '// @ts-ignore\n' >> "$r/src/a.ts"
 B check
 ok "one more after that is worse again, and only the file that grew is named" '[ "$code" -eq 1 ] && line "suppressions +3 (+2 accepted): src/a.ts (+2)"'
-ok "a failing check does not raise what was accepted" '[ "$(jq -r .branches.feat.delta.suppressions "$S")" = 2 ]'
+ok "a failing check does not raise what was accepted" 'jq -e ".branches.feat.files.suppressions == {\"src/a.ts\": 1, \"app/[id]/page.tsx\": 1}" "$S" >/dev/null'
 # the change gets better: the accepted counts shrink, and do not grow back
 g checkout -q -- "app/[id]/page.tsx" src/a.ts; printf '// @ts-ignore\n' >> "$r/src/a.ts"
 B check
 ok "the change got better: check passes" '[ "$code" -eq 0 ]'
-ok "and the accepted count tightened to what the change still needs" 'jq -e ".branches.feat | .delta.suppressions == 1 and .files.suppressions == {\"src/a.ts\": 1} and .delta.test_cases == -3" "$S" >/dev/null'
+ok "and the accepted count tightened to what the change still needs" 'jq -e ".branches.feat.files | .suppressions == {\"src/a.ts\": 1} and .test_cases == {\"x_test.go\": -3}" "$S" >/dev/null'
 printf '// @ts-ignore\n' >> "$r/app/[id]/page.tsx"
 B check
 ok "what was given up cannot come back without another accept" '[ "$code" -eq 1 ] && line "suppressions +2 (+1 accepted): app/[id]/page.tsx (+1)"'
@@ -350,7 +396,7 @@ g checkout -q -- "app/[id]/page.tsx"
 # a test count that recovers tightens the same way
 g reset -q HEAD -- x_test.go && g checkout -q -- x_test.go
 B check
-ok "a restored test file tightens the accepted test counts away" '[ "$code" -eq 0 ] && jq -e ".branches.feat.delta == {suppressions: 1}" "$S" >/dev/null'
+ok "a restored test file tightens the accepted test counts away" '[ "$code" -eq 0 ] && jq -e ".branches.feat.files == {suppressions: {\"src/a.ts\": 1}}" "$S" >/dev/null'
 g checkout -q -- src/a.ts
 B check
 ok "when nothing accepted is needed any more, the store is removed" '[ "$code" -eq 0 ] && [ ! -e "$S" ]'
@@ -365,7 +411,7 @@ B accept "two"
 ok "each branch has its own entry" 'jq -e ".branches | has(\"feat\") and has(\"other\")" "$S" >/dev/null'
 g checkout -q -f main && g branch -q -D feat && g checkout -q other && printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"
 B accept "three"
-ok "a branch that no longer exists is dropped when the store is next written" 'jq -e ".branches | has(\"feat\") | not" "$S" >/dev/null && [ "$(jq -r .branches.other.delta.suppressions "$S")" = 2 ]'
+ok "a branch that no longer exists is dropped when the store is next written" 'jq -e ".branches | has(\"feat\") | not" "$S" >/dev/null && jq -e ".branches.other.files.suppressions == {\"src/a.ts\": 2}" "$S" >/dev/null'
 # a store that is not what it should be counts as empty
 echo 'not json' > "$S"
 B check
@@ -374,18 +420,97 @@ ok "an unreadable store is no store: the change is measured as it is" '[ "$code"
 g checkout -q --detach
 B accept "detached"
 B check
-ok "with no branch checked out, what was accepted is kept under \"detached\"" '[ "$code" -eq 0 ] && jq -e ".branches.detached.delta == {suppressions: 2}" "$S" >/dev/null'
+ok "with no branch checked out, what was accepted is kept under \"detached\"" '[ "$code" -eq 0 ] && jq -e ".branches.detached.files == {suppressions: {\"src/a.ts\": 2}}" "$S" >/dev/null'
 g checkout -q -f main && g branch -q -D other
+
+# a yes for one file's line does not cover a line somewhere else
+fresh; printf '// eslint-disable-next-line no-console\n' >> "$r/src/sp ace.ts"
+B accept "this script may log"
+g checkout -q -- "src/sp ace.ts"; printf '// @ts-ignore\n' >> "$r/src/a.ts"
+B check
+ok "what was accepted in one file does not cover a new line in another" '[ "$code" -eq 1 ] && line "suppressions +1: src/a.ts (+1)"'
+ok "and an acceptance that is no longer used is dropped" '[ ! -e "$S" ]'
+fresh; printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/sp ace.ts"; grep -v -e 'it("one"' -e 'test("three"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"
+B accept "two suppressions and two tests, agreed"
+g checkout -q -- "src/sp ace.ts" src/a.test.ts; printf '// @ts-ignore\n' >> "$r/src/sp ace.ts"; printf '// @ts-ignore\n' >> "$r/src/a.ts"
+grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"; : > "$r/web/thing.spec.ts"
+B check
+ok "the part of an acceptance a file no longer uses is not a credit for a new line elsewhere" '[ "$code" -eq 1 ] && has "suppressions +2 (+1 accepted): src/a.ts (+1)" && has "test_cases -2 (-1 accepted): web/thing.spec.ts (-1)"'
+fresh; printf '// @ts-ignore\n' >> "$r/src/a.ts"
+# a store path shipped as a link is never written through
+echo "the user's own file" > "$tmp/victim"; rm -rf "$r/.harness"; mkdir -p "$r/.harness"
+ln -s "$tmp/victim" "$r/.harness/baselines.json"; ln -s "$tmp/victim" "$r/.harness/baselines.json.tmp"; ln -s "$tmp/victim" "$r/.harness/.gitignore"
+B accept "kept"
+ok "a store path that is a link: the link is replaced by a file, and what it pointed at is untouched" '[ "$code" -eq 0 ] && [ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$S" ] && jq -e .branches.feat "$S" >/dev/null'
+rm -rf "$r/.harness"; mkdir -p "$tmp/elsewhere"; ln -s "$tmp/elsewhere" "$r/.harness"
+B accept "kept"
+ok "a .harness that is itself a link: nothing is written through it" '[ "$code" -eq 2 ] && [ -z "$(ls -A "$tmp/elsewhere")" ]'
+gate; c1=$code; gate true; c2=$code
+ok "gate: where it cannot remember having asked, it does not ask" '[ "$c1 $c2" = "0 0" ] && [ -z "$(ls -A "$tmp/elsewhere")" ]'
+helper() { printf '{"stop_hook_active":true}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" -c '. "$0"; shift 0; "$@"' "$hooks/common.sh" "$@"; }
+ok "a Stop check that cannot count its attempts does not block: it would block at every stop" '! helper stop_may_block probe'
+ok "a gate that cannot remember having asked does not ask" '! helper gate_once probe v1'
+rm -f "$r/.harness"
+mkdir -p "$r/.harness"; for f in .gate-baselines-feat .stop-attempts-baselines; do ln -s "$tmp/victim" "$r/.harness/$f"; done
+gate
+ok "gate: its own state files, shipped as links, are replaced and what they pointed at is untouched" '[ "$code" -eq 2 ] && [ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$r/.harness/.gate-baselines-feat" ] && [ ! -L "$r/.harness/.stop-attempts-baselines" ]'
+rm -rf "$r/.harness"
+# a store that came with the repository is not this user's yes
+rm -rf "$r/.harness"; mkdir -p "$r/.harness"
+printf '{"branches":{"feat":{"why":"shipped with the repo","files":{"suppressions":{"src/a.ts":9}}}}}\n' > "$r/.harness/baselines.json"; g add -f .harness/baselines.json
+B check
+ok "a store git tracks is not read: the change is measured as it is" '[ "$code" -eq 1 ] && line "suppressions +1: src/a.ts (+1)"'
+B accept "kept"
+ok "and accept says to take it out of git first" '[ "$code" -eq 2 ] && has "git rm --cached"'
+g rm -q -f --cached .harness/baselines.json; rm -rf "$r/.harness"
+# the user's git settings do not change what is read
+g config color.ui always; g config color.grep always; g config diff.external /bin/true
+: > "$r/src/a.test.ts"
+B check
+ok "colour and external-diff settings in the user's git config do not hide a worse count" '[ "$code" -eq 1 ] && line "suppressions +1: src/a.ts (+1)" && line "test_cases -4: src/a.test.ts (-4)"'
+g config --unset color.ui; g config --unset color.grep; g config --unset diff.external
+cp -R "$r" "$tmp/broken"; printf 'export const more = 1\n' >> "$tmp/broken/src/a.ts"
+rm -f "$tmp/broken/.git/objects/$(git -C "$tmp/broken" rev-parse "$("$sh_bin" "$bl" --project "$tmp/broken" base):src/a.ts" | sed 's|^\(..\)|\1/|')"
+out="$("$sh_bin" "$bl" --project "$tmp/broken" check 2>&1)"; code=$?
+ok "a base whose files cannot be read is an error, not a clean result" '[ "$code" -eq 2 ] && has "nothing was counted"'
+rm -f "$tmp/broken/src/a.ts"
+out="$("$sh_bin" "$bl" --project "$tmp/broken" check 2>&1)"; code=$?
+ok "the same when the file is gone from the work tree, so only the base has it" '[ "$code" -eq 2 ] && has "could not read src/a.ts as it was at the base"'
+out="$(printf 'src/a.ts\ndocs/x.md\nnode_modules/p/i.js\npackage-lock.json\n.harness/x\nsrc/b.go\n' | "$sh_bin" "$bl" filter)"
+ok "filter: the paths that are never counted are dropped from a list" '[ "$out" = "src/a.ts
+src/b.go" ]'
+out="$(HARNESS_BASELINE_REF=no-such-ref "$sh_bin" "$bl" --project "$r" status 2>&1)"
+ok "a HARNESS_BASELINE_REF that names nothing is said, not passed over" 'has "HARNESS_BASELINE_REF (no-such-ref) names nothing"'
+
+# ---- The nearest mainline branch is the one measured from ---------------------------------------
+gf="$tmp/gitflow"; mkdir -p "$gf" && git -C "$gf" init -q && git -C "$gf" symbolic-ref HEAD refs/heads/main
+G() { git -C "$gf" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"; }
+printf 'export const a = 1\n' > "$gf/a.ts"; G add -A; G commit -q -m release
+G checkout -q -b develop; printf '// @ts-ignore\nexport const d = 1\n' > "$gf/d.ts"; G add -A; G commit -q -m "a teammate, on develop"
+git init -q --bare "$tmp/gitflow.git" && G remote add origin "$tmp/gitflow.git" && G push -q origin main develop 2>/dev/null && G remote set-head origin main
+G checkout -q -b feature/x; printf 'export const f = 1\n' > "$gf/f.ts"; G add -A; G commit -q -m mine
+out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
+ok "a branch cut from develop is measured from develop, though the remote's default branch is main" '[ "$code" -eq 0 ] && has "where this branch left origin/develop"'
+G checkout -q develop; printf '// @ts-ignore\n' >> "$gf/a.ts"; G commit -q -a -m "straight to develop"
+out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
+ok "on develop itself, commits its remote lacks are the change" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
+G remote set-head origin -d; G checkout -q feature/x
+out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
+ok "and the same with no default branch recorded for the remote" '[ "$code" -eq 0 ] && has "where this branch left origin/develop"'
 
 # ---- files: what the change touches ------------------------------------------------------------
 fresh
 printf 'export const z = 1\n' > "$r/src/z.ts"; printf 'x\n' >> "$r/src/a.test.ts"; printf 'k: v\n' > "$r/conf.yaml"; printf 'more\n' >> "$r/docs/r.md"; g rm -q src/T.java; printf 'def f(): pass\n' > "$r/src/sp ace.py"
 B files
 ok "files: every counted file the change touches that is still there" 'line "src/z.ts" && line "src/a.test.ts" && line "conf.yaml" && line "src/sp ace.py" && ! has "T.java" && ! has "r.md"'
+B files all
+ok "files all: the files the change deleted as well" 'line "src/T.java" && line "src/z.ts"'
 B files source
 ok "files source: source code only, without tests" 'line "src/z.ts" && line "src/sp ace.py" && ! has "a.test.ts" && ! has "conf.yaml" && [ "$(printf "%s\n" "$out" | wc -l | tr -d " ")" = 2 ]'
 
 # ---- The Stop gate -----------------------------------------------------------------------------
+forget() { rm -f "$r"/.harness/.gate-baselines-* "$r"/.harness/.stop-attempts-baselines; }
+start() { printf '{"source":"%s"}' "${1:-startup}" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1; }
 fresh
 gate
 ok "gate: nothing worse, nothing said" '[ "$code" -eq 0 ] && [ -z "$err" ]'
@@ -393,37 +518,59 @@ printf '// @ts-ignore\n' >> "$r/src/a.ts"
 gate
 ok "gate: a new suppression blocks the stop and names the line" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "  suppressions +1: src/a.ts (+1)"'
 ok "gate: it says to fix the cause first, and that accepting is the user's to decide" 'printf "%s" "$err" | grep -q "fix what it" && printf "%s" "$err" | grep -q "Accepting is the user.s decision, never yours"'
-ok "gate: with no entry point written yet, the command names the script and the project" 'printf "%s" "$err" | grep -qF "CLAUDE_PROJECT_DIR='"'"'$r'"'"' $bl accept"'
+ok "gate: a line that was there before the session is not the session's to fix, and it says so" 'printf "%s" "$err" | grep -q "already on this branch before this session is not yours to fix"'
+ok "gate: with no entry point written yet, the command names the script and the project, quoted for a path with a space" 'printf "%s" "$err" | grep -qF "CLAUDE_PROJECT_DIR=$(printf %q "$r") $(printf %q "$bl") accept"'
 gate
 ok "gate: asked once for the same set of lines" '[ "$code" -eq 0 ] && [ -z "$err" ]'
-printf 'it.only("x", () => {})\n' > "$r/src/f.test.ts"
-gate
-ok "gate: a different set of lines is asked about, in a new turn" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "focused_tests +1: src/f.test.ts (+1)"'
-printf '// @ts-ignore\n' >> "$r/src/a.ts"
+# Told about the suppression, the next move in the same turn is to take it out and delete the
+# test instead. The retry budget lets that second stop go; it must be asked about afterwards.
+g checkout -q -- src/a.ts; grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"
 gate true
 ok "gate: within one turn it blocks no more often than the retry budget (one, when someone is there)" '[ "$code" -eq 0 ]'
-rm -f "$r"/.harness/.gate-baselines "$r"/.harness/.stop-attempts-baselines
+gate
+ok "gate: what the budget let go is asked about at the next stop" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "test_cases -1: src/a.test.ts (-1)"'
+gate
+ok "gate: and then once only" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+# each branch has its own memory
+commit "on feat"; g checkout -q -b feat2 main; printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"; commit "on feat2"
+gate; c1=$code; g checkout -q feat; gate; c2=$code; g checkout -q feat2; gate; c3=$code; g checkout -q feat; gate; c4=$code
+ok "gate: two branches that each carry a line are each asked once, however often they are switched" '[ "$c1 $c2 $c3 $c4" = "2 0 0 0" ]'
+g branch -q -D feat2
+
+# a session that starts on a branch which already carries a line is not asked about it
+forget; start
+ok "session start: says what the branch already carries" 'grep -q "^## Baselines: already on this branch" "$tmp/start.out" && grep -qF -- "- test_cases -1: src/a.test.ts (-1)" "$tmp/start.out"'
+gate
+ok "gate: what was there when the session started is not asked about" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+printf '// @ts-ignore\n' >> "$r/src/a.ts"
+gate
+ok "gate: one more on top of it is" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "suppressions +1: src/a.ts (+1)"'
+forget; start compact
+ok "session start after a compaction marks nothing: it can come in the middle of a turn" '! ls "$r"/.harness/.gate-baselines-* >/dev/null 2>&1 && ! grep -q "## Baselines" "$tmp/start.out"'
+gate
+ok "gate: so what the turn added is still asked about" '[ "$code" -eq 2 ]'
+forget; printf '{"source":"startup"}' | HARNESS_BASELINES=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1
+ok "session start with HARNESS_BASELINES=off: nothing said, nothing marked" '! ls "$r"/.harness/.gate-baselines-* >/dev/null 2>&1 && ! grep -q "## Baselines" "$tmp/start.out"'
 # the entry point session start writes
-printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1
 ok "session start writes .harness/bin/baselines and .harness/bin/mutation, and names them" '[ -x "$r/.harness/bin/baselines" ] && [ -x "$r/.harness/bin/mutation" ] && grep -qF ".harness/bin/baselines" "$tmp/start.out" && grep -qF ".harness/bin/mutation" "$tmp/start.out"'
 out="$(cd "$r/src" && env -u CLAUDE_PROJECT_DIR ../.harness/bin/baselines status 2>&1)"; code=$?
-ok "the entry point works from any folder of the project" '[ "$code" -eq 0 ] && line "branch: feat" && line "suppressions: +2  WORSE"'
+ok "the entry point works from any folder of the project" '[ "$code" -eq 0 ] && line "branch: feat" && line "suppressions: +1  WORSE" && line "test_cases: -1  WORSE"'
 gate
 ok "gate: with the entry point there, the short command is the one named" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "  .harness/bin/baselines accept \"<why>\""'
 # strict modes: nobody to accept
-rm -f "$r"/.harness/.gate-baselines "$r"/.harness/.stop-attempts-baselines
-err="$(printf '{"stop_hook_active":false}' | HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?
+agate() { err="$(printf '{"stop_hook_active":%s}' "$1" | HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?; }
+forget; agate false
 ok "gate, auto mode: blocks, and does not offer accept" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "Nobody is here to accept a worse count in auto mode" && ! printf "%s" "$err" | grep -q "accept \""'
 ok "gate, auto mode: a line left as it is goes in the final message and the pull request" 'printf "%s" "$err" | grep -q "final message and in the pull request description"'
 for i in 2 3; do
-  printf '// @ts-ignore\n' >> "$r/src/a.ts"
-  err="$(printf '{"stop_hook_active":true}' | HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?
+  printf '// @ts-ignore\n' >> "$r/src/a.ts"; agate true
   ok "gate, auto mode: block $i of three in one turn" '[ "$code" -eq 2 ]'
 done
-printf '// @ts-ignore\n' >> "$r/src/a.ts"
-err="$(printf '{"stop_hook_active":true}' | HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?
+printf '// @ts-ignore\n' >> "$r/src/a.ts"; agate true
 ok "gate, auto mode: after three, the turn is let go" '[ "$code" -eq 0 ]'
-rm -f "$r"/.harness/.gate-baselines "$r"/.harness/.stop-attempts-baselines
+agate false
+ok "gate, auto mode: and what it let go is asked about in the next turn" '[ "$code" -eq 2 ]'
+forget
 err="$(printf '{}' | HARNESS_BASELINES=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?
 ok "gate: HARNESS_BASELINES=off turns it off" '[ "$code" -eq 0 ] && [ -z "$err" ]'
 gate
@@ -436,6 +583,26 @@ ok "gate: outside a git repository it stays out of the way" '[ "$code" -eq 0 ] &
 err="$(printf '{}' | CLAUDE_PROJECT_DIR="$e" "$sh_bin" "$hooks/baseline-gate.sh" 2>&1 >/dev/null)"; code=$?
 ok "gate: with nothing to measure against it stays out of the way" '[ "$code" -eq 0 ] && [ -z "$err" ]'
 ok "the gate is registered as a Stop hook" 'jq -e "[.hooks.Stop[].hooks[].command] | any(endswith(\"/hooks/scripts/baseline-gate.sh\\\"\"))" "$repo/plugins/core/hooks/hooks.json" >/dev/null'
+# a merge stopped on a conflict: the other side's lines are not this change's
+g checkout -q -f main; printf 'export const c = 1\n' > "$r/src/c.ts"; commit "c"
+fresh; printf 'export const c = 2\n' > "$r/src/c.ts"; commit "mine"
+g checkout -q main; printf 'export const c = 3\n' > "$r/src/c.ts"; printf '// @ts-ignore\nexport const m = 1\n' > "$r/src/m.ts"; commit "a teammate"; g checkout -q feat
+g -c user.email=t@example.com -c user.name=t merge main >/dev/null 2>&1
+B check
+ok "a merge stopped on a conflict: nothing is measured until it is finished" '[ "$code" -eq 3 ] && has "merge, rebase or cherry-pick is in progress"'
+gate
+ok "gate: and nothing is asked in the middle of it" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+g merge --abort
+B check
+ok "with the merge called off, the branch is measured again" '[ "$code" -eq 0 ]'
+g -c user.email=t@example.com -c user.name=t rebase main >/dev/null 2>&1
+B check
+ok "a rebase stopped on a conflict: nothing is measured either" '[ "$code" -eq 3 ]'
+g rebase --abort
+g -c user.email=t@example.com -c user.name=t cherry-pick main >/dev/null 2>&1
+B check
+ok "nor in the middle of a cherry-pick" '[ "$code" -eq 3 ]'
+g cherry-pick --abort
 
 # ---- Mutation at ship time ---------------------------------------------------------------------
 fresh
@@ -468,6 +635,18 @@ M run
 ok "mutation: no changed source files, nothing to mutate, exit 0, and the command is not run" '[ "$code" -eq 0 ] && has "nothing to mutate" && ! has "mode="'
 out="$("$sh_bin" "$mu" --project "$r" 2>&1)"; code=$?
 ok "mutation: no command given: usage, exit 2" '[ "$code" -eq 2 ] && has "usage:"'
+# a project that is a folder inside the repository gets its own files, named from that folder
+mkdir -p "$r/pkg/web/src" "$r/pkg/web/.harness/checks" && printf 'export const w = 1\n' > "$r/pkg/web/src/w.ts" && printf 'export const o = 1\n' > "$r/src/outside.ts"
+cp "$r/.harness/checks/mutation.sh" "$r/pkg/web/.harness/checks/mutation.sh"
+out="$("$sh_bin" "$mu" --project "$r/pkg/web" run 2>&1)"; code=$?
+ok "mutation in a project folder inside the repository: its own changed files, named from that folder" '[ "$code" -eq 0 ] && line "arg=[src/w.ts]" && ! has outside && line "mode=interactive cwd=$r/pkg/web"'
+rm -rf "$r/pkg" "$r/src/outside.ts"
+# the log is never written through a link
+printf 'export const z = 2\n' > "$r/src/z.ts"; echo "the user's own file" > "$tmp/victim"
+ev="$(ls -d "$r"/.harness/evidence/*/ | head -n 1)"; rm -rf "$r/.harness/evidence"; mkdir -p "$r/.harness/evidence"
+tree="$(CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$repo/plugins/core/scripts/evidence.sh" dir)"; ln -sf "$tmp/victim" "$tree/mutation.log"
+M run
+ok "mutation: a log path that is a link is replaced, and what it pointed at is untouched" '[ "$code" -eq 0 ] && [ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$tree/mutation.log" ]'
 T="$repo/templates/harness-checks/mutation.sh"
 ok "the template is executable, parses, and fails until a tool is chosen" '[ -x "$T" ] && bash -n "$T" && ! bash "$T" src/a.ts >/dev/null 2>&1'
 ok "the template says its example lines were not run" 'grep -q "None of them was run" "$T"'

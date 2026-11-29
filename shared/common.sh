@@ -60,11 +60,24 @@ harness_dir() {
   local d v; d="$(project_dir)/.harness"
   printf '%s' "$d"
   mkdir -p "$d" 2>/dev/null || return 0
+  # A repository can ship .harness, or a file in it, as a link to something of the user's:
+  # nothing is written through one.
+  if [ -L "$d" ] || [ -L "$d/.gitignore" ]; then return 0; fi
   v="$(head -n 1 "$d/.gitignore" 2>/dev/null | sed -n 's/^# harness \.gitignore v\([0-9][0-9]*\):.*/\1/p')"
   if [ ! -f "$d/.gitignore" ] || { [ -n "$v" ] && [ "$v" -lt "$HARNESS_GITIGNORE_V" ]; }; then
     printf '%s\n' "$HARNESS_GITIGNORE" > "$d/.gitignore" 2>/dev/null
   fi
   return 0
+}
+
+# hwrite <file> <line> : write one line to a file under .harness/, never through a link. A link
+# in the file's place is removed and a file is written; a linked .harness or folder is left
+# alone (and the call fails).
+hwrite() {
+  local d; d="$(dirname "$1")"
+  if [ -L "$(project_dir)/.harness" ] || [ -L "$d" ]; then return 1; fi
+  rm -f "$1" 2>/dev/null
+  printf '%s\n' "$2" > "$1" 2>/dev/null
 }
 
 # Mode: HARNESS_MODE env var > .harness/mode file > "interactive"
@@ -121,7 +134,8 @@ stop_may_block() {
     case "$n" in ''|*[!0-9]*) n=0 ;; esac
   fi
   if [ "$n" -ge "$max" ]; then rm -f "$f"; return 1; fi
-  echo $((n + 1)) > "$f"
+  # a budget that cannot be counted is a budget that is spent: never block without a record
+  hwrite "$f" "$((n + 1))" || return 1
   return 0
 }
 stop_passed() { rm -f "$(project_dir)/.harness/.stop-attempts-$1"; }
@@ -165,7 +179,7 @@ test_nudge() {
   f="$(project_dir)/.harness/.test-nudge-$key"
   sig="$(printf '%s\n' "$sources" | sort | git hash-object --stdin 2>/dev/null)"
   [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$sig" ] && return 0
-  harness_dir >/dev/null && echo "$sig" > "$f" 2>/dev/null
+  harness_dir >/dev/null && hwrite "$f" "$sig"
   root="$(git -C "$(project_dir)" rev-parse --show-toplevel 2>/dev/null || project_dir)"
   list="$(printf '%s\n' "$sources" | sed "s|^$root/||" | head -n 10 | sed 's/^/- /')"
   REPORT="${REPORT}
@@ -230,12 +244,24 @@ verdict_file() { printf '%s/.harness/verdicts/%s' "$(project_dir)" "$(printf '%s
 
 # gate_once <key> <hash> : succeed (ask) only the first time a gate fires for this hash, so a
 # user who chose to skip a review isn't asked again until the subject changes.
-gate_once() {
-  local f; f="$(project_dir)/.harness/.gate-$1"
-  [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 1
-  harness_dir >/dev/null && echo "$2" > "$f" 2>/dev/null
-  return 0
+gate_once() { gate_seen "$1" "$2" && return 1; gate_mark "$1" "$2" || return 1; return 0; }
+# baselines_gate_key : the gate memory of the baselines gate for the branch that is checked out
+# (one per branch, so two branches that each carry a line the user left do not reset each other)
+baselines_gate_key() {
+  local b; b="$(git -C "$(project_dir)" symbolic-ref -q --short HEAD 2>/dev/null)"
+  printf 'baselines-%s' "$(printf '%s' "${b:-detached}" | tr -c 'A-Za-z0-9' '_' | cut -c1-60)"
 }
+# gate_seen <key> <hash> : this gate already asked for this hash. gate_mark records that it has.
+# A gate that may be held back by the Stop-hook retry budget looks first (gate_seen), then asks
+# the budget (stop_may_block), and marks only when it is really going to ask: marked before
+# that, a set the budget let go would never be asked about.
+gate_seen() {
+  local f; f="$(project_dir)/.harness/.gate-$1"
+  [ -f "$f" ] && [ ! -L "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ]
+}
+# gate_mark fails when it cannot write (a linked .harness): a gate that cannot remember having
+# asked must not ask, or it would ask at every stop.
+gate_mark() { harness_dir >/dev/null && hwrite "$(project_dir)/.harness/.gate-$1" "$2"; }
 
 # ---- Evidence: what was run and seen working, filed under the tree it was seen on ---------------
 # /send-it files it with core's scripts/evidence.sh; the review gate reads it.
@@ -260,7 +286,9 @@ work_index() (
   trap 'rm -rf "$t"' EXIT INT TERM HUP
   idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"; case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
   obj="$(git -C "$r" rev-parse --git-path objects 2>/dev/null)"; case "$obj" in /*) ;; *) obj="$r/$obj" ;; esac
-  [ -f "$idx" ] && cp "$idx" "$t/index" 2>/dev/null
+  # -p keeps the index file's own time: git trusts an entry whose file is older than the index,
+  # so a copy stamped "now" would make an edit made in the same second as the last add invisible
+  [ -f "$idx" ] && cp -p "$idx" "$t/index" 2>/dev/null
   mkdir -p "$t/objects"
   # core.looseCompression=0: the blobs are thrown away, so compressing a large untracked file
   # would only spend the hook's time.
@@ -278,34 +306,41 @@ work_index() (
 # the same content is committed, so evidence gathered before a commit still counts after it.
 tree_hash() { work_index "${1:-}" git write-tree; }
 
-# change_base : the commit a change is measured from: where the branch left the default branch
-# (origin/HEAD, else origin/main, origin/master, main, master; HARNESS_BASELINE_REF names
-# another), or HEAD when there is none. The same rule as scripts/baselines.sh, which does not
-# source this file; keep the two in step. Prints nothing when there is no commit yet.
+# change_base : the commit a change is measured from: where the branch left the nearest mainline
+# branch. The candidates are the remote's default branch (origin/HEAD), origin/main,
+# origin/master, origin/develop, main, master and develop, without the branch that is checked
+# out; the one whose fork point is closest to HEAD wins. HARNESS_BASELINE_REF names another.
+# With none it is HEAD. The same rule as scripts/baselines.sh (find_base), which does not source
+# this file; scripts/tests/risk-tier.sh holds the two to the same answer. Prints nothing when
+# there is no commit yet.
 change_base() {
-  local r ref="" x b=""
-  r="$(project_dir)"
+  local r x cur mb n best="" bestn=0
+  r="$(git -C "$(project_dir)" rev-parse --show-toplevel 2>/dev/null)" || return 0
   git -C "$r" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 || return 0
   if [ -n "${HARNESS_BASELINE_REF:-}" ]; then
-    ref="$HARNESS_BASELINE_REF"
+    best="$(git -C "$r" merge-base HEAD "$HARNESS_BASELINE_REF" 2>/dev/null)"
   else
-    ref="$(git -C "$r" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"
-    if [ -z "$ref" ]; then
-      for x in origin/main origin/master main master; do
-        if git -C "$r" rev-parse -q --verify "$x^{commit}" >/dev/null 2>&1; then ref="$x"; break; fi
-      done
-    fi
+    cur="$(git -C "$r" symbolic-ref -q --short HEAD 2>/dev/null)"
+    for x in "$(git -C "$r" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" origin/main origin/master origin/develop main master develop; do
+      [ -n "$x" ] && [ "$x" != "$cur" ] || continue
+      mb="$(git -C "$r" merge-base HEAD "$x" 2>/dev/null)" || continue
+      [ -n "$mb" ] || continue
+      n="$(git -C "$r" rev-list --count "$mb..HEAD" 2>/dev/null)" || continue
+      if [ -z "$best" ] || [ "$n" -lt "$bestn" ]; then best="$mb"; bestn="$n"; fi
+    done
   fi
-  if [ -n "$ref" ]; then b="$(git -C "$r" merge-base HEAD "$ref" 2>/dev/null)"; fi
-  [ -n "$b" ] || b="$(git -C "$r" rev-parse HEAD 2>/dev/null)"
-  printf '%s' "$b"
+  [ -n "$best" ] || best="$(git -C "$r" rev-parse HEAD 2>/dev/null)"
+  printf '%s' "$best"
 }
 
-# change_id [path] : git patch-id of the change as it is now, from change_base to the work tree
+# change_id [path] : an id for the change as it is now, from change_base to the work tree
 # (untracked files included, .harness/ and the given path left out). It is the same before and
 # after the change is committed, amended or squashed, and after a rebase that leaves its lines
-# alone; it moves when the content of the change does. Prints nothing when there is no change
-# or it cannot be read.
+# alone; it moves when the content of the change does. It is git's patch-id idea (the diff
+# without its line numbers and blob ids) with one difference: whitespace is kept, because an
+# indentation-only edit changes what Python and YAML do. A user's colour, external-diff and
+# textconv settings are kept out of it. Prints nothing when there is no change or it cannot be
+# read.
 change_id() {
   local b; b="$(change_base)"
   [ -n "$b" ] || return 0
@@ -314,7 +349,9 @@ change_id() {
   # shellcheck disable=SC2016  # the variables are the inner shell's
   work_index "${1:-}" sh -c 'b="$1"; set -- . ":(exclude,literal)$WI_HARNESS"
     [ -z "$WI_SKIP" ] || set -- "$@" ":(exclude,literal)$WI_SKIP"
-    git diff --cached --no-renames -p "$b" -- "$@" | git patch-id --stable | cut -d" " -f1' sh "$b"
+    git diff --cached --no-renames --no-color --no-ext-diff --no-textconv --binary -p "$b" -- "$@" \
+      | sed -e "/^index [0-9a-f]/d" -e "s/^@@ -[0-9,]* +[0-9,]* @@.*/@@/" \
+      | { IFS= read -r first || exit 0; { printf "%s\n" "$first"; cat; } | git hash-object --stdin; }' sh "$b"
 }
 
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.

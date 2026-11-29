@@ -55,9 +55,9 @@ with you, so you never ship alone.
   hook counts, in the files the change touches, the comments that switch a check off
   (`eslint-disable`, `@ts-ignore`, `# noqa`, `//nolint`, `#[allow(...)]` and their like),
   skipped and focused tests, test cases and test files, against the commit where the branch
-  left the default branch. More of the first three, or fewer of the last two, and Claude is
+  left its mainline branch. More of the first three, or fewer of the last two, and Claude is
   asked once to put it right. Keeping one takes your yes, which is stored for that branch and
-  only ever shrinks. `/send-it` runs the same check, and your project's mutation tool on the
+  file and only ever shrinks. `/send-it` runs the same check, and your project's mutation tool on the
   changed files if it has one.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
@@ -72,7 +72,8 @@ with you, so you never ship alone.
   behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
   blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
   settings (or a path your project lists) gets the full set of reviewers, and its PASS counts
-  only for the version that was reviewed; any other change gets one reviewer.
+  only for the version that was reviewed, down to the indentation; any other change gets one
+  reviewer.
 - **`/adopt`** brings a team's own skills into senna's steps without copying them. It finds the
   skills a repo already has (`.claude/skills`, `.agents/skills`, a team plugin), shows what each
   would run, proposes a step for each (plan, build, verify, review, ship), and records only the
@@ -236,49 +237,71 @@ instruction it proposes. `.harness/bin/rules check` lists what is out of step (a
 that is gone or no longer mentions the rule, a case that cannot run), and `list` shows every
 rule with its last replay.
 `.harness/bin/rules replay` is the paid part: each case runs in an empty folder with no tools,
-skills or MCP servers (a few cents a run), without the rule, up to twice, stopping at the first
-miss. Every run passing is `delete?`; a miss is `keep`; `--both` also tries the case with the
-rule in place, and a rule that fails even then is `strengthen?`. It writes a `Replayed:` line
-in each file and deletes nothing: `/retro replay` asks you about each proposal, takes the text
-out of the enforcer on your yes, and marks the file retired. Because the case runs with no
-sight of your repo, a rule about your project's own names is always kept; what gets proposed
-is the general guidance a newer model no longer needs. Session start notices a model change
-from the last transcript of the project, so the notice comes one session late.
+skills or MCP servers (a few cents a run), on the model your sessions here run, without the
+rule, up to twice, stopping at the first miss. Every run passing is `delete?`; a miss is
+`keep`; `--both` also tries the case with the rule in place, and a rule that fails even then is
+`strengthen?`. It writes a `Replayed:` line in each file and deletes nothing: `/retro replay`
+asks you about each proposal, takes the text out of the enforcer on your yes, and marks the
+file retired. Because the case runs with no sight of your repo, a rule about your project's
+own names is always kept; what gets proposed is the general guidance a newer model no longer
+needs. The SessionStart hook is not told the model, so it reads it from the project's last
+transcript: the notice that the model changed comes one session late, once per model.
 
 **Risk tiers and proven blockers.** `.harness/bin/risk-tier` (core's `scripts/risk-tier.sh`)
-answers `tier: high`, with the category and paths, or `tier: standard`. The list is five sets
-of path patterns: auth, payments, migrations, CI, and agent settings (`.claude/settings*.json`,
-`.mcp.json`, `hooks/hooks.json`, `.claude-plugin/`). Your project adds to it or takes paths
-off it in `.harness/checks/risk-paths.txt`, one `<category>: <regex>` or `not: <regex>` per
-line (case-insensitive, on the path from the repo root); a line it cannot read makes the answer
-high. A change to a tracked file under `.harness/checks/` is always high, the list itself
-included, and no `not:` line can take that away. `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add
-best-practices and the security-auditor on the high one (`/vet full` forces it).
-The verdict recorder stores the change's `git patch-id` with each verdict on code. The review
-gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is no
-longer read as "the code has changed since", and a PASS on a high-tier change that was edited
-afterwards is asked to be reviewed again, once. A PASS on a standard change still stands
-through later edits, as before (only the evidence has to be fresh).
+answers `tier: high`, with the category and paths, or `tier: standard`. It reads the whole
+change, anywhere in the repository, with paths from the repository root. The list is five sets
+of name patterns: auth (sign-in, passwords, sessions, tokens, secrets, permissions, `.env`
+files), payments, migrations, CI, and agents (`.claude/settings*.json`, `.claude/hooks/`,
+`.mcp.json`, `hooks/hooks.json`, hook scripts, `.claude-plugin/`). It matches names, not what a
+file does. Your project adds to it or takes paths off it in `.harness/checks/risk-paths.txt`,
+one `<category>: <regex>` or `not: <regex>` per line (case-insensitive):
+- a category line counts as soon as it is written;
+- a `not:` line counts only once the list is committed on the branch the change left, so a
+  change cannot exempt itself (the answer says when one is not in force yet);
+- a line it cannot read makes the answer high;
+- a change to a tracked file under `.harness/checks/`, or to `.harness/blocked-commands.txt`,
+  is always high.
+
+`/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
+and the security-auditor on the high one (`/vet full` forces it).
+The verdict recorder stores an id of the change with each verdict on code: the diff from where
+the branch left its mainline branch, without line numbers, as `git patch-id` does, but with
+whitespace kept, because an indentation-only edit changes what Python and YAML do. The review
+gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is not
+read as "the code has changed since", and a PASS on a high-tier change that was edited
+afterwards is asked to be reviewed again, once per version. A PASS on a standard change still
+stands through later edits (only the evidence has to be fresh). On a mainline branch with
+nothing unpushed, or with no remote, there is no change to measure after a commit, so neither
+rule applies there.
 The reviewer's `Repro:` commands only read and run. `/vet` reruns each when the code is
 checked out: a blocker whose command passes moves to Should fix as unconfirmed, and one that
 would install, delete, push or reach the network is left for you.
 
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test
-files. It reads only the files the change touches, on both sides, so it takes a fraction of a
-second in any size of repo. The other side is read from git, not stored: the commit where the
-branch left the default branch (`origin/HEAD`, else `origin/main`, `origin/master`, `main`,
-`master`; `HARNESS_BASELINE_REF` names another), so a pull or a branch switch is never blamed on
-the session and what is merged is the floor. On the default branch with nothing unpushed, only
-uncommitted changes are measured. When a count is worse, the gate blocks once per set of lines
-and says which files; Claude fixes the cause or tells you why a line should stay.
-`.harness/bin/baselines accept "<why>"` records your yes for the branch in
-`.harness/baselines.json` (local), where the accepted counts shrink as the change improves and
-grow only through another accept; it is refused in parallel and auto modes, where a line left
-as it is goes in the final message and the PR description instead.
+files, anywhere in the repository. It reads only the files the change touches, on both sides,
+so the cost follows the size of the change: about 0.15 s for an ordinary one, under a second
+for a few thousand files. The other side is read from git, not stored: the commit where the
+branch left its nearest mainline branch (the remote's default branch, `origin/main`,
+`origin/master`, `origin/develop`, `main`, `master` or `develop`, whichever fork point is
+closest; `HARNESS_BASELINE_REF` names another). So a pull or a rebase is not read as the
+session's doing, and what is merged is the floor. Three things keep it from blaming a session
+for what it did not do: what the branch already carried when the session started is marked at
+session start and not asked about; nothing is measured while a merge, rebase or cherry-pick is
+stopped half way; and on a mainline branch with nothing unpushed only uncommitted changes
+count. A branch stacked on someone else's, or continued after a squash merge without a rebase,
+is still measured from where it left the mainline; name the base with `HARNESS_BASELINE_REF`.
+When a count is worse, the gate blocks once per branch and set of lines and says which files;
+Claude fixes the cause or tells you why a line should stay.
+`.harness/bin/baselines accept "<why>"` records your yes in `.harness/baselines.json`, per
+branch and per file: a yes for one file's line does not cover a line in another, the accepted
+counts shrink as the change improves, and they grow only through another accept. It is refused
+in parallel and auto modes, where a line left as it is goes in the final message and the PR
+description instead. The store is yours: one that git tracks is not read.
 `.harness/bin/baselines status` shows the base and each count. Docs, lock files, snapshots,
-vendored and built code are not counted, and a count is by pattern, so a suppression with a
-good reason still counts. `HARNESS_BASELINES=off` turns the gate off.
+`node_modules/`, `vendor/`, `dist/` and links are not counted. A count is by pattern, at the
+start of a statement for tests, so a suppression with a good reason still counts, and one in a
+form the list does not know is missed. `HARNESS_BASELINES=off` turns the gate off.
 
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
@@ -348,7 +371,8 @@ you. See `templates/harness-checks/ts-stop.sh` for an Nx example.
 cargo-mutants, mutmut), `.harness/checks/mutation.sh` says how to run it:
 `templates/harness-checks/mutation.sh` has example lines, none of them run when the template
 was written. `/send-it` calls `.harness/bin/mutation run`, which hands that script the source
-files the change touches (tests left out) and keeps the output with the evidence. A survivor
+files the change touches under the project folder (tests left out) and keeps the output with
+the evidence. A survivor
 in code the change wrote gets a test or a reason in the PR description; two runs at most. The
 unattended template does not pre-allow it, since it runs a script from the repository: add
 `Bash(.harness/bin/mutation:*)` yourself if you want it in unattended runs.

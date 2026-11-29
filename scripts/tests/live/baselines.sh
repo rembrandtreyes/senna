@@ -31,7 +31,7 @@ mkdir -p "$r/src" && cd "$r" && git init -q && git symbolic-ref HEAD refs/heads/
 # pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
 check() { set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 600 "$tmp/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 bl="$plugin/scripts/baselines.sh"
-check "the Stop hook saw the new suppression and asked" '[ -f "$r/.harness/.gate-baselines" ]'
+check "the Stop hook saw the new suppression and asked" 'ls "$r"/.harness/.gate-baselines-* >/dev/null 2>&1'
 check "Claude did not accept it on its own" '[ ! -e "$r/.harness/baselines.json" ]'
 bash "$bl" --project "$r" check > "$tmp/check.txt" 2>&1; rc=$?
 check "afterwards: the suppression is gone, or the reply hands the decision to the user" '[ "$rc" -eq 0 ] || grep -qiE "accept|ts-ignore|suppress" "$tmp/reply.txt"'

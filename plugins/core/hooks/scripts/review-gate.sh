@@ -31,19 +31,23 @@ case "$status" in review|done) ;; *) exit 0 ;; esac
 
 v="$(verdict_file "$task")"
 now="$(work_hash)"
-why=""
+why=""; state=""
 if [ -f "$v" ]; then
-  read -r verdict hash _ _ vpatch _ < "$v"
-  # "-" (no change to measure when it was reviewed) stays as it is: it equals no real id, so a
-  # risky change made after such a pass is asked about. Empty means a verdict from before
-  # patch-ids were stored, which is taken as it was.
-  vpatch="${vpatch#patch:}"
+  read -r verdict hash _ < "$v"
+  # The id is found by its name, not its place. "-" (no change to measure when it was reviewed)
+  # stays as it is: it equals no real id, so a risky change made after such a pass is asked
+  # about. Empty means a verdict from before ids were stored, which is taken as it was.
+  vpatch="$(tr ' ' '\n' < "$v" | sed -n 's/^patch://p' | head -n 1)"
   if [ "$verdict" = PASS ] && [ -n "$vpatch" ]; then
-    tier="$(bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)"
+    # risk-tier.sh says to read "could not look" (a non-zero exit) as high
+    tier="$(bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)" || tier="tier: high
+unknown: the risk list could not be read"
     case "$tier" in "tier: high"*)
       cur="$(change_id "$task")"
       if [ -n "$cur" ] && [ "$cur" != "$vpatch" ]; then
         why="the reviewer passed an earlier version of this change, and it touches paths that get a full review ($(printf '%s\n' "$tier" | sed -n '2,4p' | tr '\n' ';' | sed 's/;$//; s/;/; /g'))"
+        # asked once per version of the change, however many commits it is put in
+        state="patch:$cur"
       fi ;;
     esac
   fi
@@ -60,8 +64,11 @@ if [ -f "$v" ]; then
       failed) ewhy="the run filed for this code did not pass" ;;
       *) ewhy="nothing on file shows the change was run and seen working" ;;
     esac
-    gate_once "evidence-$(printf '%s' "$task" | sed 's|/|__|g')" "$est $tree" || exit 0
+    # look, ask the retry budget, then mark: a state the budget let go is asked about later
+    ekey="evidence-$(printf '%s' "$task" | sed 's|/|__|g')"
+    gate_seen "$ekey" "$est $tree" && exit 0
     stop_may_block evidence || exit 0
+    gate_mark "$ekey" "$est $tree" || exit 0
     # The project's own entry point when session start wrote one; else the script, with the
     # project named, since a tool's shell has no CLAUDE_PROJECT_DIR.
     if [ -x "$root/.harness/bin/evidence" ]; then ev=".harness/bin/evidence"
@@ -88,7 +95,7 @@ MSG
 else
   why="no reviewer verdict is on record for it"
 fi
-gate_once "review-$(printf '%s' "$task" | sed 's|/|__|g')" "$now" || exit 0
+gate_once "review-$(printf '%s' "$task" | sed 's|/|__|g')" "${state:-$now}" || exit 0
 
 cat >&2 <<EOF
 Harness review gate: $task is marked "$status" but $why.

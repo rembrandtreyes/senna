@@ -33,7 +33,7 @@ model {
         link ../plugins/core/hooks/scripts/notify.sh 'code'
       }
       recordVerdict = component 'record-verdict.sh' {
-        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed and, for code, the change\'s git patch-id'
+        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed and, for code, an id of the change (the diff without line numbers, whitespace kept)'
         technology 'SubagentStop hook'
         link ../plugins/core/hooks/scripts/record-verdict.sh 'code'
       }
@@ -130,7 +130,7 @@ model {
         link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
       }
       baselines = component 'baselines.sh' {
-        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, against the commit where the branch left the default branch, and keeps what the user accepted per branch'
+        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, anywhere in the repository, against the commit where the branch left its nearest mainline branch, and keeps what the user accepted per branch and file'
         technology 'bash, jq, git'
         link ../plugins/core/scripts/baselines.sh 'code'
       }
@@ -145,7 +145,7 @@ model {
         link ../plugins/core/scripts/rules.sh 'code'
       }
       riskTier = component 'risk-tier.sh' {
-        description 'Says whether a change touches a path on the risk list (auth, payments, migrations, CI, agent settings, the project\'s own additions): high gets the full set of reviewers and a PASS bound to the reviewed version, standard gets one reviewer'
+        description 'Says whether a change touches a path on the risk list (auth, payments, migrations, CI, agent settings, the project\'s own additions): high gets the full set of reviewers and a PASS bound to the reviewed version, standard gets one reviewer. A not: line counts only from the list at the base of the change'
         technology 'bash, git'
         link ../plugins/core/scripts/risk-tier.sh 'code'
       }

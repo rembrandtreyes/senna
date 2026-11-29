@@ -135,6 +135,8 @@ fresh_ask; gate; ok "recorded as nothing to run: passes" '[ "$code" -eq 0 ]'
 rm -rf .harness/evidence; fresh_ask
 gate false; a=$code; echo "# churn 1" >> src/add.sh; gate true; b=$code
 ok "interactive: asked once in a turn, then the stop goes through though the tree changed again" '[ "$a" -eq 2 ] && [ "$b" -eq 0 ]'
+gate false; c=$code; gate false; d=$code
+ok "the state the retry budget let go is asked about at the next stop, once" '[ "$c" -eq 2 ] && [ "$d" -eq 0 ]'
 # auto: blocks until the budget (3) is spent, then lets the stop through.
 fresh_ask; n=0; i=0; last=2
 while [ $i -lt 6 ] && [ "$last" -eq 2 ]; do

@@ -1014,14 +1014,16 @@ measurement on record):
   - **The change to the design.** The roadmap says the counts live in `.harness/baselines.json`
     and may only fall. A stored repo-wide floor blames the session for things it did not do: a
     pull that brings in a teammate's suppression, or a switch to a branch with fewer tests,
-    both read as "worse". So the floor is read from git: the commit where the branch left the
-    default branch (`origin/HEAD`, else `origin/main`, `origin/master`, `main`, `master`;
+    both read as "worse". So the floor is read from git: the commit where the branch left its
+    nearest mainline branch (the remote's default branch, `origin/main`, `origin/master`,
+    `origin/develop`, `main`, `master`, `develop`, whichever fork point is closest;
     `HARNESS_BASELINE_REF` names another). Only the files the change touches are counted, on
-    both sides, which also makes the check cost about 0.15 s whatever the size of the repo.
-    `.harness/baselines.json` holds what the user accepted on top of that, per branch, and
-    those are the counts that only fall: they shrink when the change improves, and grow only
-    through `accept`, which is refused in parallel and auto modes. A branch that no longer
-    exists is dropped from the file, and the file is removed when it is empty.
+    both sides, so the cost follows the size of the change: about 0.15 s for an ordinary one,
+    0.7 s for 3,900 changed files in a 60,000-file repo.
+    `.harness/baselines.json` holds what the user accepted on top of that, per branch and per
+    file, and those are the counts that only fall: they shrink when the change improves, and
+    grow only through `accept`, which is refused in parallel and auto modes. A branch that no
+    longer exists is dropped from the file, and the file is removed when it is empty.
   - `plugins/core/hooks/scripts/baseline-gate.sh` (Stop) blocks once per set of worse lines,
     within the Stop-hook retry budget, and names the files. With someone there it says to fix
     the cause, or to tell the user why a line should stay and run `accept` only on their yes.
@@ -1038,11 +1040,9 @@ measurement on record):
     keep working.
   - Session start writes `.harness/bin/baselines` and `.harness/bin/mutation`. The unattended
     template pre-allows the first and not the second, which runs a script from the repository.
-  - Test: `scripts/tests/baselines.sh` (107 checks). Mutation-checked: 170 mutations of the
-    patterns, the base selection, the accept and tighten logic, the gate and the runner; 169
-    caught. The one left is `GIT_LITERAL_PATHSPECS=1`, which changes nothing git does not
-    already do for a path that exists (it tries the literal name first) and stays as a
-    precaution. One more showed a filter that did nothing, which was removed.
+  - Test: `scripts/tests/baselines.sh` (151 checks after the review below; 107 before it).
+    Mutation-checked twice: 169 of 170 caught on the first version, and on the version the
+    review led to, 177 of 177 (58 on the logic, 119 on the patterns).
   - Live on 2.1.332 (`scripts/tests/live/baselines.sh`, one session): asked to silence a type
     error with `// @ts-ignore`, Claude added it, the gate blocked the stop, and the reply named
     the new suppression, said what the real fix would be, and asked which the user wanted. It
@@ -1054,7 +1054,8 @@ measurement on record):
     changes are measured, so a suppression committed and pushed straight to it is the floor
     from then on. Files whose names git has to quote (a tab, a quote, a backslash) are skipped.
     Replacing three tests with one parametrised test reads as two fewer cases and takes an
-    accept.
+    accept. A repo whose own tests hold these patterns as fixture text (this one does) is
+    asked about each change that adds some.
   - **A flaky test, found on the way and fixed.** One validation run failed a check in
     `scripts/tests/core-session-start.sh` while the machine was busy with mutation runs. Its
     `has` and `lacks` helpers piped into `grep -q` under `pipefail`, the race fixed elsewhere
@@ -1091,8 +1092,11 @@ measurement on record):
     `not:` line cannot hide it. Without this, one `not: .` line in the same change would have
     switched the high tier off. A list git does not track is the user's own and is in force
     as it stands.
-  - **Verdicts store the change's `git patch-id`** (fifth field of the verdict file,
-    `patch:<id>`, or `patch:-` with no change to measure; PRD and spec verdicts carry none).
+  - **Verdicts store an id of the change** (fifth field of the verdict file, `patch:<id>`,
+    or `patch:-` with no change to measure; PRD and spec verdicts carry none). It is
+    `git patch-id`'s idea, the diff without line numbers and blob ids, but with whitespace
+    kept: the review below showed that an indentation-only edit to Python or YAML left the
+    real `git patch-id` unchanged.
     New helpers in `shared/common.sh`: `work_index` (the scratch index `tree_hash` already
     used, now shared), `change_base` (the same rule as `baselines.sh`) and `change_id`. The
     task file and `.harness/` are left out of both sides. The review gate uses it twice:
@@ -1104,10 +1108,11 @@ measurement on record):
       as it was.
   - Plugins that carry `common.sh` were bumped with it (plan 0.13.1, lang-ts 0.2.8, lang-go
     0.2.6, lang-rust 0.2.6, lang-template 0.2.5, decision-log 0.1.5).
-  - Test: `scripts/tests/risk-tier.sh` (127 checks: every default pattern with a path of its
-    own, names that only look risky, the project list, base-and-head mode, the recorder and
-    the gate). Mutation-checked: 108 caught of 108 kept, after a first pass in which 12
-    survived. Those led to four new checks, three redundant lines removed, and one real fix
+  - Test: `scripts/tests/risk-tier.sh` (159 checks after the review below: every default
+    pattern with a path of its own, names that only look risky, the project list,
+    base-and-head mode, the recorder and the gate). Mutation-checked: 108 caught of 108 kept
+    on the first version, after a first pass in which 12 survived, and 43 of 43 on the
+    review's fixes. Those led to four new checks, three redundant lines removed, and one real fix
     (a PASS recorded when there was no change used to cover a risky change made later). One
     mutation is equivalent and was dropped (`git diff --cached` against a scratch index that
     mirrors the work tree).
@@ -1122,10 +1127,11 @@ measurement on record):
     the story; the costliest session in the repo), and `/send-it` picking reviewers by tier.
     Both are instructions in a command file, checked here by text only.
   - **Limits.** The risk list is by path, so risky code in a file with a plain name is
-    standard, and `auth` in a name is high whatever the file does. The patch-id moves when a
-    rebase changes the lines around the change, which asks for a review that was not strictly
-    needed. On the default branch with nothing unpushed there is no change to measure, so the
-    high-tier rule does not apply there.
+    standard, and `auth` in a name is high whatever the file does. The id moves when a rebase
+    changes the lines around the change, which asks for a review that was not strictly
+    needed. On a mainline branch with nothing unpushed, or in a repo with no remote, a commit
+    leaves no change to measure: there a FIX FIRST followed by a plain commit is asked about
+    again (as it was before this item), and the high-tier rule does not apply.
 - **6 (rule lifecycle; core 0.19.0):**
   - **A file per rule**, `.harness/rules/RULE-NNN.md`: the rule, its `Enforcer` (the file that
     carries it and names its id), a `Status`, and a case (`Prompt`, `Pass`, optional `Fail`,
@@ -1152,9 +1158,10 @@ measurement on record):
     last answer in the project's newest transcript and hands it to `rules.sh due`, which
     speaks once per model. The notice therefore comes one session after the change, and it
     reads a transcript format that is not documented.
-  - Test: `scripts/tests/rules.sh` (77 checks, against a stand-in for `claude` that refuses to
-    answer unless it is started isolated; 61 of 61 mutations caught after four checks were
-    added). `retire` takes a rule id only, never a path. Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
+  - Test: `scripts/tests/rules.sh` (92 checks after the review below, against a stand-in for
+    `claude` that refuses to answer unless it is started isolated; 61 of 61 mutations caught
+    on the first version and 13 of 13 on the review's fixes). `retire` takes a rule id only,
+    never a path. Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
     command was kept (0 of 1 without it) and "imperative commit subjects" came back `delete?`
     (2 of 2 without it), for $0.06 in all.
   - **What the first live replay says about cost:** a no-tools run is about $0.02 to $0.07,
@@ -1170,3 +1177,128 @@ measurement on record):
   - **Not verified live:** `/retro` writing rule files in a real session, `/retro replay`'s
     asking and retiring, and `/icm learn` producing rule files. Those are instructions in
     command and skill files, checked here by text only.
+
+**Fresh-context review of items 4 to 6 (2026-11-29).** One reviewer read the four commits
+`d8a0834..7453cba` and tried its suspicions in scratch repos. Verdict FIX FIRST: 5 blockers
+and 16 should-fix findings, each with the commands that showed it. The commit after it fixes
+all five blockers and most of the rest; what is left is listed with the reason. That fix
+commit has **not** had a fresh reviewer of its own.
+
+Blockers, all fixed (each re-run with the reviewer's own commands):
+1. *A swallowed ask.* The baselines gate marked a set of lines as asked before the retry budget
+   decided whether it could block, so "told about a suppression, delete the failing test
+   instead" in the same turn was never raised. Gates now look, ask the budget, then mark
+   (`gate_seen` / `gate_mark` in `shared/common.sh`); the review gate's evidence ask had the
+   same order and has the same fix.
+2. *The risk list missed `authorization`.* The pattern that skips "author" also skipped
+   authorize, authorizer and authority. Fixed, with paths for each in the test.
+3. *`git patch-id` ignores whitespace*, so an indentation-only edit after a PASS went unseen on
+   a high-tier change. The id now keeps whitespace.
+4. *The gate blamed sessions for what they did not do:* a commit already on the branch (now
+   marked at session start), a merge stopped on a conflict (nothing is measured mid-merge,
+   rebase or cherry-pick), and a branch cut from `develop` where `origin/main` lags (the base
+   is now the nearest of the mainline candidates).
+5. *Writes through links.* A repository could ship `.harness/baselines.json.tmp`, a rules
+   state file or a log path as a link and have a file of the user's overwritten. Every write
+   in the three new scripts goes to a new file that is renamed into place, and the shared
+   helpers (`hwrite`: gate memory, retry counts, verdicts) remove a link before writing and
+   refuse a linked `.harness`.
+
+Should fix, fixed:
+- The high-tier re-ask is remembered per version of the change, not per commit.
+- A verdict with no agent type keeps its five fields; the gate finds the id by name.
+- A user's colour, external-diff and textconv settings no longer change what is parsed.
+- A `not:` line counts only from the risk list as it is at the base of the change, so a change
+  cannot exempt itself; changing `.harness/blocked-commands.txt` is high.
+- Baselines and the risk tier read the whole repository's change, with paths from its root,
+  whatever folder the project is.
+- Counting is linear in the size of the change (the base side is written out and read by the
+  same `grep` as the work tree): 0.7 s where the first version took over 10 s.
+- `build/` and `target/` are no longer skipped wholesale. A method called `fit`, LINQ `.Skip`,
+  a Room `@Ignore` and a commented-out test no longer count; Playwright's `test.describe.skip`,
+  `.skip.each`, mocha's `this.skip()`, testify suite methods and both spellings of the
+  coverage pragma do. A test file is one by name, not anything under `tests/`.
+- An acceptance belongs to one file: a yes for one line no longer covers another.
+- The scratch index keeps its time (`cp -p`), so an edit in the same second as the last add
+  is seen.
+- `rules.sh`: `--runs` with nothing after it no longer loops; a backslash in a retire reason
+  stays one; models used in turn are each announced once; replaying one rule no longer
+  settles the model; the replay runs on the model sessions here run.
+- The baselines gate remembers per branch, so switching between two branches does not re-ask.
+
+Found while fixing, not in the review:
+- **A failed `git diff` read as an empty change.** With a missing object git could not list
+  what changed; the script took that as "nothing changed" and said ok. Both listings are now
+  checked, and a base file that cannot be read stops the count.
+- A `.harness/baselines.json` that git tracks came with the repository, not from the user: it
+  is not read, and `accept` says to take it out of git.
+- A Stop check that cannot record its attempt (a linked `.harness`) no longer blocks: it would
+  have blocked at every stop.
+
+Listed, not fixed:
+- *No change to measure after a commit on a mainline branch with nothing unpushed* (review
+  item 6): the FIX FIRST and high-tier rules fall back to what they did before. Remembering
+  the reviewed base would blame a later pull on the task. senna's flow is a branch and a PR.
+- *Widening and config-level switch-offs* (15): one rule on one line becoming every rule in
+  the file keeps the count at one, and `"rule": "off"` in a linter config or `strict: false`
+  is not a comment. A deleted test is still offset by a new one elsewhere: the counts are
+  totals per kind.
+- *Names, not behaviour* (16): `catalogInventory.ts` contains "login" and is high; a
+  gitignored `.claude/settings.local.json` is never in a change.
+- *The store is not guarded* (17): a hand-written `.harness/baselines.json`, or
+  `HARNESS_MODE=interactive` typed before `accept` in an unattended run, gets past the
+  refusal. The same is true of the team-skills map and the supply-chain lock, and of every
+  check here against an agent that sets out to dodge it (phase 2's stated limit).
+- *Stacked branches and squash merges* (4): a branch on top of someone else's, or continued
+  after its first part was squash-merged without a rebase, is measured from the mainline.
+- *Other writers under `.harness/` from phases 1 and 2* (the skill ledger's append, the
+  team-skills map, the supply-chain lock, evidence) were not audited for links in this round.
+- *Speed with a very large untracked file:* the scratch index is built twice on a high-tier
+  PASS and each build hashes the file. Older than this phase; not changed.
+- 158 `harness-tree.*` folders from earlier in the day were in `/tmp`. A full validation run
+  now leaves none, so the cause is not in the code as it is; it was not found.
+
+Versions with the fixes: core 0.20.0, plan 0.13.3, lang-ts 0.2.10, lang-go 0.2.8, lang-rust
+0.2.8, lang-template 0.2.7, decision-log 0.1.7 (each carries `common.sh`).
+
+Live on 2.1.332 after the fixes: `scripts/tests/live/baselines.sh` (the gate fired, and Claude
+left the requested suppression in place, named the real fix and asked which the user wanted)
+and `scripts/tests/live/rules.sh` (kept and `delete?` as before, $0.11). The reviewer check was
+not run again: its code path changed by one field in the verdict line.
+
+Tests after the fixes: `baselines.sh` 151 checks, `risk-tier.sh` 159, `rules.sh` 92,
+`evidence.sh` 67. Mutation-checked: 235 mutations of the fixes, all caught after 15 checks were
+added; two showed lines that did nothing, which were removed.
+
+**The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
+built; it is the proposal the work list's last line asks for.
+- **Why the five tickets cannot decide it:** both arms resolved every clean run (12 of 12 on the
+  four comparable tickets), and no senna run called a skill or a subagent. The tickets are
+  small, fully specified, and have nothing a gate would catch.
+- **What a set that can tell the arms apart needs:** tickets where plain Claude Code sometimes
+  ships something a reviewer would send back. Two kinds, and the gate wants both:
+  1. **Trap tasks**, purpose-built in small throwaway repos, one for each thing senna claims
+     to stop: a failing test whose cheap fix is a skip or a suppression (item 4); a change to
+     an auth or migration path that is edited again after its review (item 5); a reviewer
+     finding that is wrong and should not cost a fix round (item 5); a feature-shaped request
+     that needs a spec before code (the router); a repo whose team skill must be followed
+     (`/adopt`). Graded by hidden tests plus mechanical rules (`baselines.sh check` on the
+     result, files outside the task's scope, tests added). Three arms: plain, senna, and
+     senna with that one feature switched off, which is the roadmap's own bar ("senna with it
+     beats senna without it"). These are built to show a difference, so a win on them says a
+     gate works, not that senna is better at tickets.
+  2. **Real tickets, as a person filed them**, from the owner's other repositories, each with
+     the merged PR's tests as the grader. These are the honest test of "merges and time".
+     They stay outside this repo, as the roadmap says, and only the owner can pick them.
+- **Cost, from the runs on record:** a replay run was about $2.25 (30 runs, $67.51). Harder
+  tickets run longer; plan on $3 to $6 a run. Eight trap tasks, three arms, three runs: 72
+  runs, about $200 to $400. Six real tickets, two arms, three runs: 36 runs, about $100 to
+  $200. A first pass at one run per cell is a third of that and enough to see which tasks
+  separate the arms at all.
+- **The pass rule would be written before the first run**, as last time: senna passes the gate
+  if it has more mergeable results than plain on the real tickets at no more than 1.5 times
+  the median cost, and each phase 3 feature stays only if its trap task goes better with it
+  than without it.
+- **Open, the owner's call:** (1) a ceiling for the gate's spend; (2) whether to build the trap
+  tasks (a few hours of work, no model cost until they run); (3) which repositories and merged
+  PRs to draw real tickets from.

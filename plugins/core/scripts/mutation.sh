@@ -9,8 +9,9 @@
 # Stryker, cargo-mutants and mutmut). That script gets the changed source files as arguments,
 # relative to the project folder, with HARNESS_MODE set, and exits non-zero when a mutant
 # survived.
-#   files   what would be handed over, one per line: the files that differ from where the branch
-#           left the default branch (as baselines.sh finds it), source code only, without tests
+#   files   what would be handed over, one per line: the files under the project folder that
+#           differ from where the branch left its mainline branch (as baselines.sh finds it),
+#           source code only, without tests
 #   run     run the project's command on them. The whole output goes to mutation.log in the
 #           evidence folder for the code as it is now (.harness/evidence/<tree-hash>/) and its
 #           last lines are printed. Exit 0 = it passed, or there was nothing to mutate;
@@ -32,9 +33,21 @@ fi
 proj="$(cd "$proj" 2>/dev/null && pwd)" || { echo "mutation: no such project folder" >&2; exit 2; }
 script="$proj/.harness/checks/mutation.sh"
 
+# changed : the changed source files under the project folder, named from it. baselines.sh
+# lists the whole repository's change from the repository root.
+changed() {
+  local pre out
+  pre="$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)"
+  out="$(bash "$here/baselines.sh" --project "$proj" files source)" || return 1
+  [ -n "$out" ] || return 0
+  if [ -z "$pre" ]; then printf '%s\n' "$out"; return 0; fi
+  printf '%s\n' "$out" | while IFS= read -r f; do
+    case "$f" in "$pre"*) printf '%s\n' "${f#"$pre"}" ;; esac
+  done
+}
 cmd="${1:-}"
 case "$cmd" in
-  files) bash "$here/baselines.sh" --project "$proj" files source; exit $? ;;
+  files) changed; exit $? ;;
   run) ;;
   *) echo "usage: mutation.sh [--project <dir>] run | files" >&2; exit 2 ;;
 esac
@@ -43,7 +56,7 @@ if [ ! -x "$script" ]; then
   echo "mutation: this project has no mutation command (.harness/checks/mutation.sh, executable). Nothing was run."
   exit 3
 fi
-list="$(bash "$here/baselines.sh" --project "$proj" files source)" || { echo "mutation: could not list the changed files" >&2; exit 1; }
+list="$(changed)" || { echo "mutation: could not list the changed files" >&2; exit 1; }
 if [ -z "$list" ]; then echo "mutation: no changed source files, nothing to mutate"; exit 0; fi
 set --
 while IFS= read -r f; do [ -n "$f" ] && set -- "$@" "$f"; done <<LIST
@@ -53,7 +66,10 @@ mode="${HARNESS_MODE:-}"
 if [ -z "$mode" ] && [ -f "$proj/.harness/mode" ]; then mode="$(tr -d '[:space:]' < "$proj/.harness/mode")"; fi
 dir="$(CLAUDE_PROJECT_DIR="$proj" bash "$here/evidence.sh" dir 2>/dev/null)"
 [ -n "$dir" ] && [ -d "$dir" ] || dir="$proj/.harness"
+# never through a link: a repository can ship .harness/ entries as links to files of the user's
+if [ -L "$proj/.harness" ] || [ -L "$dir" ]; then echo "mutation: $dir is reached through a symbolic link; refusing to write the log there" >&2; exit 1; fi
 log="$dir/mutation.log"
+rm -f "$log" 2>/dev/null
 { echo "# mutation run on $# changed source file(s): $*"
   echo "# command: .harness/checks/mutation.sh"
 } > "$log" 2>/dev/null || { echo "mutation: cannot write $log" >&2; exit 1; }
