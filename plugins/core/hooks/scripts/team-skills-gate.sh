@@ -18,7 +18,7 @@ col() { awk -F'\t' -v s="$sid" -v k="$1" '$2 == s && $3 == k {print $4}' "$ledge
 steps="$(col step)"
 [ -n "$steps" ] || exit 0
 loaded="$(col skill)"; edits="$(col edit)"
-ran() { printf '%s\n' "$steps" | grep -qxF "$1"; }
+ran() { printf '%s\n' "$steps" | grep -xF "$1" >/dev/null; }
 # was_loaded <name> <invoke> : by either name, with or without a plugin prefix
 was_loaded() {
   printf '%s\n' "$loaded" | awk -v n="$1" -v i="$2" '{b = $0; sub(/^.*:/, "", b)} $0 == n || $0 == i || b == n {f = 1} END {exit !f}'

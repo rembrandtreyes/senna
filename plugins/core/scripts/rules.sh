@@ -181,7 +181,7 @@ LIST
     if [ -z "$seen" ]; then printf '%s\n' "$model" | put "$H/.rules-model"; exit 0; fi
     [ "$seen" = "$model" ] && exit 0
     # every model already announced since the last replay, one per line
-    if state .rules-notified | grep -qxF -- "$model"; then exit 0; fi
+    if state .rules-notified | grep -xF -- "$model" >/dev/null; then exit 0; fi
     { state .rules-notified; printf '%s\n' "$model"; } | put "$H/.rules-notified"
     echo "This project's rules were last checked against $seen, and sessions here now run $model. $n rule(s) have a case. Tell the user once, in one line: \`/retro replay\` runs each case without its rule (a few cents a run, at most $((n * 2)) runs) and proposes deleting the rules $model follows unprompted. Nothing is deleted without their yes."
     ;;

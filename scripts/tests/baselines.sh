@@ -514,6 +514,14 @@ ok "and status names main, not the branch that merged it" 'has "where this branc
 G checkout -q -b fresh-off-develop develop
 out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
 ok "a new branch with no commits of its own measures only what is uncommitted" '[ "$code" -eq 0 ] && has "only uncommitted changes count"'
+# the same on a history longer than a pipe holds: the branch is still found on develop's own line
+lh="$tmp/longhist"; mkdir -p "$lh" && git -C "$lh" init -q && git -C "$lh" symbolic-ref HEAD refs/heads/main
+i=0; while [ "$i" -lt 4000 ]; do printf 'commit refs/heads/main\ncommitter t <t@example.com> %d +0000\ndata 2\nc\n\n' "$((1700000000 + i))"; i=$((i + 1)); done | git -C "$lh" fast-import --quiet
+L() { git -C "$lh" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"; }
+L checkout -q -b develop; printf '// @ts-ignore\nexport const d = 1\n' > "$lh/d.ts"; L add -A; L commit -q -m "a teammate, on develop"
+L checkout -q -b fresh-off-long-develop
+out="$("$sh_bin" "$bl" --project "$lh" check 2>&1)"; code=$?
+ok "a new branch off a long develop is not measured from main" '[ "$code" -eq 0 ] && has "nothing here that develop lacks"'
 # a shallow clone cannot see where the branch left its mainline, and says so
 G push -q origin feature/y 2>/dev/null; git clone -q --depth 1 --branch feature/y "file://$tmp/gitflow.git" "$tmp/shallow" 2>/dev/null; git -C "$tmp/shallow" fetch -q --depth 1 origin main:refs/remotes/origin/main 2>/dev/null
 out="$("$sh_bin" "$bl" --project "$tmp/shallow" status 2>&1)"

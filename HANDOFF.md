@@ -1327,8 +1327,11 @@ Tests now: `baselines.sh` 177 checks, `risk-tier.sh` 164, `rules.sh` 94, `eviden
 Mutation-checked: 40 mutations of this round's logic, all caught after six checks were added
 (one more, the length git prints ids at, changes nothing a test can see and was dropped), and
 the first round's list of 58 on the script's logic re-run against the new code, all caught.
-The pattern, risk-tier and rules lists (175 mutations) were being re-run when this was
-committed; their result is not in this commit. Live on 2.1.332, re-run on this code:
+The pattern, risk-tier and rules lists (175 mutations) were re-run on this code after the
+commit: all 119 pattern mutations caught; 37 of the 43 on risk tiers and the change id and 9
+of the 13 on rules caught, and the other 10 no longer apply, because the lines they change
+were rewritten in the two fix rounds (those rewrites are what the 40 and the 58 above cover).
+No mutation that applied survived. Live on 2.1.332, re-run on this code:
 `scripts/tests/live/baselines.sh` passes.
 
 **CI caught what this machine could not (2026-11-29).** Both CI jobs failed on the two fix
@@ -1339,6 +1342,27 @@ only runs for a user who is not root, and this cloud session runs as root, so it
 every time. Fixed in the commit after: the recorder removes a link in the file's place and
 then writes, keeping the error. The whole of `scripts/validate.sh` was then run as a non-root
 user on a copy of the repo and passes; that is now done before a push from this container.
+
+The macOS job failed a second check, in `scripts/tests/baselines.sh`: "a new branch with no
+commits of its own measures only what is uncommitted". The cause was a real fault, not a
+macOS quirk. To tell a mainline branch this branch has not left yet from one that merged it,
+`baselines.sh` listed the mainline's own line of commits and piped it to `grep -q`, which
+leaves at the first match; git is then cut off mid-write, and under `pipefail` the pipeline
+reads as "not there". On the test's short history that was a matter of timing (Linux
+passed every run, macOS did not). On a history longer than a pipe holds it happens every
+time: reproduced here, 200 of 200 runs on 4,000 commits. The effect on a real repository: a
+new branch cut from `develop` was measured from `main`, so the gate would have held the
+session to what `develop` already carried. Fixed by letting grep read the whole list, with a
+test on a 4,000-commit history that fails on the old line (mutation-checked both ways). The
+same shape in `rules.sh due` and `team-skills-gate.sh` (short inputs, so no failure seen)
+reads to the end now too. `baselines.sh` tests: 178 checks. core 0.21.2.
+
+Not fixed here, because it is another plugin and older than phase 3: lang-rust's
+`on-stop.sh` has the same pipe into `grep -q` when it looks for a `#[test]` in a changed
+file. A new Rust file larger than a pipe holds (about 64 KB) with a test near the top is
+read as having no test (50 of 50 runs here on a 178 KB file), so the one-time "source changed
+with no test" ask fires when it should not. It needs the same one-word change and a fixture
+test with a stub `cargo`.
 
 **The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
 built; it is the proposal the work list's last line asks for.

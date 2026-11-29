@@ -141,7 +141,9 @@ find_base() {
     # A mainline branch that holds HEAD on its own line of history is one this branch has not
     # left yet (a new branch, or the mainline branch's own remote). One that holds HEAD only
     # through a merge has merged this branch, as a staging branch does: not where it started.
-    if [ "$mb" = "$head" ] && ! g rev-list --first-parent --max-count=50000 "$r" 2>/dev/null | grep -qx "$head"; then continue; fi
+    # (grep reads the whole list: one that left at the first match would end git's writing, and
+    # under pipefail that reads as "not there" on any history longer than a pipe holds)
+    if [ "$mb" = "$head" ] && ! g rev-list --first-parent --max-count=50000 "$r" 2>/dev/null | grep -x "$head" >/dev/null; then continue; fi
     n="$(g rev-list --count "$mb..HEAD" 2>/dev/null)" || continue
     if [ -z "$best" ] || [ "$n" -lt "$bestn" ]; then best="$mb"; bestn="$n"; bestref="$r"; fi
   done
