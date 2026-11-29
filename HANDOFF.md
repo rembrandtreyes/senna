@@ -786,7 +786,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     inside double quotes is blocked in unattended modes when the command is one of the three,
     because the shell would run it; single quotes or a message file avoid it.
 - **Fourth review (a new reviewer with no earlier context, on the full diff at `a049b75`: FIX
-  FIRST, three blockers), and what changed** (core 0.15.4):
+  FIRST, three blockers; then PASS on the fixes), and what changed** (core 0.15.5):
   - *Blocker: a `)` or a redirect straight after a command's last word got past every rule.*
     `(gh pr merge)`, `(cd ../wt && git push origin main)`, `gh pr ready>/dev/null`, `(rm -rf ~)`
     and `(git clean -fd)` all passed; the last was a regression against main. In the views the
@@ -808,7 +808,10 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     limit, and a timeout blocks. It now tests for the words without starting a process: 1,500
     such lines take well under a second.
   - *Switching to a protected branch and pushing in one command* passed in unattended modes,
-    because the branch is read before the command runs. Blocked now.
+    because the branch is read before the command runs. The guard now follows the commands in
+    order and remembers where the last `checkout` or `switch` lands, so `git checkout main -q &&
+    git push`, the three-line form and `if git checkout main; then git push; fi` are blocked,
+    and a new branch made from main and pushed is not.
   - *Smaller:* `gh api .../pulls/$PR/merge` with a variable is blocked; `gh pr create --help`
     is allowed; a quoted git setting with a space (`git -c user.name="A B" push --force`) no
     longer hides the push; a `.harness` that is itself a link gets no entry points written
@@ -818,11 +821,21 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   - *Three runner behaviours had no test:* runs that leave no result fail the command, an audit
     that cannot run marks the run contaminated, and a tree is removed as soon as it is graded.
     Each has one now.
-  - Tests: `guards.sh` 349 checks, `evals.sh` 129, `evidence.sh` 66; 20 more mutations checked
+  - *The same reviewer on those fixes: PASS, with three should-fix items and six nits, all
+    fixed here.* The first version of the switch rule missed the common spellings and blocked
+    two harmless ones (now as above). A project's own rule sees a quoted git setting as typed
+    again (a regression from the commit before). `git checkout .` straight before `;` and
+    `git clean -fd` in backticks are seen. A `)` that ends a `case` pattern ends that command.
+    `--help` excuses a create only when `gh` is the command itself. The `-C` and `-c` rewrites
+    stop at a value that ends in `$`. A line that ends in two backslashes is not joined to the
+    next for the `rm` and push rules either. A heredoc body follows a pipe but not `&&`, `;` or
+    `||`, so a commit message from a heredoc that names a command no longer blocks the push
+    after it. `(sudo ls)` is seen.
+  - Tests: `guards.sh` 371 checks, `evals.sh` 129, `evidence.sh` 66; 31 more mutations checked
     (one survived at first: the speed check needed 1,500 lines to tell the two filters apart).
   - **Changes to the lists above:** item 2 now also covers a switch and a push in one command
-    (still the guard's job alone). Item 8: `$'...'` strings are handled; the `case` pattern
-    inside `$( )` is not. Item 9: ordinary long scripts are fast again; one very long line is
+    (still the guard's job alone). Item 8: `$'...'` strings and a `case` pattern at the top level are
+    handled; a `case` pattern inside `$( )` is not. Item 9: ordinary long scripts are fast again; one very long line is
     still slow.
   - **Listed, not fixed (fourth round):** (11) `git reset --hard`, `git clean -f` and
     `git checkout .` are matched anywhere in the command, so a script that writes a file whose

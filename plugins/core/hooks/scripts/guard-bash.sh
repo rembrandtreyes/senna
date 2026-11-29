@@ -42,10 +42,14 @@ block() {
 #        A quote, substitution or heredoc that never closes is not trusted: the lines it would
 #        have swallowed are also printed one by one, so they are judged as commands.
 #        The pull-request rules use this view.
-# In c and cl a ) < or > gets a space each side, so the last word of a subshell, or a word with a
-# redirect stuck to it, is still a word to the rules: (gh pr merge), git push -f>/dev/null.
+# In every view a ) < > or backtick gets a space each side and a ( one after it, so the last word
+# of a subshell, or a word with a redirect stuck to it, is still a word to the rules:
+# (gh pr merge), git push -f>/dev/null, (sudo ls).
+# flat joins a line that ends in a backslash to the next. Two backslashes are a backslash, not a
+# continuation, so they are set aside while the joining is done.
 bsnl="\\"$'\n'
-flat="${cmd//"$bsnl"/ }"
+two='\\'; held=$'\001\001'
+flat="${cmd//"$two"/$held}"; flat="${flat//"$bsnl"/ }"; flat="${flat//"$held"/$two}"
 # A quoted directory after -C may hold spaces; it becomes one word before the quotes go. A
 # "directory" with ; & | or a substitution in it is two quoted strings with a command between
 # them, and is left as it is.
@@ -54,15 +58,15 @@ flat="${cmd//"$bsnl"/ }"
 # for one.
 GITC='(git[[:space:]]+([^;&|]*[[:space:]])?)-c[[:space:]]+'
 KEY='[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+='
-DQ='([^";&|$`]|\$[^(])*'
+DQ='([^";&|$`]|\$[^("])*'
 SQ="[^';&|]*"
 dirq() { sed -E -e 's/-C[[:space:]]+"'"$DQ"'"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'$SQ'/-C QUOTED_DIR/g" \
   -e ':a' -e 's/'"$GITC$KEY"'"'"$DQ"'"/\1-c QUOTED_SETTING/' -e 'ta' -e ':b' -e 's/'"$GITC"'"'"$KEY$DQ"'"/\1-c QUOTED_SETTING/' -e 'tb' \
   -e ':c' -e "s/$GITC$KEY'$SQ'/\\1-c QUOTED_SETTING/" -e 'tc' -e ':d' -e "s/$GITC'$KEY$SQ'/\\1-c QUOTED_SETTING/" -e 'td'; }
 strip() { dirq | tr -d "\"'"; }
-spread() { tr '\t' ' ' | sed 's/[)<>]/ & /g' | tr -s ' '; }
-# cx is the command as a project's own rules have always seen it; c is the same, spread.
-cx=" $(printf '%s' "$flat" | tr '\n' ' ' | strip | tr -s ' ') "
+spread() { tr '\t' ' ' | sed -e 's/[)<>`]/ & /g' -e 's/(/( /g' | tr -s ' '; }
+# cx is the command as a project's own rules have always seen it: quotes dropped, nothing else.
+cx=" $(printf '%s' "$flat" | tr '\n' ' ' | tr -d "\"'" | tr -s ' ') "
 c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip | spread) "
 cl=" $(printf '%s' "$flat" | strip | spread | tr '\n' ';') "
 clj=" $(printf '%s\n' "$cmd" | dirq | awk '
@@ -86,17 +90,21 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
     }
   }
   # place <command text> <where its << was read> <heredoc body> : the text with the body given
-  # to the command that reads it and to every command after it on that line. The body is the
-  # input of the first; through a pipe it may be the input of the next (cat <<EOF | bash).
-  function place(buf, pos, body,   pre, rest, o, i, n, c, insep) {
+  # to the command that reads it and, through a pipe, to each command after it in that pipeline
+  # (cat <<EOF | bash). It stops at ; && || and a lone &: what follows those does not read it.
+  function place(buf, pos, body,   pre, rest, o, i, n, c, nx, pv, done) {
     if (body == "") return buf
-    pre = substr(buf, 1, pos); rest = substr(buf, pos + 1); o = ""; n = length(rest); insep = 0
+    pre = substr(buf, 1, pos); rest = substr(buf, pos + 1); o = ""; n = length(rest); done = 0
     for (i = 1; i <= n; i++) {
-      c = substr(rest, i, 1)
-      if (c == ";" || c == "&" || c == "|") { if (!insep) o = o " " body " "; insep = 1 } else insep = 0
+      c = substr(rest, i, 1); nx = substr(rest, i + 1, 1); pv = (i > 1) ? substr(rest, i - 1, 1) : ""
+      if (!done) {
+        if (c == "|" && nx != "|" && pv != "|") o = o " " body " "
+        else if (c == ";" || (c == "|" && nx == "|") || (c == "&" && pv != ">" && pv != "<" && pv != "|" && nx != ">")) { o = o " " body " "; done = 1 }
+      }
       o = o c
     }
-    return pre o " " body
+    if (!done) o = o " " body
+    return pre o
   }
   { L[NR] = $0 }
   END {
@@ -141,7 +149,8 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
           if (ch == ")") {
             if (pc[d] > 0) { pc[d]--; b[d] = b[d] ch; continue }
             if (d > 0 && ty[d] == "p") { emit(b[d]); d--; continue }
-            b[d] = b[d] ch; continue
+            # A ) that closes nothing ends a case pattern: what follows is a command.
+            b[d] = b[d] ";"; continue
           }
           if (ch == "<" && substr(line, i, 3) == "<<<") { b[d] = b[d] "<<<"; i += 2; continue }
           if (ch == "<" && substr(line, i, 2) == "<<" && hdnext == "") {
@@ -253,18 +262,30 @@ done <<SEGS1
 $(segments "$cl")
 SEGS1
 # The branch is read before the command runs, so a command that first switches to a protected
-# branch and then pushes would be judged by the branch it started on.
-if is_strict && m "${GIT}push([[:space:]]|$)"; then
-  for b in $prot; do
-    m "${GIT}(checkout|switch)[[:space:]]([^;&|]*[[:space:]])?${b}[[:space:]]*([;&|]|$)" \
-      && block "switching to protected branch '$b' and pushing in one command in $(harness_mode) mode"
-  done
+# branch and then pushes would be judged by the branch it started on. Walk the commands in
+# order and remember where the last checkout or switch lands.
+if is_strict; then
+  sw=""
+  while IFS= read -r seg; do
+    case "$seg" in *git*checkout*|*git*switch*|*git*push*) ;; *) continue ;; esac
+    seg=" $seg "
+    # `git checkout <ref> -- <path>` takes files, not a branch.
+    if has_re "$seg" "[[:space:]]${GIT}(checkout|switch)[[:space:]]" && ! has_re "$seg" '[[:space:]]--[[:space:]]+[^[:space:]]'; then
+      # Where it lands: the first word that is no option (after -b or -c that is the new branch).
+      t="$(printf '%s' "$seg" | sed -E -e 's/^.*[[:space:]](checkout|switch)[[:space:]]+//' -e 's/^(-[^[:space:]]+[[:space:]]+)*//' -e 's/[[:space:]].*$//')"
+      sw=""; for b in $prot; do [ "$t" = "$b" ] && sw="$b"; done
+    fi
+    [ -n "$sw" ] && has_re "$seg" "[[:space:]]${GIT}push([[:space:]]|$)" \
+      && block "switching to protected branch '$sw' and pushing in one command in $(harness_mode) mode"
+  done <<SEGS2
+$(segments "$cl")
+SEGS2
 fi
 
 # Discarding uncommitted work
 m "${GIT}reset[[:space:]][^;&|]*--hard" && block "git reset --hard discards uncommitted work"
 m "${GIT}clean[[:space:]]([^;&|]*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:];&|]|$)" && block "git clean -f deletes untracked files"
-m "${GIT}checkout[[:space:]]+(--[[:space:]]+)?\.[[:space:]]" && block "git checkout . discards uncommitted work"
+m "${GIT}checkout[[:space:]]+(--[[:space:]]+)?\.([[:space:];&|]|$)" && block "git checkout . discards uncommitted work"
 
 # Remote code execution
 m '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh([[:space:]]|$)' && block "piping a download straight into a shell"
@@ -307,7 +328,8 @@ if is_strict; then
     # mentions `gh pr ready` is text. Behind anything else (bash -c, npx, eval) it is matched
     # wherever it appears.
     A=""; ss '^ gh[[:space:]]' && A="^ "
-    if ss "${A}${GHPR}(create|new)([[:space:]]|$)" && ! ss "${A}${GHPR}(create|new)[[:space:]]+--help([[:space:]]|$)"; then
+    # `gh pr create --help` opens nothing, when gh is the command itself and --help comes first.
+    if ss "${A}${GHPR}(create|new)([[:space:]]|$)" && ! { [ -n "$A" ] && ss "^ ${GHPR}(create|new)[[:space:]]+--help([[:space:]]|$)"; }; then
       # --draft has to come straight after create, so the word in a title or body cannot pass.
       ss "${A}${GHPR}(create|new)[[:space:]]+(--draft|-d)([[:space:]]|$)" \
         || block "opening a pull request that is not a draft in $mode mode. Use 'gh pr create --draft ...' with --draft first; the user marks it ready"

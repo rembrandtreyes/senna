@@ -408,6 +408,40 @@ blocked "auto: nor is one that looks like key=value" 'bash -c "a.b=c gh pr merge
 big="$(echo "node - <<'EOF'"; i=1; while [ "$i" -le 1500 ]; do echo "  out.push(transform(format(x$i)));"; i=$((i + 1)); done; echo EOF)"
 t0="$(date +%s)"; bash_guard "$big" auto; t1="$(date +%s)"
 ok "auto: 1,500 lines of code that say push( and form are judged well inside the hook's timeout" '[ "$code" -eq 0 ] && [ $((t1 - t0)) -le 6 ]'
+# ---- What the same reviewer found on the fixes -----------------------------------------------
+# Switching to a protected branch and pushing, in the spellings people write.
+blocked "auto: checkout main, merge and push on three lines" $'git checkout main\ngit merge feat\ngit push' auto
+blocked "auto: checkout main -q, then push" 'git checkout main -q && git push' auto
+blocked "auto: checkout main with a redirect, then push" 'git checkout main 2>/dev/null && git push' auto
+blocked "auto: checkout main in a subshell, then push" '(git checkout main) && git push' auto
+blocked "auto: if checkout main, then push" 'if git checkout main; then git push; fi' auto
+blocked "auto: switch main; push; switch back" 'git switch main; git push; git switch -' auto
+allowed "auto: a new branch made from main, then pushed" 'git checkout -b feat/y main && git push -u origin feat/y' auto
+allowed "auto: main updated, a new branch made, then pushed" 'git checkout main && git pull && git checkout -b feat/y && git push -u origin feat/y' auto
+# A project's own rule sees a quoted git setting as typed.
+HARNESS_EXTRA_BLOCK_REGEX='core\.hooksPath' bash_guard 'git -c core.hooksPath="/dev/null" commit -m x'
+ok "a project rule about a git setting: the value quoted" '[ "$code" -eq 2 ]'
+HARNESS_EXTRA_BLOCK_REGEX='core\.hooksPath' bash_guard 'git -c "core.hooksPath=/dev/null" commit -m x'
+ok "a project rule about a git setting: the whole setting quoted" '[ "$code" -eq 2 ]'
+# git checkout . straight before a separator; git clean in backticks.
+blocked "git checkout . before a semicolon" 'git checkout .; git status'
+blocked "git checkout . inside an if" 'if true; then git checkout .; fi'
+blocked "git clean -fd in backticks" 'x=`git clean -fd`'
+allowed "git checkout of one file under ./" 'git checkout -- ./src/a.ts'
+# Smaller ones.
+blocked "auto: a merge after a case pattern" $'case "$1" in\n  echo) gh pr merge 12 ;;\nesac' auto
+blocked "auto: --help on one create does not excuse the next, in a script given to bash -c" 'bash -c "gh pr create --help; gh pr create --title x"' auto
+blocked "a force push after a quoted git setting that ends in a dollar sign" 'git -c user.name="x$" push --force "y"'
+c1="$(cat <<'X'
+grep -c x file \\
+git push --force
+X
+)"
+blocked "a search line that ends in two backslashes does not swallow the force push after it" "$c1"
+allowed "auto: a commit message from a heredoc that names the command, then a push" $'git commit -F - <<\'EOF\' && git push -u origin HEAD\nfix: gh pr merge is refused in auto mode\nEOF' auto
+blocked "auto: a heredoc fed to bash, with || after it" $'bash <<\'EOF\' || echo failed\ngh pr merge 12\nEOF' auto
+blocked "auto: a heredoc through cat and |& into bash" $'cat <<\'EOF\' |& bash\ngh pr merge 12\nEOF' auto
+blocked "auto: sudo straight after a parenthesis" '(sudo ls)' auto
 # The hook has ten seconds and fails closed, so a long script must not run it out of time.
 long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"
 t0="$(date +%s)"; bash_guard "$long" auto; t1="$(date +%s)"
