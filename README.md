@@ -74,6 +74,13 @@ with you, so you never ship alone.
   Then it sets the context up in layers, local-only until you promote it to a change the team
   reviews. Built on the Interpretable Context Methodology paper, with checks the paper only
   proposed (stale stage outputs, measured budgets).
+- **The supply-chain lock** keeps a change to what can run from going unseen. `/icm audit`
+  lists every plugin enabled for the project, skill outside a plugin, MCP server, settings hook
+  and extra marketplace, with what each can execute and anything worth a second look (an
+  unpinned `npx` package, a marketplace that follows a branch, hooks that arrive with the repo).
+  Once you have looked, it pins the lot by hash in `.harness/supply-lock.json` (local, never
+  committed, no secret values). Session start then tells Claude when something is not what was
+  locked. It is an inventory, not a scanner: it cannot tell a safe script from a harmful one.
 - **`/retro`** turns each session's lessons into hooks and skills. Anything that goes wrong twice
   becomes a rule, so the harness gets stronger with every project.
 

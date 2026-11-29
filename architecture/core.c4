@@ -124,6 +124,11 @@ model {
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
       }
+      supplyLock = component 'supply-lock.sh' {
+        description 'Inventories what a project\'s sessions can run that someone else wrote (plugins, skills, MCP servers, settings hooks, marketplaces), with what each executes, and pins it by hash once the user has looked'
+        technology 'bash, jq, git'
+        link ../plugins/core/skills/icm/scripts/supply-lock.sh 'code'
+      }
       icm = component '/icm' {
         description 'Audits a repo\'s agent context by layer (launch, per-folder, rules, workflow stages), learns gaps from PR review comments, and sets it up local-first, then promotes it'
         technology 'skill + icm-audit.sh'
@@ -199,6 +204,9 @@ model {
   claudeCode -> harness.core.icm '/icm, or on opening an unfamiliar repo'
   harness.core.icm -> project.contextFiles 'audits; init writes local-only files, promote commits them'
   harness.core.icm -> project.harnessState 'writes icm/audit-<date>.md, icm/moves-<date>.md'
+  harness.core.icm -> harness.core.supplyLock 'runs the scan; locks after the user\'s yes'
+  harness.core.supplyLock -> project.harnessState 'writes supply-lock.json (local, never committed)'
+  harness.core.sessionStart -> harness.core.supplyLock 'checks for drift, reports it' { style { line dashed } }
   harness.core.icm -> harness.core.architecture 'takes areas from the model when there is one' { style { line dashed } }
   harness.core.reviewer -> harness.core.testing 'grades the diff\'s tests against the rubric'
   claudeCode -> harness.core.debugger 'bugs and failing tests'

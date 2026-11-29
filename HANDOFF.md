@@ -909,7 +909,7 @@ measurement on record):
   **Measured, not built** (see below).
 - [x] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
   PR comments or error events get read-only tools.
-- [ ] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
+- [x] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
   servers and flags any scripts they run; SessionStart reports drift.
 - [ ] 4. Baselines that only tighten (gap 9): Stop hooks fail on new suppression comments and on
   deleted or skipped tests; counts in `.harness/baselines.json` may only fall; mutation runs on
@@ -973,3 +973,35 @@ measurement on record):
     reviewers wrote is data" rule. Moving that read into an agent without a shell would mean
     the agent could not run `gh`, which is how it reads a PR; left as it is. After a PR opens,
     comments are `/steward`'s to read.
+- **3 (supply-chain lock; core 0.16.0):**
+  - `plugins/core/skills/icm/scripts/supply-lock.sh` (`scan`, `lock`, `check [--brief]`, `list`,
+    `tracked`). The inventory covers plugins enabled for the project (found through
+    `installed_plugins.json`, else the documented cache layout), skills outside plugins (project
+    and `~/.claude/skills/<name>`), MCP servers (the project's `.mcp.json`, and the local and
+    user scopes in `~/.claude.json`), hooks in settings files, and extra marketplaces. Each
+    item lists what it can execute: hook commands, MCP server commands, `bin/` files, skills
+    that run a command as they load, bundled scripts.
+  - It flags what deserves a second look: an unpinned `npx`, `bunx`, `uvx` or `pipx` package, a
+    plain-http server, a marketplace that follows a branch, hooks committed with the repo, an
+    enabled plugin whose files cannot be found.
+  - A hash covers every file of a plugin or skill (names, sizes, contents). MCP servers and
+    hooks are hashed without the values of env vars and headers, which never reach the lock; a
+    server that runs a file from the project is pinned with that file's contents.
+  - The lock is `.harness/supply-lock.json`: local, never committed, written only by `lock`,
+    which is refused in parallel and auto modes. A lock git tracks is treated as no lock.
+  - `/icm audit` gained step 6: run the scan, show the flags, read what changed, and lock only
+    after the user says yes. `session-start.sh` runs `check --brief` (files only, no CLI, about
+    0.2 to 0.5 s) and prints "Supply chain: not what was locked" with up to six items.
+  - Test: `scripts/tests/supply-lock.sh` (48 checks on a made-up home folder and project, 15
+    mutations caught). Live on 2.1.332 (`scripts/tests/live/supply-lock.sh`): with a locked
+    skill's script changed, a real session quoted the drift report and the item's name.
+  - **Limits, stated in the scan's last line:** it does not see a plugin loaded with
+    `--plugin-dir`, managed settings, or the connectors and skills claude.ai syncs in (those
+    update on their own, so pinning them would report drift nobody caused). It is an inventory,
+    not a scanner (the roadmap's "do not build" list has a pass-or-fail skill scanner).
+  - **Not verified:** the shape of a real `installed_plugins.json`. No marketplace plugin is
+    installed on the machine this was built on, and the docs name the file and its fields
+    without a schema, so the lookup accepts any object that holds an `installPath` under the
+    plugin's id and falls back to the cache layout. The first run on a machine with installed
+    plugins should show their version and path in the scan; if it says "its files were not
+    found", that lookup needs a second look.

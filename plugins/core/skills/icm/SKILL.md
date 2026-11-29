@@ -78,6 +78,19 @@ in `references/loaders.md`):
 5. **Report.** Write `.harness/icm/audit-<YYYY-MM-DD>.md` from `references/report-template.md`
    (create `.harness/` with a `.gitignore` of `*` if it's missing). Tell the user the counts, each
    blocker with its evidence and fix, and the top should-fixes. Ask before changing anything.
+6. **What can run here.** Run `bash ${CLAUDE_PLUGIN_ROOT}/skills/icm/scripts/supply-lock.sh scan`.
+   It lists every plugin enabled for the project, skill outside a plugin, MCP server, settings
+   hook and extra marketplace, with what each can execute. Show the user every `LOOK:` line and
+   anything that runs on load or as a hook, in plain words. Then:
+   - With no lock yet, or after a session start said the supply chain is "not what was locked":
+     run `supply-lock.sh check` to name what changed, read the changed item's files yourself
+     (the hook script, the skill, the server's command), say what is different, and ask whether
+     to lock. Run `supply-lock.sh lock` only after the user says yes. Locking is their approval,
+     never yours, and the script refuses it in unattended modes.
+   - The lock is local to this machine (`.harness/supply-lock.json`, never committed) and holds
+     hashes and commands, never the value of an env var or header.
+   - It is an inventory, not a scanner: it cannot tell a safe script from a harmful one. It makes
+     sure a change does not go unseen.
 
 Severity: **blocker**, an instruction that reaches Claude by no route (it doesn't load and nothing
 points to it), arrives truncated, or a stage input that doesn't exist. **should**, it loads but

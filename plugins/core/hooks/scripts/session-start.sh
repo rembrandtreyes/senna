@@ -113,6 +113,24 @@ elif [ $# -gt 0 ]; then
     }' "$@"
 fi
 
+# The supply-chain lock (.harness/supply-lock.json, written by /icm audit once the user has looked
+# at what the project's plugins, skills, MCP servers and settings hooks can run): say so when
+# something it pinned has changed, appeared or gone. Files only, a fraction of a second.
+sl="$(dirname "$0")/../../skills/icm/scripts/supply-lock.sh"
+if [ -s "$H/supply-lock.json" ] && [ -f "$sl" ]; then
+  if git -C "$root" ls-files --error-unmatch -- .harness/supply-lock.json >/dev/null 2>&1; then
+    echo "- This repo commits a supply-chain lock (.harness/supply-lock.json). A lock counts only when it was written on this machine, so it is ignored. /icm audit shows what would run here."
+  else
+    drift="$(bash "$sl" --project "$root" check --brief 2>/dev/null)"
+    if [ -n "$drift" ]; then
+      echo
+      echo "## Supply chain: not what was locked"
+      echo "Something this project's sessions can run has changed since the user last looked at it. Say so before relying on it. \`/icm audit\` shows what each item runs now and, once the user has looked, locks it again."
+      printf '%s\n' "$drift"
+    fi
+  fi
+fi
+
 # Team skills adopted with /adopt (.harness/team-skills.json): what loads at which step, and any
 # whose files changed since the user approved them, which are not trusted until re-approved.
 ts="$(dirname "$0")/../../skills/adopt/scripts/team-skills.sh"
