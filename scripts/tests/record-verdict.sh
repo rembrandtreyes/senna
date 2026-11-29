@@ -167,7 +167,8 @@ git checkout -q a.txt
 rm -rf .harness/verdicts && echo x > .harness/verdicts
 stop core:reviewer "$pass"
 ok "mkdir fails: exit 0" '[ "$code" -eq 0 ]'
-ok "mkdir fails: error recorded" 'field outcome | grep -q "^failed: mkdir: .*File exists"'
+# The reason is whatever this machine's mkdir says (GNU: "File exists"), so only require one.
+ok "mkdir fails: error recorded" 'field outcome | grep -Eq "^failed: mkdir: .+" || { echo "  outcome was: $(field outcome)"; false; }'
 rm -f .harness/verdicts
 if [ "$(id -u)" -ne 0 ]; then
   mkdir -p .harness/verdicts && chmod a-w .harness/verdicts

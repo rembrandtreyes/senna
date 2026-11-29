@@ -103,6 +103,9 @@ has "rule overlay on areas" "apps/web  (+ up to ~"
 has "duplicate text" "[consider] dup-text"
 has "duplicate text names both files" "AGENTS.md, apps/web/AGENTS.md"
 has "twin drift" "[consider] twin-drift apps/web/.claude/rules/wrong-base.md: mirrors .cursor/rules/web-wrong.mdc"
+# This check has failed on one machine only (a CI runner), so say what was seen when it does.
+printf '%s\n' "$out" | grep -qF "twin-drift apps/web/.claude/rules/wrong-base.md" \
+  || { echo "  twin lines in the report:"; printf '%s\n' "$out" | grep -iE 'twin|mirror' | head -n 6 | sed 's/^/    /'; }
 lacks "twin differing only in links" "twin-drift apps/web/.claude/rules/right.md"
 has "exact twins counted" "1 mirror a Claude rule exactly"
 has "long skill description" "[should] skill-description-long .claude/skills/long/SKILL.md"
