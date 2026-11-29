@@ -33,10 +33,11 @@ stop() {
   err="$(printf '%s' "$in" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/record-verdict.sh" 2>&1 >/dev/null)"
   code=$?
 }
-# gate : the review gate's lookup alone (its ask-once memory cleared); sets gcode
+# gate : the review gate's verdict lookup alone (its ask-once memory cleared, and its evidence
+# check off: scripts/tests/evidence.sh covers that); sets gcode
 gate() {
   rm -f .harness/.gate-*
-  printf '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/review-gate.sh" >/dev/null 2>&1
+  printf '{"stop_hook_active":false}' | HARNESS_EVIDENCE_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/review-gate.sh" >/dev/null 2>&1
   gcode=$?
 }
 L=.harness/.record-verdict.log; P=.harness/.record-verdict.prev.log; V=.harness/verdicts/tasks__T-1-x.md

@@ -11,7 +11,7 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh)"
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh)"
 
 # Stack detection (shallow, skips heavy dirs)
 stacks=""

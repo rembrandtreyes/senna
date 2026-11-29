@@ -71,10 +71,12 @@ views {
   }
 
   dynamic view sendItFlow {
-    title '/send-it: review and open a PR'
+    title '/send-it: check, run, review and open a draft PR'
     developer -> claudeCode '/send-it'
     claudeCode -> harness.core.sendIt 'runs'
     harness.core.sendIt -> toolchains 'stack checks'
+    harness.core.sendIt -> harness.core.evidence 'run the change (/verify), file what was seen'
+    harness.core.evidence -> project.harnessState 'evidence/<tree-hash>/verify.md'
     harness.core.sendIt -> project.harnessState 'decision folder (if any)'
     harness.core.sendIt -> project.workTree 'commit, with Decision: trailers'
     harness.core.sendIt -> harness.prStory.skill 'write the PR story (if installed)'
@@ -84,7 +86,8 @@ views {
     }
     harness.core.reviewer -> project.tasks 'reads acceptance criteria'
     harness.core.sendIt -> project.tasks 'status: review, once reviewed'
-    harness.core.sendIt -> github 'gh pr create (auto mode, or after OK)'
+    harness.core.sendIt -> github 'gh pr create --draft (auto mode once complete, or after OK)'
+    harness.core.sendIt -> claudeCode 'hands the draft to /steward (or asks for /autofix-pr)'
   }
 
   dynamic view parallelWork {

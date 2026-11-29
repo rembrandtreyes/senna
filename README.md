@@ -49,7 +49,8 @@ with you, so you never ship alone.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
   that changed.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
-  reviewer verdict.
+  reviewer verdict. For a task, a pass counts only with evidence that the change was run and
+  seen working on the code as it is now.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
 - **PR stories** explain each change to its reviewer: the problem, the decisions and what they
@@ -150,7 +151,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
-/send-it          checks, then reviewer + security-auditor in parallel, fix blockers, open the PR
+/send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
+                  fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
@@ -187,8 +189,14 @@ back to you instead of looping. Tune it with `HARNESS_MAX_STOP_RETRIES`,
 each verdict in `.harness/verdicts/` with a hash of what was reviewed. Stop hooks then block once
 (per version) when a step finished without its check: a PRD or spec marked `in review` or
 `approved` with no critic PASS for its current content (plan), or a task marked `review` or `done`
-with no reviewer verdict (core). Turn them off with
-`HARNESS_STEP_GATE=off` / `HARNESS_REVIEW_GATE=off`. When a gate can't find a verdict you saw
+with no reviewer verdict (core). For a task, a reviewer's PASS counts only with **evidence**:
+`/send-it` runs the change (Claude Code's `/verify` or `/run`, or by hand) and files what it saw
+with `evidence.sh record` under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
+content without the task file, so a commit keeps evidence fresh and a code change makes it
+stale; with none, or only stale evidence, the gate treats the pass as no verdict and asks for
+the run (`record SKIPPED "<why>"` where there is nothing to run). Turn them off with
+`HARNESS_STEP_GATE=off` / `HARNESS_REVIEW_GATE=off`, or the evidence part alone with
+`HARNESS_EVIDENCE_GATE=off`. When a gate can't find a verdict you saw
 come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, the run before):
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.

@@ -2,9 +2,12 @@
 # Stop: once the current task is marked review or done, require a reviewer verdict on it.
 #   no verdict yet         -> ask Claude to run the reviewer
 #   FIX FIRST, code since  -> ask for a re-review of the fixes
-#   PASS                   -> done (later small edits don't re-trigger it)
+#   PASS                   -> done (later small edits don't re-trigger it), if there is evidence
+# A PASS counts only with evidence that the change was run and seen working on the code as it is
+# now (.harness/evidence/<tree-hash>/, filed by scripts/evidence.sh): with none, or only for an
+# earlier state of the code, the pass is treated as no verdict and the gate asks for the run.
 # Asks once per state of the work, so if the user chose to skip the review it isn't re-asked.
-# HARNESS_REVIEW_GATE=off disables it.
+# HARNESS_REVIEW_GATE=off disables it; HARNESS_EVIDENCE_GATE=off keeps the verdict check only.
 source "$(dirname "$0")/common.sh"
 
 [ "${HARNESS_REVIEW_GATE:-on}" = off ] && exit 0
@@ -20,7 +23,31 @@ v="$(verdict_file "$task")"
 now="$(work_hash)"
 if [ -f "$v" ]; then
   read -r verdict hash _ < "$v"
-  [ "$verdict" = PASS ] && exit 0
+  if [ "$verdict" = PASS ]; then
+    [ "${HARNESS_EVIDENCE_GATE:-on}" = off ] && exit 0
+    # shellcheck disable=SC2046  # two words: the state and the tree
+    set -- $(evidence_state "$task"); est="${1:-missing}"; tree="${2:-none}"
+    [ "$est" = fresh ] && exit 0
+    case "$est" in
+      stale) ewhy="the evidence on file is for an earlier state of the code" ;;
+      failed) ewhy="the run filed for this code did not pass" ;;
+      *) ewhy="nothing on file shows the change was run and seen working" ;;
+    esac
+    gate_once "evidence-$(printf '%s' "$task" | sed 's|/|__|g')" "$est $tree" || exit 0
+    ev="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/evidence.sh"
+    cat >&2 <<MSG
+Harness review gate: $task is marked "$status" and the reviewer passed it, but $ewhy, so the pass does not count yet.
+Run the change and watch it work: invoke the verify skill, or the run skill, or where neither is
+listed run it yourself the way the project's README or scripts say. Then file what you ran and saw:
+  $ev record PASS "<what you ran and what you saw>"
+(add - as a last argument to send the commands and output on stdin; record FAIL if it did not
+work, and fix it). Where there is nothing to run (docs, comments, config no program reads):
+  $ev record SKIPPED "<why>"
+Never record a PASS you did not see. If the user has chosen to skip this, say so and finish; this
+is asked once per state of the code.
+MSG
+    exit 2
+  fi
   [ "$hash" = "$now" ] && exit 0   # FIX FIRST and nothing changed since: the user has the report
   why="the reviewer's last verdict was FIX FIRST and the code has changed since"
 else
