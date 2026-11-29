@@ -35,7 +35,9 @@
 # the line named. A change to a file under .harness/checks/, or to
 # .harness/blocked-commands.txt, is always high, whatever a "not:" line says: a tracked one
 # that differs from the base, or an untracked one written since the session started (one that
-# was there before is the user's own setup, not part of the change).
+# was there before is the user's own setup, not part of the change). Of the untracked ones only
+# what the harness runs or reads counts: a script (named *.sh, or executable), risk-paths.txt
+# and blocked-commands.txt. A log a check leaves beside itself is not a change to the checks.
 # Portable: bash 3.2 and BSD tools.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -120,9 +122,11 @@ else
   git -C "$top" -c core.quotePath=false diff --no-color --no-ext-diff --name-only --no-renames "$base" -- "${pre}.harness/checks" "${pre}.harness/blocked-commands.txt" 2>/dev/null > "$tmp/all"
   if [ -f "$proj/.harness/.session-start" ] && [ ! -L "$proj/.harness/.session-start" ]; then
     for f in "$proj/.harness/checks" "$proj/.harness/blocked-commands.txt"; do
-      [ -e "$f" ] && [ ! -L "$f" ] || continue
+      # find does not follow a link given to it, and a link is not a file: neither is read
+      [ -e "$f" ] || continue
       find "$f" -type f -newer "$proj/.harness/.session-start" 2>/dev/null
     done | while IFS= read -r f; do
+      case "$f" in *.sh|*/risk-paths.txt|*/blocked-commands.txt) ;; *) [ -x "$f" ] || continue ;; esac
       rel="${pre}${f#"$proj"/}"
       git -C "$top" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 || printf '%s\n' "$rel"
     done >> "$tmp/all"

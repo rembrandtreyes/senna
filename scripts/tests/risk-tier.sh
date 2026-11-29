@@ -136,7 +136,36 @@ ok "an untracked check that was there before the session is the user's own setup
 printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh"
 T
 ok "an untracked check written since the session started makes the change high" 'line "tier: high" && line "agents: .harness/checks/ts-stop.sh" && ! has go-stop'
+# only what the harness runs or reads: a log a check leaves beside itself is not a check
+rm -f "$r/.harness/checks/ts-stop.sh"; printf 'ran ok\n' > "$r/.harness/checks/ts-stop.log"; printf '{}\n' > "$r/.harness/checks/cache.json"
+T
+ok "a log or a cache a check left beside itself is not a change to the checks" 'has "tier: standard"'
+printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/helper"; chmod +x "$r/.harness/checks/helper"
+T
+ok "an untracked executable there is, whatever it is called" 'line "tier: high" && line "agents: .harness/checks/helper"'
+rm -f "$r/.harness/checks/helper"; printf 'tests: (^|/)e2e/\n' > "$r/.harness/checks/risk-paths.txt"
+T
+ok "and so is the risk list itself" 'line "tier: high" && line "agents: .harness/checks/risk-paths.txt"'
+rm -f "$r/.harness/checks/risk-paths.txt"; printf 'rm -rf\n' > "$r/.harness/blocked-commands.txt"
+T
+ok "and the list of blocked commands" 'line "tier: high" && line "agents: .harness/blocked-commands.txt"'
+rm -f "$r/.harness/blocked-commands.txt"
+# a session start that is a link is not a time to go by; what a linked folder holds is not read
+printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh"; rm -f "$r/.harness/.session-start"; echo 1 > "$tmp/old-start"; touch -t 202001010000 "$tmp/old-start"
+ln -s "$tmp/old-start" "$r/.harness/.session-start"; touch -h -t 202001010000 "$r/.harness/.session-start" 2>/dev/null
+T
+ok "a session start that is a link is not a time to go by" 'has "tier: standard"'
+rm -rf "$r/.harness/checks" "$r/.harness/.session-start"; mkdir -p "$tmp/extchecks"; printf '1\n' > "$r/.harness/.session-start"; touch -t 202001010000 "$r/.harness/.session-start"
+printf '#!/bin/sh\nexit 0\n' > "$tmp/extchecks/x.sh"; ln -s "$tmp/extchecks" "$r/.harness/checks"
+T
+ok "a checks folder that is a link is not looked into" 'has "tier: standard"'
 rm -rf "$r/.harness"
+# a check git tracks that only looks newer (a checkout rewrote it) is not a change
+g checkout -q -f main; mkdir -p "$r/.harness/checks"; printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/kept.sh"; g add -f .harness/checks/kept.sh; commit "a check the project commits"
+change src/a.ts; printf '1\n' > "$r/.harness/.session-start"; touch -t 202001010000 "$r/.harness/.session-start"; touch "$r/.harness/checks/kept.sh"
+T
+ok "a tracked check that is unchanged is not part of the change, however new its file looks" '[ -f "$r/.harness/checks/kept.sh" ] && has "tier: standard"'
+g checkout -q -f main; g rm -q -f .harness/checks/kept.sh; commit "checks kept local again"; rm -rf "$r/.harness"
 # a project that is a folder inside the repository: the whole change is read, from the root
 change .github/workflows/deploy.yml services/api/a.ts services/api/.claude/settings.json
 out="$("$sh_bin" "$rt" --project "$r/services/api" 2>&1)"; code=$?

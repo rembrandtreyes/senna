@@ -18,7 +18,7 @@ model {
         link ../plugins/core/hooks/scripts/guard-bash.sh 'code'
       }
       progressLog = component 'progress-log.sh' {
-        description 'Strict modes only: appends one line per tool call'
+        description 'Leaves a stamp at each tool call, which the baselines gate removes when it has looked; in strict modes also appends one line per tool call'
         technology 'PostToolUse hook'
         link ../plugins/core/hooks/scripts/progress-log.sh 'code'
       }
@@ -125,12 +125,12 @@ model {
         link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
       }
       baselineGate = component 'baseline-gate.sh' {
-        description 'Blocks the stop once per branch and set of lines when the session adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files; what commits from before the session carry is left out'
+        description 'Blocks the stop once per branch and set of lines when the session adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files, measured against how the work tree stood when the session started'
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
       }
       baselines = component 'baselines.sh' {
-        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, anywhere in the repository, against the commit where the branch left its nearest mainline branch, and keeps what the user accepted per branch and file'
+        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, anywhere in the repository, against the commit where the branch left its nearest mainline branch or, for a session, against the record it took of the work tree when the session started; keeps what the user accepted per branch and file'
         technology 'bash, jq, git'
         link ../plugins/core/scripts/baselines.sh 'code'
       }
@@ -234,9 +234,10 @@ model {
   harness.core.sendIt -> harness.core.riskTier 'picks one reviewer or the full set'
   harness.core.vet -> harness.core.riskTier 'picks one reviewer or the full set'
   claudeCode -> harness.core.baselineGate 'Stop'
-  harness.core.baselineGate -> harness.core.baselines 'asks what got worse'
+  harness.core.baselineGate -> harness.core.baselines 'asks what the session made worse'
+  harness.core.sessionStart -> harness.core.baselines 'has it record how the work tree stands, unless the gate still owes an ask' { style { line dashed } }
   harness.core.baselines -> project.workTree 'counts in the files the change touches' { style { line dashed } }
-  harness.core.baselines -> project.harnessState 'writes baselines.json (what the user accepted, per branch)'
+  harness.core.baselines -> project.harnessState 'writes baselines.json (what the user accepted, per branch) and .baselines-start.json (how the work tree stood when the session started)'
   harness.core.sendIt -> harness.core.baselines 'checks before the run'
   harness.core.sendIt -> harness.core.mutation 'runs the project\'s mutation command, if any'
   harness.core.mutation -> harness.core.baselines 'asks for the changed source files'
@@ -257,7 +258,7 @@ model {
   harness.core.sessionStart -> project.harnessState 'reads mode, current-task, handoffs, learnings, ports.env' { style { line dashed } }
   harness.core.sessionStart -> project.workTree 'reads git status' { style { line dashed } }
   harness.core.guards -> project.harnessState 'reads blocked-commands.txt, mode' { style { line dashed } }
-  harness.core.progressLog -> project.harnessState 'appends progress.log'
+  harness.core.progressLog -> project.harnessState 'appends progress.log; leaves .acted (something was done since the baselines gate last looked)'
   harness.core.preCompact -> project.harnessState 'writes handoff-auto.md'
   harness.core.notify -> ntfy 'POST alert'
   harness.core.breakdown -> project.tasks 'writes T-NNN.md'

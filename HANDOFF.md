@@ -1285,7 +1285,8 @@ Blockers, all fixed and re-run with the reviewer's script:
    which leaves out what the commits authored up to that time already carry: on any branch,
    after a merge of a teammate's commits, and after a rebase (author times survive one). When
    the budget lets a set go, `.harness/.baselines-pending` keeps the next session's start from
-   moving past it, so it is asked about then.
+   moving past it, so it is asked about then. (This time rule was replaced after the third
+   review, below: the gate now measures against a record of the work tree at session start.)
 2. *A new false block:* in the middle of a merge the risk tier could not look, the review gate
    read that as high, and every passed task was asked to be reviewed again. The tier now exits
    3 for "nothing to measure just now" and the gate does not ask.
@@ -1309,7 +1310,8 @@ Should fix, fixed:
 Listed, not fixed, from this round:
 - *An amended old commit keeps its author time,* so a line a session adds by amending a commit
   from before it started is taken as old. Rebases are far more common than that, and the
-  commit time would get rebases wrong.
+  commit time would get rebases wrong. (No longer so: with the record of the third review's
+  fix, an amend is measured like any other change to the work tree.)
 - *A fast-forward into a staging branch* cannot be told from a branch with no commits yet, so
   after one the branch measures only what is uncommitted.
 - *`c.Skip(n)` in C#* would count as a Go skip; RSpec's `xit "..." do` is not counted.
@@ -1363,6 +1365,100 @@ file. A new Rust file larger than a pipe holds (about 64 KB) with a test near th
 read as having no test (50 of 50 runs here on a 178 KB file), so the one-time "source changed
 with no test" ask fires when it should not. It needs the same one-word change and a fixture
 test with a stub `cargo`.
+
+**Third fresh-context review, of `db1a8ce..6a24eeb` (2026-11-29).** Verdict: FIX FIRST, three
+blockers and five should-fix findings, each with a script that showed it. All three blockers
+were in one place: how the gate decided what was "the session's". That rule (commits authored
+before the session's start time are older; everything else is the session's) has been
+replaced, not patched a third time.
+
+*What replaced it.* Session start has `baselines.sh mark` write a record,
+`.harness/.baselines-start.json`: the commit that is checked out, each file that differs from
+it (uncommitted work, untracked files included), and what each of those counts for. The gate
+runs `check --session`, which measures the work tree against that record: a file that was
+uncommitted at the start is read as it stood then, any other as the commit has it. What came
+in from elsewhere since is taken off: what the mainline base now holds that the start did not
+(a pull, a merge of the mainline, a rebase onto it), what the branch's upstream holds, and
+what a branch merged in here holds, each once. Commits made in this checkout since the start are
+read from HEAD's reflog and are never taken off. `check --since`, `carried`,
+`.baselines-seen.json`, `.baselines-pending` and the "already on this branch" section of
+session start are gone. `accept` also moves the record, so an accepted line is not asked
+about again (and a session's change can be accepted when the branch as a whole is no worse).
+
+Blockers, fixed and re-run with the reviewer's scripts:
+1. *The user's uncommitted work from before the session was the session's.* The record holds
+   it; the gate passes.
+2. *What earlier commits improved was the session's to spend.* A test the session deletes is
+   asked about though last week's commit added two; the same for a suppression. The plain
+   check at ship time still measures the branch as a whole.
+3. *After a merge, both directions were wrong.* Deleting tests that came in with a merge of
+   main is asked about; a merge that only brings in main's lines, or a teammate's branch, is
+   not.
+
+Should fix, fixed:
+4. *A second session start moved the start past the session's own unasked work.* The record
+   now moves only when no ask is owed. What tells a turn that was cut off from work the user
+   did by hand between sessions: `progress-log.sh` leaves `.harness/.acted` at every tool call,
+   and the gate removes it when it has finished looking. With the stamp there, and the work
+   tree worse than the record in a way the gate has not asked about, the record stays.
+5. *A pending record that was never cleared froze the start.* There is no pending record any
+   more; the stamp is removed whenever the gate has looked (passed, asked, or already asked).
+6. *A log a check left beside itself made the change high tier.* Of the untracked files under
+   `.harness/checks/`, only a script (`*.sh` or executable), `risk-paths.txt` and
+   `blocked-commands.txt` count.
+7. *A write went into a folder behind a link.* `put` in `baselines.sh` and `rules.sh` removes
+   a link in the file's place before the rename, and refuses a folder there.
+
+Left as they are, with the reason:
+- *A teammate's commit made locally in the test and "pulled" (the reviewer's script 8)* is
+  made in this checkout, so the reflog says it is the session's. A real pull is not: the test
+  now uses a remote and a second clone, and a pulled commit is not asked about.
+- *Someone else's commits replayed by a rebase or a cherry-pick done in the session* are the
+  session's (the replay makes them here). Asked about once.
+- *Two things that came in with part of their history in common* (two branches merged in,
+  neither holding the other): the first is taken off whole, and what only the second holds is
+  asked about once. One that holds the other whole is taken off whole.
+- *Work that reached the mainline through a squash merge and came back by a pull, all in one
+  session,* reads as the mainline's. The gate has asked at the stops before the merge.
+- *A new branch off a `develop` that someone moved with a pull merge (old tip as second
+  parent)* is measured from main until it has a commit of its own: the same shape as a staging
+  branch that merged it, and the two cannot be told apart.
+- *`trap 'exit 143' TERM INT HUP`* in the three scripts cannot be made to fail a test on
+  bash 5, which runs the EXIT trap on those signals anyway. Kept for bash 3.2, which could
+  not be run here.
+- *A commit in the same second as the record* counts as there before. No session commits
+  that fast; the tests wait a second where it matters.
+
+Tests the review showed could not fail, fixed: the merge test had no pause between the start
+and the merge (replaced by tests with a remote and a real second clone); the signal test
+killed after a fixed second (it now waits for the script to reach the slow step). Added for
+the mutations that survived the reviewer's run: a linked verdict folder, a session start that
+is a link, a linked checks folder, a tracked check that only looks newer, the model-id
+filter in `rules.sh` on the way in and out. One was an equivalent mutant: `find` does not
+follow a link it is given, so the extra link test in `risk-tier.sh` was removed.
+
+Tests now: `baselines.sh` 241 checks, `risk-tier.sh` 171, `rules.sh` 97, `record-verdict.sh`
+48 as root (five more run only for another user), `evidence.sh` 67. Mutation-checked: 76 single changes to the
+new code (the record, how it is read, which commit a session is measured from, what is taken
+off, the gate, session start, the stamp, the two write helpers, the risk tier's untracked
+files, the model-id filter, the linked verdict folder). Seven survived the first run. Five
+were gaps in the tests, each closed with a check (a record behind a link that would hide a
+line, a record of another version, a branch cut during the session from elsewhere, the
+session's commit on top of a pulled one with no upstream set, a set the gate had asked about
+before the turn was cut off). Two were clauses that could never matter and were removed.
+Three more, on taking a thing off twice, led to a simpler rule: every source is taken off
+once, instead of only the first that applies. Every change that still applies is caught.
+`scripts/validate.sh` passes as root and as a non-root user on a copy; lint is clean.
+Live on 2.1.332, on this code: `scripts/tests/live/baselines.sh` passes (the record was
+written at session start, the gate asked about the new suppression, Claude left the decision
+to the user, and the stamp was gone once the gate had looked).
+
+Versions: core 0.22.0, plan 0.13.5, lang-ts 0.2.12, lang-go 0.2.10, lang-rust 0.2.10,
+lang-template 0.2.9, decision-log 0.1.9.
+
+This fix has not had a fresh reviewer of its own. The three rounds so far each found
+blockers in this one gate, so the next step for it is use, not a fourth read: the cases
+listed above as not told apart are the ones to watch.
 
 **The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
 built; it is the proposal the work list's last line asks for.

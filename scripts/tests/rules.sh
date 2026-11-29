@@ -132,7 +132,18 @@ rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified"; said=""
 for m in old new other new other new; do RS due "$m"; [ -z "$out" ] && said="$said-" || said="${said}N"; done
 ok "due: two models used in turn are each announced once, not at every switch" '[ "$said" = "-NN---" ]'
 ok "due remembers the model sessions run now" '[ "$(cat "$r/.harness/.rules-seen")" = new ]'
+# a model id is letters, digits and a few marks: anything else is dropped, on the way in and
+# on the way out (the text reaches the session's context)
+rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified" "$r/.harness/.rules-seen"
+RS due 'model a;$(x)`y`'
+ok "due: only the characters of a model id are kept from what it is given" '[ "$(cat "$r/.harness/.rules-model")" = "modelaxy" ]'
+printf 'old one $(x) `y`; rm\n' > "$r/.harness/.rules-model"; RS due model-z
+ok "due: and from what it reads back" 'has "last checked against oldonexyrm, and sessions" && ! has "\$(" && ! has "; rm"'
+rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified" "$r/.harness/.rules-seen"
 # the files it keeps are never written through a link
+mkdir -p "$tmp/elsewhere"; ln -s "$tmp/elsewhere" "$r/.harness/.rules-seen"; RS due model-w
+ok "due: a state file shipped as a link to a folder is replaced, and nothing is put into the folder" '[ -f "$r/.harness/.rules-seen" ] && [ ! -L "$r/.harness/.rules-seen" ] && [ -z "$(ls -A "$tmp/elsewhere")" ]'
+rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified" "$r/.harness/.rules-seen"
 echo "SECRET-TOKEN-123" > "$tmp/victim"
 for f in .rules-model .rules-notified .rules-seen; do rm -f "$r/.harness/$f"; ln -s "$tmp/victim" "$r/.harness/$f"; done
 RS due model-x; first="$out"; RS due model-y

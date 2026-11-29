@@ -291,10 +291,21 @@ branch left its nearest mainline branch (the remote's default branch, `origin/ma
 `origin/master`, `origin/develop`, `main`, `master` or `develop`, whichever fork point is
 closest; `HARNESS_BASELINE_REF` names another). A branch that merely merged this one, as a
 staging branch does, is not where it started. What is merged is the floor.
-The gate asks a session only about what the session added. Session start records the time,
-and what the commits authored before it already carry is left out, on whatever branch they
-sit and however they arrived: a branch switched to, a teammate's commits merged in, a rebase
-(which keeps author times). Session start lists those lines so Claude knows they were there.
+The gate asks a session only about what the session did. Session start has
+`baselines.sh mark` record how the work tree stands: the commit that is checked out, and each
+file that differs from it with what it counts for. The gate measures against that record
+(`check --session`), so work you had lying about, and whatever earlier commits did for better
+or worse, is not the session's: a test it deletes is asked about even when last week's commit
+added two. What came in from elsewhere since then is taken off again: what a pull, a merge of
+the mainline or a rebase onto it brought, what the branch's upstream brought, and what a
+branch merged in here brought. Commits made in this checkout during the session are never
+taken off (HEAD's reflog names them), so a session that pushes to the mainline still answers
+for them. On another branch that was there before, the measure is from where that branch
+stood. Not told apart, and so asked about once: someone else's commits replayed by a rebase
+or a cherry-pick done here. Work that reached the mainline through a squash merge and came
+back by a pull in the same session reads as the mainline's.
+A new session starts from where things stand, unless the gate still owes an ask: a turn that
+was cut off before the gate could look, or a set of lines the retry budget let go.
 Nothing is measured while a merge, rebase or cherry-pick is stopped half way, and on a
 mainline branch with nothing unpushed only uncommitted changes count. `/send-it` runs the
 plain check, which looks at the whole change. A branch stacked on someone else's, or continued
@@ -305,7 +316,8 @@ Claude fixes the cause or tells you why a line should stay. A set the retry budg
 in one turn is asked about at the next stop, in the same session or the one after.
 `.harness/bin/baselines accept "<why>"` records your yes in `.harness/baselines.json`, per
 branch and per file: a yes for one file's line does not cover a line in another, the accepted
-counts shrink as the change improves, and they grow only through another accept. It is refused
+counts shrink as the change improves, and they grow only through another accept. Accepting
+also moves the session's record to where things stand, so the gate does not ask again. It is refused
 in parallel and auto modes, where a line left as it is goes in the final message and the PR
 description instead. The store is yours: one that git tracks is not read.
 `.harness/bin/baselines status` shows the base and each count. Docs, lock files, snapshots,

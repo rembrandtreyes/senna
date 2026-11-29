@@ -185,26 +185,29 @@ if [ -n "$latest" ]; then
   head -n 60 "$latest"
 fi
 
-# When this session started. The baselines gate asks a session only about what it added: what
-# the commits authored before this time carry was there already (and risk-tier.sh reads an
-# untracked check written after it as part of the change). Not moved by a compaction, which
-# can come in the middle of a turn, and not while the gate has a set of lines it let go
-# unanswered (.baselines-pending): moving it would turn those into "already there".
+# Where this session starts from. The baselines gate asks a session about what it did, so
+# baselines.sh records how the work tree stands now, uncommitted work included
+# (.harness/.baselines-start.json), and .harness/.session-start keeps the time (risk-tier.sh
+# reads an untracked check written after it as part of the change). Neither is moved by a
+# compaction, which can come in the middle of a turn. Nor while the gate still owes an ask: when
+# something was done here since the gate last finished looking (.harness/.acted, left by
+# progress-log.sh: the retry budget let a set go, or a turn ended without a stop), and the work
+# tree is worse than the last record in a way the gate has not asked about, the record stays,
+# so the next stop asks. Otherwise the session starts from where things stand: what the user
+# did by hand between sessions is not the session's.
 if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ "$(jget '.source')" != compact ]; then
-  if [ ! -e "$H/.baselines-pending" ] || [ -L "$H/.baselines-pending" ] || [ ! -f "$H/.session-start" ]; then
-    harness_dir >/dev/null && hwrite "$H/.session-start" "$(date +%s)"
+  bl="$(dirname "$0")/../../scripts/baselines.sh"
+  moved=1
+  if [ "${HARNESS_BASELINES:-on}" != off ] && [ -f "$bl" ] && harness_dir >/dev/null; then
+    if [ -f "$H/.acted" ] && [ ! -L "$H/.acted" ] && [ -f "$H/.baselines-start.json" ] && [ ! -L "$H/.baselines-start.json" ]; then
+      owed="$(bash "$bl" --project "$root" check --session 2>/dev/null)"; rc=$?
+      if [ "$rc" -eq 1 ] && [ -n "$owed" ] \
+        && ! gate_seen "$(baselines_gate_key)" "$(printf '%s\n' "$owed" | git hash-object --stdin 2>/dev/null)"; then moved=0; fi
+    fi
+    [ "$moved" -eq 0 ] || bash "$bl" --project "$root" mark >/dev/null 2>&1
   fi
-fi
-# Baselines: say what the branch already carries, so it is not taken for this session's work.
-# A fraction of a second on an ordinary branch.
-bl="$(dirname "$0")/../../scripts/baselines.sh"
-if [ "${HARNESS_BASELINES:-on}" != off ] && [ -f "$bl" ] && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  already="$(bash "$bl" --project "$root" carried --since "$(session_epoch)" 2>/dev/null)"
-  if [ -n "$already" ]; then
-    echo
-    echo "## Baselines: already on this branch"
-    echo "Compared with where this branch left its mainline branch, the commits made before this session already carry the lines below. The baselines gate will not ask about them; it asks about what this session adds."
-    printf '%s\n' "$already" | head -n 6 | sed 's/^/- /'
+  if [ "$moved" -eq 1 ] || [ ! -f "$H/.session-start" ]; then
+    harness_dir >/dev/null && hwrite "$H/.session-start" "$(date +%s)"
   fi
 fi
 

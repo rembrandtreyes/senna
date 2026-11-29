@@ -83,15 +83,16 @@ regex_ok() { printf '' | grep -i -E -e "$1" >/dev/null 2>&1; [ $? -le 1 ]; }
 # session's context), and only the characters a model id is made of
 state() { [ -f "$H/$1" ] && [ ! -L "$H/$1" ] && tr -cd 'A-Za-z0-9._:@/\n-' < "$H/$1" | cut -c1-80; return 0; }
 # put <file> : write stdin to a file under .harness/, never through a link. The folders must not
-# be links, the data goes to a new file, and a rename puts it in place (which replaces a link,
-# not its target).
+# be links, the data goes to a new file, and a rename puts it in place. A link in the file's
+# place goes first: a rename onto a link to a folder would put the file inside that folder.
 put() {
   local d t; d="$(dirname "$1")"
   [ ! -L "$H" ] || die "$H is a symbolic link; refusing to write through it"
   [ ! -L "$d" ] || die "$d is a symbolic link; refusing to write through it"
   mkdir -p "$d" 2>/dev/null || die "cannot create $d"
   t="$(mktemp "$d/.tmp.XXXXXX" 2>/dev/null)" || die "cannot write in $d"
-  if cat > "$t" && chmod 644 "$t" && mv -f "$t" "$1"; then return 0; fi
+  if [ -L "$1" ]; then rm -f "$1" 2>/dev/null; fi
+  if [ ! -d "$1" ] && cat > "$t" && chmod 644 "$t" && mv -f "$t" "$1"; then return 0; fi
   rm -f "$t"; die "cannot write $1"
 }
 # set_line <file> <Key> <whole line> : replace the first "Key:" line, or add the line after the

@@ -340,16 +340,6 @@ change_id() {
     [ -z "$d" ] || printf "%s\n" "$d" | git hash-object --stdin' sh "$b"
 }
 
-# session_epoch : when this session started, in seconds since 1970, as session-start.sh wrote it
-# (.harness/.session-start). With no such record every commit counts as earlier than the
-# session, so only uncommitted work is the session's to answer for.
-session_epoch() {
-  local f t=""; f="$(project_dir)/.harness/.session-start"
-  if [ -f "$f" ] && [ ! -L "$f" ]; then t="$(head -n 1 "$f" 2>/dev/null | tr -d '[:space:]')"; fi
-  case "$t" in ''|*[!0-9]*) t=9999999999 ;; esac
-  printf '%s' "$t"
-}
-
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
 #   fresh    a run was filed for this tree and it passed, or was recorded as nothing to run
 #   failed   a run was filed for this tree and it failed
