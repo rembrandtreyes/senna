@@ -8,7 +8,7 @@ model {
 
       // Hooks
       sessionStart = component 'session-start.sh' {
-        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points .harness/bin/evidence and .harness/bin/team-skills'
+        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points under .harness/bin (evidence, team-skills, baselines, mutation)'
         technology 'SessionStart hook'
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }
@@ -124,6 +124,21 @@ model {
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
       }
+      baselineGate = component 'baseline-gate.sh' {
+        description 'Blocks the stop once per set of lines when the change adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files than the code it started from'
+        technology 'Stop hook'
+        link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
+      }
+      baselines = component 'baselines.sh' {
+        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, against the commit where the branch left the default branch, and keeps what the user accepted per branch'
+        technology 'bash, jq, git'
+        link ../plugins/core/scripts/baselines.sh 'code'
+      }
+      mutation = component 'mutation.sh' {
+        description 'Runs the project\'s own mutation command on the changed source files at ship time and keeps the output with the evidence'
+        technology 'bash, git'
+        link ../plugins/core/scripts/mutation.sh 'code'
+      }
       supplyLock = component 'supply-lock.sh' {
         description 'Inventories what a project\'s sessions can run that someone else wrote (plugins, skills, MCP servers, settings hooks, marketplaces), with what each executes, and pins it by hash once the user has looked'
         technology 'bash, jq, git'
@@ -199,6 +214,14 @@ model {
   claudeCode -> harness.core.skillLedger 'a skill loads, a step starts, a file is edited'
   harness.core.skillLedger -> project.harnessState 'reads team-skills.json, appends skill-loads.log'
   claudeCode -> harness.core.teamSkillsGate 'Stop'
+  claudeCode -> harness.core.baselineGate 'Stop'
+  harness.core.baselineGate -> harness.core.baselines 'asks what got worse'
+  harness.core.baselines -> project.workTree 'counts in the files the change touches' { style { line dashed } }
+  harness.core.baselines -> project.harnessState 'writes baselines.json (what the user accepted, per branch)'
+  harness.core.sendIt -> harness.core.baselines 'checks before the run'
+  harness.core.sendIt -> harness.core.mutation 'runs the project\'s mutation command, if any'
+  harness.core.mutation -> harness.core.baselines 'asks for the changed source files'
+  harness.core.mutation -> project.harnessState 'runs checks/mutation.sh, writes evidence/<tree-hash>/mutation.log'
   harness.core.teamSkillsGate -> project.harnessState 'reads team-skills.json and skill-loads.log' { style { line dashed } }
   harness.core.sessionStart -> harness.core.adopt 'lists adopted skills, flags a changed one' { style { line dashed } }
   claudeCode -> harness.core.icm '/icm, or on opening an unfamiliar repo'

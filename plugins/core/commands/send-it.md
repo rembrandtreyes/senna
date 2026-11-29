@@ -14,7 +14,20 @@ never load a skill straight from the map file. Where a team skill and senna diff
 wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. Run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
-   failures first.
+   failures first. Then two checks on the change itself (both commands are written at session
+   start; without them, `baselines.sh` and `mutation.sh` in the "Harness scripts dir"):
+   - `.harness/bin/baselines check` lists what the change switched off or dropped: new
+     suppression comments, skipped or focused tests, fewer test cases or test files than the code
+     it started from. Put each line right. One that is right as it is needs my yes
+     (`.harness/bin/baselines accept "<why>"`, never on your own; refused in parallel and auto
+     modes), or goes in the PR description as it stands.
+   - `.harness/bin/mutation run` runs the project's mutation command on the changed source
+     files, when the project has one (`.harness/checks/mutation.sh`; exit 3 means it has none,
+     so skip this). If it fails, read the last lines it prints: for each surviving mutant in
+     code this change wrote, add or strengthen a test that would catch it, then run it once
+     more. Two runs at most; what still survives goes in the PR description with the reason
+     (code not worth a test, a mutant that changes nothing). Never weaken or delete a test, and
+     never edit the mutation command, to get it to pass.
 2. **Run it, and file what you saw.** Passing checks are not the change working. Invoke the
    `verify` skill (Claude Code's `/verify`: it builds and runs the app and observes the change).
    If it is not listed, use the `run` skill; if neither is, run the changed behaviour yourself
@@ -37,7 +50,9 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    so backticks and `$` stay literal. Every commit below follows the same rule.
 4. Write the PR description to a file under `.harness/` (for example `.harness/pr-body.md`; a
    file anywhere else in the repo changes the tree and makes step 2's evidence stale): what
-   changed, why, how it was verified (what step 2 ran and saw), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
+   changed, why, how it was verified (what step 2 ran and saw), a line for anything step 1's
+   two checks left (a count that is worse or was accepted, with the reason; mutants that
+   survived), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
 5. Dispatch in parallel: the **reviewer** subagent (give it the harness scripts dir from the
    session context, for `rid-check.sh`, and the description, whose claims it checks against the

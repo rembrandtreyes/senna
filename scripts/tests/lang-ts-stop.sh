@@ -52,7 +52,7 @@ run() {
   code=$?
   calls="$(cat "$TSC_LOG" 2>/dev/null)"
 }
-called() { printf '%s\n' "$calls" | grep -qxF "$r/$1|$2"; }
+called() { printf '%s\n' "$calls" | grep -xF "$r/$1|$2" >/dev/null; }
 
 # Nothing changed: no typecheck.
 run

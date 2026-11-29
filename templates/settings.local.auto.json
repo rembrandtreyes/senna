@@ -60,7 +60,9 @@
       "Bash(.harness/bin/evidence:*)",
       "Bash(./.harness/bin/evidence:*)",
       "Bash(.harness/bin/team-skills:*)",
-      "Bash(./.harness/bin/team-skills:*)"
+      "Bash(./.harness/bin/team-skills:*)",
+      "Bash(.harness/bin/baselines:*)",
+      "Bash(./.harness/bin/baselines:*)"
     ],
     "deny": [
       "Read(./.env)",

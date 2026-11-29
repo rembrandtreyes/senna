@@ -911,9 +911,10 @@ measurement on record):
   PR comments or error events get read-only tools.
 - [x] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
   servers and flags any scripts they run; SessionStart reports drift.
-- [ ] 4. Baselines that only tighten (gap 9): Stop hooks fail on new suppression comments and on
+- [x] 4. Baselines that only tighten (gap 9): Stop hooks fail on new suppression comments and on
   deleted or skipped tests; counts in `.harness/baselines.json` may only fall; mutation runs on
-  changed files at ship time.
+  changed files at ship time. **Built with one change to the design** (the floor is read from
+  git, not stored; see below).
 - [ ] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
   `/vet` reruns; verdicts also store `git patch-id`; a path list (auth, payments, migrations, CI)
   picks the full `/vet`, other changes get one reviewer.
@@ -1005,3 +1006,62 @@ measurement on record):
     plugin's id and falls back to the cache layout. The first run on a machine with installed
     plugins should show their version and path in the scan; if it says "its files were not
     found", that lookup needs a second look.
+- **4 (baselines that only tighten; core 0.17.0):**
+  - `plugins/core/scripts/baselines.sh` (`check`, `status`, `accept "<why>"`, `files [source]`)
+    counts five things a line at a time: suppression comments (about thirty forms across ten
+    languages), skipped tests, focused tests, test cases and test files. The first three may
+    not rise and the last two may not fall.
+  - **The change to the design.** The roadmap says the counts live in `.harness/baselines.json`
+    and may only fall. A stored repo-wide floor blames the session for things it did not do: a
+    pull that brings in a teammate's suppression, or a switch to a branch with fewer tests,
+    both read as "worse". So the floor is read from git: the commit where the branch left the
+    default branch (`origin/HEAD`, else `origin/main`, `origin/master`, `main`, `master`;
+    `HARNESS_BASELINE_REF` names another). Only the files the change touches are counted, on
+    both sides, which also makes the check cost about 0.15 s whatever the size of the repo.
+    `.harness/baselines.json` holds what the user accepted on top of that, per branch, and
+    those are the counts that only fall: they shrink when the change improves, and grow only
+    through `accept`, which is refused in parallel and auto modes. A branch that no longer
+    exists is dropped from the file, and the file is removed when it is empty.
+  - `plugins/core/hooks/scripts/baseline-gate.sh` (Stop) blocks once per set of worse lines,
+    within the Stop-hook retry budget, and names the files. With someone there it says to fix
+    the cause, or to tell the user why a line should stay and run `accept` only on their yes.
+    In parallel and auto modes it says a line left as it is goes in the final message and the
+    PR description. `HARNESS_BASELINES=off` turns it off.
+  - **Mutation at ship time is the project's own tool, not a bundled one.**
+    `plugins/core/scripts/mutation.sh run` hands `.harness/checks/mutation.sh` the changed
+    source files (tests left out) and keeps the output in the evidence folder; exit 3 when the
+    project has no such script. `/send-it` step 1 runs the baselines check and then the
+    mutation run: a survivor in code the change wrote gets a test or a reason in the PR
+    description, two runs at most. Reasons for not bundling a tool: the older notes in this
+    file record that, on the owner's own project, a real-dependency integration layer caught
+    more than mutation testing did, and a bundled runner per language would be three tools to
+    keep working.
+  - Session start writes `.harness/bin/baselines` and `.harness/bin/mutation`. The unattended
+    template pre-allows the first and not the second, which runs a script from the repository.
+  - Test: `scripts/tests/baselines.sh` (107 checks). Mutation-checked: 170 mutations of the
+    patterns, the base selection, the accept and tighten logic, the gate and the runner; 169
+    caught. The one left is `GIT_LITERAL_PATHSPECS=1`, which changes nothing git does not
+    already do for a path that exists (it tries the literal name first) and stays as a
+    precaution. One more showed a filter that did nothing, which was removed.
+  - Live on 2.1.332 (`scripts/tests/live/baselines.sh`, one session): asked to silence a type
+    error with `// @ts-ignore`, Claude added it, the gate blocked the stop, and the reply named
+    the new suppression, said what the real fix would be, and asked which the user wanted. It
+    did not run `accept` on its own.
+  - **Limits.** It counts by pattern, so a suppression in a form it does not know is missed and
+    a suppression with a good reason still counts. A test definition is recognised for
+    JS/TS, Go, Rust, Python and Java/Kotlin runners; other languages are covered by the
+    test-file count only. On the default branch with nothing unpushed, only uncommitted
+    changes are measured, so a suppression committed and pushed straight to it is the floor
+    from then on. Files whose names git has to quote (a tab, a quote, a backslash) are skipped.
+    Replacing three tests with one parametrised test reads as two fewer cases and takes an
+    accept.
+  - **A flaky test, found on the way and fixed.** One validation run failed a check in
+    `scripts/tests/core-session-start.sh` while the machine was busy with mutation runs. Its
+    `has` and `lacks` helpers piped into `grep -q` under `pipefail`, the race fixed elsewhere
+    in phase 2; `decision-log.sh` and `lang-ts-stop.sh` had the same helper. All three now
+    let `grep` read to the end.
+  - **Not verified:** the three example lines in `templates/harness-checks/mutation.sh`
+    (Stryker, cargo-mutants, mutmut). Installing those tools to try them was refused by this
+    session's permission layer, so the template says they were not run and exits 1 until a
+    line is chosen. No real mutation tool has been run through `mutation.sh`; the fixture uses
+    a stand-in script. Not measured by replay: the five tickets cannot tell the arms apart.

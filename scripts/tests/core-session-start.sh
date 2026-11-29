@@ -20,8 +20,10 @@ git config user.email t@example.com; git config user.name t; git config commit.g
 echo x > a.txt && git add -A && git commit -qm init
 
 run() { printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hook" 2>&1; }
-has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
-lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
+# grep reads to the end (no -q): under pipefail, a grep that leaves at the first match can make
+# printf fail on a busy machine, and the pipeline with it.
+has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
+lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
 # and leaves before printf has written its last line, which happens on a busy machine.
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }

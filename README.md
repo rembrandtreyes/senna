@@ -51,6 +51,14 @@ with you, so you never ship alone.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
   reviewer verdict. For a task, a pass counts only with evidence that the change was run and
   seen working on the code as it is now.
+- **Baselines that only tighten** keep a change from going green by lowering the bar. A Stop
+  hook counts, in the files the change touches, the comments that switch a check off
+  (`eslint-disable`, `@ts-ignore`, `# noqa`, `//nolint`, `#[allow(...)]` and their like),
+  skipped and focused tests, test cases and test files, against the commit where the branch
+  left the default branch. More of the first three, or fewer of the last two, and Claude is
+  asked once to put it right. Keeping one takes your yes, which is stored for that branch and
+  only ever shrinks. `/send-it` runs the same check, and your project's mutation tool on the
+  changed files if it has one.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
 - **PR stories** explain each change to its reviewer: the problem, the decisions and what they
@@ -210,6 +218,23 @@ come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, 
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.
 
+**Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
+did to five counts: suppression comments, skipped tests, focused tests, test cases and test
+files. It reads only the files the change touches, on both sides, so it takes a fraction of a
+second in any size of repo. The other side is read from git, not stored: the commit where the
+branch left the default branch (`origin/HEAD`, else `origin/main`, `origin/master`, `main`,
+`master`; `HARNESS_BASELINE_REF` names another), so a pull or a branch switch is never blamed on
+the session and what is merged is the floor. On the default branch with nothing unpushed, only
+uncommitted changes are measured. When a count is worse, the gate blocks once per set of lines
+and says which files; Claude fixes the cause or tells you why a line should stay.
+`.harness/bin/baselines accept "<why>"` records your yes for the branch in
+`.harness/baselines.json` (local), where the accepted counts shrink as the change improves and
+grow only through another accept; it is refused in parallel and auto modes, where a line left
+as it is goes in the final message and the PR description instead.
+`.harness/bin/baselines status` shows the base and each count. Docs, lock files, snapshots,
+vendored and built code are not counted, and a count is by pattern, so a suppression with a
+good reason still counts. `HARNESS_BASELINES=off` turns the gate off.
+
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
 It sets `HARNESS_MODE=auto` and lets `/send-it` push the current feature branch
@@ -268,9 +293,19 @@ replace a plugin's defaults for that project:
 | `ts-edit.sh <file>` / `ts-stop.sh` | lang-ts hooks |
 | `go-edit.sh <file>` / `go-stop.sh` | lang-go hooks |
 | `rust-edit.sh <file>` / `rust-stop.sh` | lang-rust hooks |
+| `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
 you. See `templates/harness-checks/ts-stop.sh` for an Nx example.
+
+**Mutation at ship time.** senna brings no mutation tool. If the project has one (Stryker,
+cargo-mutants, mutmut), `.harness/checks/mutation.sh` says how to run it:
+`templates/harness-checks/mutation.sh` has example lines, none of them run when the template
+was written. `/send-it` calls `.harness/bin/mutation run`, which hands that script the source
+files the change touches (tests left out) and keeps the output with the evidence. A survivor
+in code the change wrote gets a test or a reason in the PR description; two runs at most. The
+unattended template does not pre-allow it, since it runs a script from the repository: add
+`Bash(.harness/bin/mutation:*)` yourself if you want it in unattended runs.
 
 **Boundaries.** `.harness/checks/boundaries.txt` (not a script) lists the places where mocks tend
 to disagree with reality, each with the tests that hit the real dependency:
