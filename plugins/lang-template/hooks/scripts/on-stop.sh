@@ -10,6 +10,7 @@ changed="$(changed_files EXT)"          # TODO: extensions, e.g. py pyi
 
 if run_override LANG-stop; then finish_stop LANG; fi
 
+# shellcheck disable=SC2034  # for the checks you add below
 root="$(project_dir)"
 # TODO: always-on checks (typecheck / compile), e.g.
 # run_check "mypy" "$root" mypy .

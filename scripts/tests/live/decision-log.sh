@@ -5,6 +5,7 @@
 #   1. Stop hook alone, a turn that settles a decision: the hook must make Claude log it.
 #   2. Stop hook alone, a turn that settles none: nothing is logged.
 #   3. The whole plugin, a turn that settles a decision: it gets its own file in the folder.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 command -v claude >/dev/null || { echo "live decision-log: claude not on PATH, skipped"; exit 0; }
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \

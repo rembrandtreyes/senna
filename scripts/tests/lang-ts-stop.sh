@@ -4,6 +4,7 @@
 # contains "fake-error". Pipes hook JSON into the hook with CLAUDE_PROJECT_DIR set to a throwaway
 # repo.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE HARNESS_TEST_NUDGE \

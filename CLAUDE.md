@@ -9,7 +9,8 @@ it. See README.md for the architecture and HANDOFF.md for the current state and 
   directly. Edit the shared copy, then run `scripts/sync-common.sh`. (Installed plugins can't
   reference files outside their own folder, which is why each plugin carries a copy.)
 - **Run `scripts/validate.sh` after every change.** Also run `shellcheck -x -S warning -e SC1091`
-  on any script you touch, if shellcheck is installed.
+  on any script you touch, if shellcheck is installed (`scripts/lint.sh [files]` does that; with
+  no arguments it checks every script). CI runs both on every push and pull request.
 - **Portable bash only.** The owner may be on macOS (bash 3.2, BSD find/sed). No `mapfile`,
   associative arrays, `${var,,}`, `sed -i` without a suffix argument, or GNU-only flags.
 - **Hook exit codes matter.** Exit 0 = allow/ok. Exit 2 = block, and stderr goes to Claude. Any

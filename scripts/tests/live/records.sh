@@ -5,6 +5,7 @@
 # RECORDS_TOOLS names the connector's tools to allow (default: the claude.ai Notion connector).
 # One headless session in a throwaway repo; uses your Claude account. Not run by validate.sh.
 # Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 [ -n "${RECORDS_SOURCE:-}" ] || { echo "live records: RECORDS_SOURCE not set, skipped"; exit 0; }
 command -v claude >/dev/null || { echo "live records: claude not on PATH, skipped"; exit 0; }

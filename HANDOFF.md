@@ -72,7 +72,8 @@ subagents, slash commands) and fix anything that's drifted:
    typecheck.
 7. **Roll out to one real project:** settings.json, CLAUDE.md, `tasks/`, then
    run `/breakdown` on a small real task.
-8. **Optional:** a GitHub Action running `scripts/validate.sh` + shellcheck on push.
+8. **Optional:** a GitHub Action running `scripts/validate.sh` + shellcheck on push. Done
+   2026-11-29: `.github/workflows/validate.yml`.
 
 ## Dead ends / decisions
 - A single cross-language hook dispatcher in `core` was dropped because installed plugins can't
@@ -464,7 +465,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
   `gh pr ready`, and allows `gh pr create` only with `--draft`; in parallel and auto modes
   `guard-bash` blocks a non-draft `gh pr create` and `gh pr ready`; `/send-it` opens the draft
   only after its checks and review pass.
-- [ ] 5. CI: a GitHub Action runs `scripts/validate.sh` and shellcheck on every push and PR.
+- [x] 5. CI: a GitHub Action runs `scripts/validate.sh` and shellcheck on every push and PR.
 - [ ] 6. Evals: `evals/` with `claude plugin eval` cases for core and plan, and a two-arm replay
   runner (plain Claude Code, senna) seeded with 5 of this repo's merged PRs.
 - [ ] 7. `/adopt`: finds a team's skills, shows their scripts, proposes a step for each, writes
@@ -520,3 +521,9 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   and **the non-draft `gh pr create` ran** (it failed only for lack of a remote). The guard is
   what keeps PRs as drafts; the template alone can't. Not covered: a PR opened through an MCP
   GitHub tool, which no Bash guard sees.
+- **5 (CI):** `.github/workflows/validate.yml` runs `scripts/validate.sh` and `scripts/lint.sh`
+  (shellcheck over every script, new) on every push and pull request, on ubuntu-latest and
+  macos-latest, with `actions/checkout` pinned to a commit and a read-only token. To make the
+  lint strict, the eval-pattern `SC2034` false positives in six existing tests carry a
+  file-level directive. Test: `scripts/tests/ci.sh` (12 checks, six mutations caught). Not added:
+  `claude plugin validate --strict`, which fails today on a missing plugin icon.
