@@ -43,13 +43,15 @@ project_dir() {
 # ignore rules for it (pytest's cache folder does the same). The first line marks the file as the
 # harness's, with a version: a file with a lower one is rewritten. Every plugin carries a copy of
 # this, and an older copy never rewrites a newer file. Raise the version when the list changes.
-HARNESS_GITIGNORE_V=1
+HARNESS_GITIGNORE_V=2
 HARNESS_GITIGNORE="# harness .gitignore v${HARNESS_GITIGNORE_V}: the harness updates this file while this line is here.
 # It ignores itself too. What a project may commit:
 *
 !checks/
 !checks/**
 !learnings.md
+!rules/
+!rules/**
 !blocked-commands.txt
 !records-source"
 

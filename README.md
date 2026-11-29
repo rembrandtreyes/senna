@@ -81,6 +81,10 @@ with you, so you never ship alone.
   files changed is not trusted until you re-approve it, and a gate asks once if a step finished
   without its skill. The map stays on your machine (`.harness/team-skills.json`, never
   committed). senna's guards and review gate stay on whatever a skill says.
+- **Rules have a life.** `/retro` keeps each rule it learns with the file that enforces it
+  and a one-line case that shows what the rule changes. When the model changes, session start
+  says so, and `/retro replay` asks each case again without its rule: a rule the new model
+  follows unprompted is proposed for deletion, and you decide. Rules stop piling up.
 - **`/icm`** audits how a repo feeds context to Claude, the first thing to run in a repo you
   just joined: what loads every session, what loads per folder, rules that silently never load
   (paths written from the wrong folder, AGENTS.md nothing imports), and what costs too much.
@@ -150,7 +154,7 @@ Then set up your machine and each project:
 
 The harness keeps its state in `.harness/`, which it creates with its own `.gitignore`: nothing
 there shows in `git status`, and no project needs ignore rules. A project commits only what it
-adds on purpose: `checks/`, `learnings.md`, `blocked-commands.txt`, and `records-source`.
+adds on purpose: `checks/`, `learnings.md`, `rules/`, `blocked-commands.txt`, and `records-source`.
 
 Forking it? Change the repo in `templates/project-settings.json` and the author names.
 
@@ -222,6 +226,24 @@ the run (`record SKIPPED "<why>"` where there is nothing to run). Turn them off 
 come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, the run before):
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.
+
+**Rule lifecycle.** Each project rule is a file, `.harness/rules/RULE-NNN.md` (committable,
+like `learnings.md`): the rule, its `Enforcer` (the learnings line, `CLAUDE.md` line, scoped
+rule, skill, hook or decision record that carries it, and names its id), and a case: a
+`Prompt` someone would type, and `Pass` / `Fail` patterns over the reply. `/retro` writes the
+file with each new rule and moves it when a rule is promoted; `/icm learn` writes one for each
+instruction it proposes. `.harness/bin/rules check` lists what is out of step (an enforcer
+that is gone or no longer mentions the rule, a case that cannot run), and `list` shows every
+rule with its last replay.
+`.harness/bin/rules replay` is the paid part: each case runs in an empty folder with no tools,
+skills or MCP servers (a few cents a run), without the rule, up to twice, stopping at the first
+miss. Every run passing is `delete?`; a miss is `keep`; `--both` also tries the case with the
+rule in place, and a rule that fails even then is `strengthen?`. It writes a `Replayed:` line
+in each file and deletes nothing: `/retro replay` asks you about each proposal, takes the text
+out of the enforcer on your yes, and marks the file retired. Because the case runs with no
+sight of your repo, a rule about your project's own names is always kept; what gets proposed
+is the general guidance a newer model no longer needs. Session start notices a model change
+from the last transcript of the project, so the notice comes one session late.
 
 **Risk tiers and proven blockers.** `.harness/bin/risk-tier` (core's `scripts/risk-tier.sh`)
 answers `tier: high`, with the category and paths, or `tier: standard`. The list is five sets

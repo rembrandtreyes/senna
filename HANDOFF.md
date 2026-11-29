@@ -918,7 +918,7 @@ measurement on record):
 - [x] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
   `/vet` reruns; verdicts also store `git patch-id`; a path list (auth, payments, migrations, CI)
   picks the full `/vet`, other changes get one reviewer.
-- [ ] 6. Rule lifecycle (gap 10): `/retro` keeps each rule with its enforcer and an eval case,
+- [x] 6. Rule lifecycle (gap 10): `/retro` keeps each rule with its enforcer and an eval case,
   fed by `/icm learn`; on a model change it replays the case without the rule and proposes
   deletion if it still passes.
 - [ ] Gate: a replay set that can tell the arms apart, then the two-arm run (owner's go-ahead).
@@ -1121,3 +1121,47 @@ measurement on record):
     rebase changes the lines around the change, which asks for a review that was not strictly
     needed. On the default branch with nothing unpushed there is no change to measure, so the
     high-tier rule does not apply there.
+- **6 (rule lifecycle; core 0.19.0):**
+  - **A file per rule**, `.harness/rules/RULE-NNN.md`: the rule, its `Enforcer` (the file that
+    carries it and names its id), a `Status`, and a case (`Prompt`, `Pass`, optional `Fail`,
+    or `Prompt: none: <why>`). The ids are `RULE-`, not `R-`, which `rid-check.sh` uses for
+    requirements. The harness `.gitignore` (now v2) lets `rules/` be committed, like
+    `learnings.md`.
+  - `plugins/core/scripts/rules.sh` (entry point `.harness/bin/rules`): `list`, `check`
+    (enforcer gone, enforcer that no longer mentions the rule, retired rule still in place,
+    case that cannot run), `next-id`, `retire <id> "<why>"`, `due <model>`, and `replay`.
+  - **`replay` runs a rule's case without the rule**: `claude -p` in an empty folder with
+    `--tools ""`, `--disable-slash-commands`, `--strict-mcp-config` and
+    `--setting-sources project`, so no tools, skills, MCP servers or user settings take part.
+    Up to two runs (`--runs N`), stopping at the first miss. All passing is `delete?`, a miss
+    is `keep`; `--both` also runs kept cases with the rule appended, and a rule that fails
+    even then is `strengthen?`. It writes a `Replayed:` line in the rule file, remembers the
+    model, and deletes nothing.
+  - **`/retro`** writes the file with every project rule, moves it on promotion, and has a
+    `replay` mode: say the cost and wait for an OK, run, ask about each `delete?`, take the
+    text out of the enforcer on a yes, `retire` the file. A rule enforced by a hook, a guard
+    or a decision record is never removed on a text case. **`/icm learn`** writes a rule file
+    for each instruction it proposes, with a case built from the review comment behind it.
+  - **"On a model change".** The SessionStart hook is not told the model (probed on 2.1.332:
+    its input has `source` and no `model`). So `session-start.sh` reads the model from the
+    last answer in the project's newest transcript and hands it to `rules.sh due`, which
+    speaks once per model. The notice therefore comes one session after the change, and it
+    reads a transcript format that is not documented.
+  - Test: `scripts/tests/rules.sh` (76 checks, against a stand-in for `claude` that refuses to
+    answer unless it is started isolated; 60 of 60 mutations caught after four checks were
+    added). Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
+    command was kept (0 of 1 without it) and "imperative commit subjects" came back `delete?`
+    (2 of 2 without it), for $0.06 in all.
+  - **What the first live replay says about cost:** a no-tools run is about $0.02 to $0.07,
+    against $0.20 to $0.27 for a normal headless session here, because the tool and skill
+    listings are most of a session's prompt.
+  - **Limits.** A case is a reply graded by a pattern, with no tools and no repo, so it tests
+    what the model says it would do, not what it does in the project; rules about a project's
+    own names are always kept. Two passing runs is thin evidence, which is why the result is a
+    proposal. A rule's case is only as good as its `Pass` pattern. `--bare` would isolate the
+    run further but needs an API key, so it is not used. Global rules
+    (`~/.claude/harness/learnings.md`) can name a rule file's enforcer but have no rule
+    folder of their own yet.
+  - **Not verified live:** `/retro` writing rule files in a real session, `/retro replay`'s
+    asking and retiring, and `/icm learn` producing rule files. Those are instructions in
+    command and skill files, checked here by text only.

@@ -11,24 +11,25 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, baselines.sh, mutation.sh, risk-tier.sh, team-skills.sh)"
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, baselines.sh, mutation.sh, risk-tier.sh, rules.sh, team-skills.sh)"
 # Fixed entry points to some of those scripts, rewritten each session: .harness/bin/evidence,
-# .harness/bin/team-skills, .harness/bin/baselines, .harness/bin/mutation and
-# .harness/bin/risk-tier. A command file, a permission rule and a tool's shell (which has no
+# .harness/bin/team-skills, .harness/bin/baselines, .harness/bin/mutation,
+# .harness/bin/risk-tier and .harness/bin/rules. A command file, a permission rule and a tool's
+# shell (which has no
 # CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
 # Nothing is written through a link: a repository could ship .harness/bin, or a file in it, as a
 # link to something of the user's, so a linked folder (.harness or .harness/bin) is left alone
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review)"
+  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)
@@ -182,6 +183,32 @@ if [ -n "$latest" ]; then
   echo
   echo "## Last handoff ($(basename "$latest"))"
   head -n 60 "$latest"
+fi
+
+# The rules' model check (.harness/rules/, kept by /retro): when the model the project's sessions
+# run is not the one its rules were last replayed on, say so once. The hook is not told the
+# model, so it is read from the newest transcript of this project that has an answer in it,
+# which makes the notice one session late. Local files only.
+rs="$(dirname "$0")/../../scripts/rules.sh"
+if [ -d "$H/rules" ] && [ -f "$rs" ]; then
+  tp="$(jget '.transcript_path')"; model=""
+  if [ -n "$tp" ] && [ -d "$(dirname "$tp")" ]; then
+    while IFS= read -r t; do
+      [ -f "$t" ] || continue
+      model="$(tail -n 200 "$t" 2>/dev/null | jq -Rr 'fromjson? | select(.type == "assistant") | .message.model // empty' 2>/dev/null | grep -v '^<' | tail -n 1)"
+      [ -n "$model" ] && break
+    done <<TRANSCRIPTS
+$(ls -t "$(dirname "$tp")"/*.jsonl 2>/dev/null | head -n 4)
+TRANSCRIPTS
+  fi
+  if [ -n "$model" ]; then
+    due="$(bash "$rs" --project "$root" due "$model" 2>/dev/null)"
+    if [ -n "$due" ]; then
+      echo
+      echo "## Rules: the model changed"
+      printf '%s\n' "$due"
+    fi
+  fi
 fi
 
 if [ -f "$H/learnings.md" ]; then

@@ -8,7 +8,7 @@ model {
 
       // Hooks
       sessionStart = component 'session-start.sh' {
-        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points under .harness/bin (evidence, team-skills, baselines, mutation, risk-tier)'
+        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points under .harness/bin (evidence, team-skills, baselines, mutation, risk-tier, rules)'
         technology 'SessionStart hook'
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }
@@ -90,7 +90,7 @@ model {
         link ../plugins/core/commands/handoff.md 'code'
       }
       retro = component '/retro' {
-        description 'Captures lessons; proposes promoting recurring ones to a hook or skill'
+        description 'Captures lessons, each as a rule file with its enforcer and a case; proposes promoting recurring ones to a hook or skill; /retro replay retires the rules a newer model no longer needs'
         technology 'command'
         link ../plugins/core/commands/retro.md 'code'
       }
@@ -138,6 +138,11 @@ model {
         description 'Runs the project\'s own mutation command on the changed source files at ship time and keeps the output with the evidence'
         technology 'bash, git'
         link ../plugins/core/scripts/mutation.sh 'code'
+      }
+      rules = component 'rules.sh' {
+        description 'Keeps each learned rule with its enforcer and a case; checks they still match; replays a case without its rule on the current model and proposes deletion when the model follows it unprompted'
+        technology 'bash, jq, claude -p'
+        link ../plugins/core/scripts/rules.sh 'code'
       }
       riskTier = component 'risk-tier.sh' {
         description 'Says whether a change touches a path on the risk list (auth, payments, migrations, CI, agent settings, the project\'s own additions): high gets the full set of reviewers and a PASS bound to the reviewed version, standard gets one reviewer'
@@ -219,6 +224,10 @@ model {
   claudeCode -> harness.core.skillLedger 'a skill loads, a step starts, a file is edited'
   harness.core.skillLedger -> project.harnessState 'reads team-skills.json, appends skill-loads.log'
   claudeCode -> harness.core.teamSkillsGate 'Stop'
+  harness.core.retro -> harness.core.rules 'writes a rule file per rule; replays and retires on the user\'s yes'
+  harness.core.icm -> harness.core.rules 'writes a rule file for each instruction it proposes'
+  harness.core.rules -> project.harnessState 'reads and writes rules/RULE-*.md'
+  harness.core.sessionStart -> harness.core.rules 'asks whether the model changed since the last replay' { style { line dashed } }
   harness.core.riskTier -> harness.core.baselines 'asks for the files of the change'
   harness.core.riskTier -> project.harnessState 'reads checks/risk-paths.txt' { style { line dashed } }
   harness.core.reviewGate -> harness.core.riskTier 'a PASS on a high-tier change counts for the reviewed patch-id only' { style { line dashed } }

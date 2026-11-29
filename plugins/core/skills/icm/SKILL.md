@@ -104,6 +104,10 @@ for by distinct PRs, check with `icm-audit.sh reach <repo> <path>` whether each 
 the files where it was flagged, and propose the smallest instruction text that closes each
 recurring gap. Read-only; deliver a patch and a report. Steps and prompts:
 `references/review-mining.md`.
+Each instruction it proposes comes with a rule file (`.harness/rules/RULE-NNN.md`, the format
+`/retro` uses): the Enforcer is the file the text goes into, and the case is built from a
+review comment that asked for it, so `/retro replay` can later tell whether the model still
+needs the line.
 
 ## init (propose, then write locally)
 For a repo with little context, or to apply audit findings.
