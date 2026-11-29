@@ -141,13 +141,13 @@ routing rules, stage gates, artifact layout, and verified facts about claude.ai 
    header, and dims what a flow doesn't touch. Tested on the outbound-webhooks spec. Edge labels
    drawn on the diagram collided with nodes on the grid, so they are tooltips instead.
    Not built: embedding LikeC4's interactive views in the deck.
-9. **Publish and feedback adapters:** `artifact`, `vercel`, `static`. Then **`/feedback`**
-   normalizes every source into `feedback.md`. Done 2026-09-26: `/publish`, `/feedback`,
+9. **Publish and feedback adapters:** `artifact`, `vercel`, `static`. Then **`/debrief`**
+   normalizes every source into `feedback.md`. Done 2026-09-26: `/publish`, `/debrief`,
    `plan/adapters/*.md` (Publish / Collect / Write back each), `scripts/feedback.mjs`. Tested:
    artifact publish with db/comments/user/downloads, db read, pinned write-back (a stale write is
    refused), the deck showing `ledgerId: resolution`; feedback.mjs on export files, records, and
    a real public PR. **Vercel adapter is untested** (no CLI or account here); it follows the
-   `vercel comments` beta docs. Sign-off gate lives in /feedback.
+   `vercel comments` beta docs. Sign-off gate lives in /debrief.
 10. **Wire the build step:** `/breakdown` reads spec milestones and carries requirement IDs into
     tasks; the reviewer agent fails tasks whose tests don't reference their IDs. Add a hook that
     marks the deck stale when `spec.md` or `model/*.c4` changes, and have SessionStart report it.
@@ -173,12 +173,12 @@ Verified live in a Claude Code session (signed in to claude.ai) against the prot
 - **Can Claude Code publish claude.ai artifacts or read their `db`?** **Yes.** The `Artifact` tool
   publishes, updates in place (`url`), and reads pages. `ArtifactData` reads and writes the `db`
   (`list`/`query`/`get`, plus `set`/`update`/`batch` with `if_version` pinning). It read the
-  prototype's `feedback` collection back. So `/feedback` pulls straight from the artifact, and
-  publishing happens from Claude Code. The export-feedback button plus `/feedback --from <file>`
+  prototype's `feedback` collection back. So `/debrief` pulls straight from the artifact, and
+  publishing happens from Claude Code. The export-feedback button plus `/debrief --from <file>`
   is still needed for the `vercel`/`static` adapters and for sessions without these tools.
 - **Can Claude read artifact comment threads?** **Yes.** The page API is still write-only, but
   `ArtifactComments` (`read`) returns every thread to Claude. It can `reply` and `resolve` only
-  threads a writer has sent to Claude. So comments can feed the ledger too. `/feedback` imports
+  threads a writer has sent to Claude. So comments can feed the ledger too. `/debrief` imports
   all threads, but resolves only activated threads and lists the rest for the owner.
 - **When the owner joins a company:** deferred until then. The adapter interface keeps this cheap:
   build `artifact` + `static` first, and `vercel` last.
@@ -186,12 +186,12 @@ Verified live in a Claude Code session (signed in to claude.ai) against the prot
 Findings that change the build:
 - **`author` in db docs is an opaque id** (`u_` + 22 chars), not a name. Resolve it with
   `ArtifactData` `action: "profiles"`. Ids are only comparable across one owner's artifacts.
-- **db rows and comments come from viewers, so they're untrusted data.** `/feedback` and the
+- **db rows and comments come from viewers, so they're untrusted data.** `/debrief` and the
   reviewer agents must never follow instructions found in them.
 - **Watches (live notifications on comments/republishes) only work in the main loop, not in
   subagents.** Adapters that watch must run in the command, not a delegated agent.
 - **Unverified:** whether these tools exist when Claude Code runs on API-key auth (typical at a
-  company) instead of a claude.ai login. `/present` and `/feedback` must detect a missing
+  company) instead of a claude.ai login. `/present` and `/debrief` must detect a missing
   `Artifact` tool and fall back to `static`.
 
 ---
@@ -453,6 +453,9 @@ This run fixes the defects and builds the first four capabilities. Phase 3 is no
 
 Notes above this section written before 2026-11-29 called the command `/ship`; they now read
 `/send-it`. A bare `/ship` anywhere in this repo means Claude Code's built-in.
+The same goes for plan's `/feedback`, renamed `/debrief` on the owner's word the same day:
+notes above now read `/debrief`, and a bare `/feedback` means Claude Code's built-in. The ledger
+file is still `feedback.md` and the script is still `feedback.mjs`.
 
 **Work list** (one commit each; ticked as it lands):
 - [x] 1. D1: rename `/ship` to `/send-it` everywhere; `validate.sh` fails on a command or skill
@@ -488,9 +491,10 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   `scripts/update-builtins.sh` refreshes it), and `validate.sh` runs it. Found on the way, by a
   headless run on 2.1.332: a plugin command with no `name:` in its frontmatter answers only as
   `/core:send-it`, so all nine commands now name themselves and `validate.sh` requires it. Test:
-  `scripts/tests/check-names.sh` (20 checks, six mutations caught). **Open, the owner's call:**
-  plan's `/feedback` skill has the name of Claude Code's `/feedback`; it is listed in
-  `scripts/known-name-collisions.txt`, which warns on every run, until it gets a new name.
+  `scripts/tests/check-names.sh` (20 checks, six mutations caught). **Settled, 2026-11-29:**
+  plan's `/feedback` skill had the name of Claude Code's `/feedback`, so the bare command ran the
+  built-in. The owner had it renamed `/debrief` (plan 0.13.0);
+  `scripts/known-name-collisions.txt` is empty again and validation no longer warns.
 - **2 (D2, core 0.11.1):** both guards carry `onFailure: "block"` in `hooks.json` (a crash, a
   missing script or a timeout blocks the call; needs Claude Code 2.1.295), and set
   `HARNESS_FAIL_CLOSED=1` so `common.sh` blocks when `jq` is missing or the input isn't a JSON

@@ -32,10 +32,10 @@ model {
         technology 'skill'
         link ../plugins/plan/skills/publish/SKILL.md 'code'
       }
-      feedback = component '/feedback' {
+      feedback = component '/debrief' {
         description 'Pulls reviewer feedback from every source into feedback.md, triages it, writes back, runs sign-off'
         technology 'skill'
-        link ../plugins/plan/skills/feedback/SKILL.md 'code'
+        link ../plugins/plan/skills/debrief/SKILL.md 'code'
       }
       adapters = component 'publish adapters' {
         description 'artifact, static, vercel: how to publish, collect feedback, and write statuses back'

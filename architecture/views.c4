@@ -126,7 +126,7 @@ views {
     harness.plan.designReview -> project.specs 'feedback.md'
     claudeCode -> harness.plan.publish '/publish'
     harness.plan.publish -> claudeAi 'deck as artifact'
-    claudeCode -> harness.plan.feedback '/feedback'
+    claudeCode -> harness.plan.feedback '/debrief'
     harness.plan.feedback -> claudeAi 'read feedback, write statuses'
     harness.plan.feedback -> project.specs 'feedback.md, sign-off'
   }

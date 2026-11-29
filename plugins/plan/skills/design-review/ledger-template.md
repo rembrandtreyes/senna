@@ -1,6 +1,6 @@
 # Feedback ledger: <feature name>
 
-Spec: spec.md   ·   Feedback closes: <date>   ·   Sign-off: <owner, date> (set by /feedback)
+Spec: spec.md   ·   Feedback closes: <date>   ·   Sign-off: <owner, date> (set by /debrief)
 
 Every item gets a status and a resolution. Status: open | accepted | rejected | deferred.
 Rejected and deferred items need a reason. Close feedback at a set date; late items go to v2.
@@ -19,7 +19,7 @@ Severity: critical (blocks approval) | major (fix before build) | minor (optiona
 
 Source: `agent:<lens>`, or `<source> (<ref>)` for reviewer feedback, where source is `artifact db`,
 `artifact comment`, `vercel comment`, `PR review`, `PR comment`, or `deck export`, and ref is the
-source's own id (/feedback uses it to skip items it already imported).
+source's own id (/debrief uses it to skip items it already imported).
 Kind: concern | question | approve | decision.
 
 ## Details

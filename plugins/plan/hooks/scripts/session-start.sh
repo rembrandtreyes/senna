@@ -43,5 +43,5 @@ done
 
 [ -n "$lines" ] || exit 0
 echo "## Specs in progress (plan plugin)$lines"
-echo "Next steps: stale deck → /present; unpublished → /publish; open feedback → /feedback; signed off → /breakdown <slug>."
+echo "Next steps: stale deck → /present; unpublished → /publish; open feedback → /debrief; signed off → /breakdown <slug>."
 exit 0

@@ -40,8 +40,8 @@
     {
       "name": "plan",
       "source": "./plugins/plan",
-      "description": "Planning pipeline: intake router, /prd, /spec, reviewer lenses, /present review decks, /feedback ledger, with requirement IDs traced into build tasks.",
-      "version": "0.12.6"
+      "description": "Planning pipeline: intake router, /prd, /spec, reviewer lenses, /present review decks, /debrief feedback ledger, with requirement IDs traced into build tasks.",
+      "version": "0.13.0"
     },
     {
       "name": "pr-story",

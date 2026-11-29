@@ -85,7 +85,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 | Plugin | For | What it brings |
 |---|---|---|
 | `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
-| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/feedback`; requirement IDs traced from PRD to task to test |
+| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
@@ -147,7 +147,7 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /route            classify the request: bug → debugger, small task → /breakdown, feature → /prd
 /prd              requirements interview → specs/<slug>/prd.md, gated by the prd-critic
 /spec             2–3 rival designs in parallel → spec.md + ADRs, gated by the spec-critic
-/present          review deck for humans; /design-review and /feedback close the loop
+/present          review deck for humans; /design-review and /debrief close the loop
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
@@ -165,7 +165,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 
 `/send-it` was `/ship` until Claude Code 2.1.330 took that name for its own command. Claude
 Code's `/ship` and `/steward` are untouched; `scripts/validate.sh` now fails if a senna command
-or skill takes a built-in's name.
+or skill takes a built-in's name. That check also found plan's `/feedback`, which ran Claude Code's
+feedback dialog; it is now `/debrief`. Its ledger file is still `feedback.md`.
 
 The full planning design is in [docs/planning-pipeline.md](docs/planning-pipeline.md).
 
@@ -318,7 +319,7 @@ plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
                   /breakdown /send-it /vet /records /retro /handoff /worktree /icm /adopt
-  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /feedback
+  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill

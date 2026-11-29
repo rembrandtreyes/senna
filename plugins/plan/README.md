@@ -15,7 +15,7 @@ Built in the order listed in HANDOFF.md (Phase 2). Components land here as they 
 | `/present`, deck-narrator, deck-diagrammer, visual-qa, renderer | skill, agents, scripts | 6 ✓, 7 ✓ |
 | `scripts/model.mjs`: LikeC4 proposal → Mermaid flows in spec.md, deck diagram | script | 8 ✓ |
 | `/publish`, adapters (`artifact`, `static`; `vercel` on request, untested) | skill, docs | 9 ✓ |
-| `/feedback`, `scripts/feedback.mjs` | skill, script | 9 ✓ |
+| `/debrief`, `scripts/feedback.mjs` | skill, script | 9 ✓ |
 | SessionStart spec report, deck staleness hook | hooks | 10 ✓ |
 | Step gate: a PRD or spec in review needs a critic PASS for its current content | hook | later ✓ |
 | `/breakdown` from a spec, reviewer R-ID check (`rid-check.sh`) | in core | 10 ✓ |
