@@ -328,6 +328,86 @@ blocked "rm -rf ~ in a subshell" '(rm -rf ~; echo done)'
 allowed "git rm -r --cached ." 'git rm -r --cached .'
 blocked "git rm -rf . (it deletes the files, uncommitted changes with them)" 'git rm -rf .'
 blocked "git rm, then a real rm -rf of the folder" 'git rm -r --cached . && rm -rf .'
+# ---- What a fresh review of the whole branch found -------------------------------------------
+# A ) or a redirect straight after a command's last word.
+blocked "auto: ready as the last word of a subshell" '(cd ../wt && gh pr ready)' auto
+blocked "auto: merge alone in a subshell" '(gh pr merge)' auto
+blocked "auto: a push to main as the last word of a subshell" '(cd ../wt && git push origin main)' auto
+blocked "auto: ready with a redirect stuck to it" 'gh pr ready>/dev/null' auto
+blocked "a force push as the last word of a subshell" '(cd ../wt && git push origin feat --force)'
+blocked "a force push inside a substitution" 'out=$(git push -f)'
+blocked "rm -rf ~ alone in a subshell" '(rm -rf ~)'
+blocked "rm -rf * as the last word of a subshell" '(cd build && rm -rf *)'
+blocked "git clean -fd in a subshell" '(git clean -fd)'
+blocked "git reset --hard in a subshell" '(git reset --hard)'
+HARNESS_EXTRA_BLOCK_REGEX='deploy\(prod\)>out' bash_guard 'deploy(prod)>out'
+ok "a project's own rule still sees the command as typed, ) and > included" '[ "$code" -eq 2 ]'
+# Spellings of the rm rule that were lost.
+blocked 'rm -rf ${HOME}' 'rm -rf ${HOME}'
+blocked 'rm -rf "${HOME}"' 'rm -rf "${HOME}"'
+blocked 'rm -rf ${HOME}/*' 'rm -rf ${HOME}/*'
+blocked "a tab-indented rm -rf ." "$(printf 'if true; then\n\trm -rf .\nfi')"
+blocked "rm by its path" '/bin/rm -rf ~'
+allowed "words that only end in rm" 'npm run confirm -- -rf . && echo perform -r .'
+# $'...' strings: a backslash escapes the apostrophe.
+c1="$(cat <<'X'
+git add -A && git commit -m $'feat: x\n\nDon\'t do y' && git push -u origin HEAD && gh pr create --title "feat: x" --body "y"
+X
+)"
+blocked "auto: an escaped apostrophe in a \$'...' message, then a non-draft create" "$c1" auto
+c1="$(cat <<'X'
+echo $'it\'s done'; gh pr merge 12
+X
+)"
+blocked "auto: an escaped apostrophe in a \$'...' string, then a merge" "$c1" auto
+c1="$(cat <<'X'
+git commit -m $'fix: don\'t run gh pr merge here' && git push -u origin HEAD
+X
+)"
+allowed "auto: a \$'...' message that only names the command" "$c1" auto
+# Two backslashes end a line; one joins it to the next.
+c1="$(cat <<'X'
+echo one \\
+gh pr merge 12
+X
+)"
+blocked "auto: a line that ends in two backslashes does not swallow the next" "$c1" auto
+c1="$(cat <<'X'
+gh pr create \
+  --draft --title x
+X
+)"
+allowed "auto: one backslash joins the lines" "$c1" auto
+c1="$(cat <<'X'
+echo "one \
+two"; gh pr merge 12
+X
+)"
+blocked "auto: a backslash-newline inside double quotes, then a merge" "$c1" auto
+# A heredoc is the input of its command and, through a pipe, of the ones after it.
+blocked "auto: a quoted heredoc fed to bash, with a pipe after it" $'bash <<\'EOF\' 2>&1 | tail -5\nset -e\ngh pr merge 12\nEOF' auto
+blocked "auto: an unquoted heredoc fed to bash, piped to tee" $'bash <<EOF | tee log.txt\ngh pr merge 12\nEOF' auto
+blocked "auto: a heredoc through cat into bash and on to tee" $'cat <<\'EOF\' | bash | tee log.txt\ngh pr merge 12\nEOF' auto
+allowed "auto: a heredoc through cat into tee that names the command" $'cat <<\'EOF\' | tee notes.md\ngh pr merge is the owner\'s to run\nEOF' auto
+blocked "auto: a substitution that runs over two lines of an unquoted heredoc" $'cat > report.md <<EOF\nmerged: $(cd ../wt &&\n  gh pr merge 12 --squash)\nEOF' auto
+blocked "auto: a heredoc that never closes, fed to bash" $'bash <<EOF\ngh pr merge 12' auto
+# Switching to a protected branch and pushing in one command.
+blocked "auto: switch to main, then push HEAD" 'git switch main && git push origin HEAD' auto
+blocked "auto: checkout main, merge, push" 'git checkout main && git merge --ff-only feat && git push' auto
+allowed "auto: a file taken from main, then a push of the feature branch" 'git checkout main -- README.md && git push -u origin HEAD' auto
+allowed "interactive: switch to main, then push (the user's call)" 'git switch main && git push origin HEAD'
+# Smaller ones.
+blocked "auto: merge through the REST API, the number in a variable" 'gh api -X PUT repos/o/r/pulls/$PR/merge' auto
+allowed "auto: gh pr create --help" 'gh pr create --help' auto
+blocked "auto: --help only inside the body" 'gh pr create --title x --body "see --help"' auto
+blocked "a force push with a quoted git setting that has a space" 'git -c user.name="A B" push --force'
+blocked "the same with two settings, one quoted whole" "git -c user.name=\"A B\" -c 'user.email=a b@example.com' push --force"
+blocked "auto: the script given to bash -c is not a git setting" 'bash -c "gh pr merge 12"' auto
+blocked "auto: nor is one that looks like key=value" 'bash -c "a.b=c gh pr merge 12"' auto
+# A file being written whose lines hold "push" and "rm" inside other words.
+big="$(echo "node - <<'EOF'"; i=1; while [ "$i" -le 1500 ]; do echo "  out.push(transform(format(x$i)));"; i=$((i + 1)); done; echo EOF)"
+t0="$(date +%s)"; bash_guard "$big" auto; t1="$(date +%s)"
+ok "auto: 1,500 lines of code that say push( and form are judged well inside the hook's timeout" '[ "$code" -eq 0 ] && [ $((t1 - t0)) -le 6 ]'
 # The hook has ten seconds and fails closed, so a long script must not run it out of time.
 long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"
 t0="$(date +%s)"; bash_guard "$long" auto; t1="$(date +%s)"

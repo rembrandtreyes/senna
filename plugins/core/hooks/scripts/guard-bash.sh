@@ -42,16 +42,30 @@ block() {
 #        A quote, substitution or heredoc that never closes is not trusted: the lines it would
 #        have swallowed are also printed one by one, so they are judged as commands.
 #        The pull-request rules use this view.
+# In c and cl a ) < or > gets a space each side, so the last word of a subshell, or a word with a
+# redirect stuck to it, is still a word to the rules: (gh pr merge), git push -f>/dev/null.
 bsnl="\\"$'\n'
 flat="${cmd//"$bsnl"/ }"
 # A quoted directory after -C may hold spaces; it becomes one word before the quotes go. A
 # "directory" with ; & | or a substitution in it is two quoted strings with a command between
 # them, and is left as it is.
-dirq() { sed -E -e 's/-C[[:space:]]+"([^";&|$`]|\$[^(])*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^';&|]*'/-C QUOTED_DIR/g"; }
-strip() { dirq | tr -d "\"'" | tr -s ' '; }
-c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip) "
-cl=" $(printf '%s' "$flat" | strip | tr '\n' ';') "
-clj=" $(printf '%s\n' "$flat" | dirq | awk '
+# The same for a quoted git setting after -c (git -c user.name="A B" push): only after git, and
+# only the key=value shape of a setting, so the script given to `bash -c "..."` is never taken
+# for one.
+GITC='(git[[:space:]]+([^;&|]*[[:space:]])?)-c[[:space:]]+'
+KEY='[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+='
+DQ='([^";&|$`]|\$[^(])*'
+SQ="[^';&|]*"
+dirq() { sed -E -e 's/-C[[:space:]]+"'"$DQ"'"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'$SQ'/-C QUOTED_DIR/g" \
+  -e ':a' -e 's/'"$GITC$KEY"'"'"$DQ"'"/\1-c QUOTED_SETTING/' -e 'ta' -e ':b' -e 's/'"$GITC"'"'"$KEY$DQ"'"/\1-c QUOTED_SETTING/' -e 'tb' \
+  -e ':c' -e "s/$GITC$KEY'$SQ'/\\1-c QUOTED_SETTING/" -e 'tc' -e ':d' -e "s/$GITC'$KEY$SQ'/\\1-c QUOTED_SETTING/" -e 'td'; }
+strip() { dirq | tr -d "\"'"; }
+spread() { tr '\t' ' ' | sed 's/[)<>]/ & /g' | tr -s ' '; }
+# cx is the command as a project's own rules have always seen it; c is the same, spread.
+cx=" $(printf '%s' "$flat" | tr '\n' ' ' | strip | tr -s ' ') "
+c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip | spread) "
+cl=" $(printf '%s' "$flat" | strip | spread | tr '\n' ';') "
+clj=" $(printf '%s\n' "$cmd" | dirq | awk '
   function emit(s) { if (s ~ /[^ \t;]/) print s }
   function push(t) { b[d] = b[d] " "; d++; q[d] = 0; b[d] = ""; pc[d] = 0; ty[d] = t }
   # subs <heredoc line> : what is inside each $( ) and each pair of backticks, kept in extra[]
@@ -62,42 +76,60 @@ clj=" $(printf '%s\n' "$flat" | dirq | awk '
       if (c == "$" && substr(s, i + 1, 1) == "(") {
         st = i + 2; dep = 1
         for (i = st; i <= n && dep > 0; i++) { c = substr(s, i, 1); if (c == "(") dep++; else if (c == ")") dep-- }
+        if (dep != 0) hdsub = 1
         extra[++ne] = (dep == 0) ? substr(s, st, i - 1 - st) : substr(s, st); i--
       } else if (c == "`") {
         st = i + 1; r = index(substr(s, st), "`")
-        if (r == 0) { extra[++ne] = substr(s, st); return }
+        if (r == 0) { hdsub = 1; extra[++ne] = substr(s, st); return }
         extra[++ne] = substr(s, st, r - 1); i = st + r - 1
       }
     }
   }
+  # place <command text> <where its << was read> <heredoc body> : the text with the body given
+  # to the command that reads it and to every command after it on that line. The body is the
+  # input of the first; through a pipe it may be the input of the next (cat <<EOF | bash).
+  function place(buf, pos, body,   pre, rest, o, i, n, c, insep) {
+    if (body == "") return buf
+    pre = substr(buf, 1, pos); rest = substr(buf, pos + 1); o = ""; n = length(rest); insep = 0
+    for (i = 1; i <= n; i++) {
+      c = substr(rest, i, 1)
+      if (c == ";" || c == "&" || c == "|") { if (!insep) o = o " " body " "; insep = 1 } else insep = 0
+      o = o c
+    }
+    return pre o " " body
+  }
   { L[NR] = $0 }
   END {
     # d: how deep in command substitutions. Per level: q quote state (0 none, 1 double, 2
-    # single), b the command text so far, pc open plain parentheses, ty what opened the level.
-    d = 0; q[0] = 0; b[0] = ""; pc[0] = 0; ty[0] = ""
-    hd = ""; hdq = 0; hdnext = ""; start = 1; hdstart = 1
+    # single, 3 the $-single kind, where a backslash escapes), b the command text so far, pc
+    # open plain parentheses, ty what opened the level. cont: the line before ended in a
+    # backslash, so this one continues it.
+    d = 0; q[0] = 0; b[0] = ""; pc[0] = 0; ty[0] = ""; cont = 0
+    hd = ""; hdq = 0; hdnext = ""; start = 1; hdstart = 1; hdpos = 0; hdd = 0; hdbuf = ""; hdsub = 0
     for (n = 1; n <= NR; n++) {
       line = L[n]
       if (hd != "") {
         t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
-        if (t == hd) { hd = ""; continue }
+        if (t == hd) { b[d] = place(b[d], hdpos, hdbuf); hd = ""; hdbuf = ""; hdsub = 0; continue }
         # A heredoc body is text of the command it is given to, and stays whole: if that command
         # is a shell, the whole body is judged with it. Where the delimiter is not quoted the
         # shell also runs the substitutions in the body, so each of those is judged as a
-        # command of its own.
-        if (!hdq && line ~ /\$\(|`/) subs(line)
+        # command of its own (and every line of one that runs over several lines).
+        if (!hdq) { if (hdsub) extra[++ne] = line; else if (line ~ /\$\(|`/) subs(line) }
         gsub(/[;&|]/, " ", line); gsub(/\$\(|`/, " ", line)
-        b[d] = b[d] " " line; continue
+        hdbuf = hdbuf " " line; continue
       }
-      if (d == 0 && q[0] == 0) { emit(b[0]); b[0] = ""; start = n }
+      if (cont) { cont = 0; b[d] = b[d] " " }
+      else if (d == 0 && q[0] == 0) { emit(b[0]); b[0] = ""; start = n }
       else if (q[d] == 0) b[d] = b[d] ";"
       else b[d] = b[d] " "
       len = length(line)
       for (i = 1; i <= len; i++) {
         ch = substr(line, i, 1)
         if (q[d] == 0) {
-          if (ch == "\\") { b[d] = b[d] ch substr(line, i + 1, 1); i++; continue }
+          if (ch == "\\") { if (i == len) { cont = 1; continue } b[d] = b[d] ch substr(line, i + 1, 1); i++; continue }
           if (ch == "\"") { q[d] = 1; continue }
+          if (ch == "$" && substr(line, i + 1, 1) == "\047") { q[d] = 3; i++; continue }
           if (ch == "\047") { q[d] = 2; continue }
           if (ch == "#" && (i == 1 || index(" \t;&|(", substr(line, i - 1, 1)) > 0)) { b[d] = b[d] ";" substr(line, i); break }
           if (ch == "$" && substr(line, i + 1, 1) == "(") {
@@ -116,31 +148,37 @@ clj=" $(printf '%s\n' "$flat" | dirq | awk '
             rest = substr(line, i + 2)
             if (match(rest, /^-?[ \t]*["\047\\]?[A-Za-z0-9_.-]+/)) {
               w = substr(rest, 1, RLENGTH); hdq = (w ~ /["\047\\]/) ? 1 : 0
-              sub(/^-?[ \t]*["\047\\]?/, "", w); hdnext = w
+              sub(/^-?[ \t]*["\047\\]?/, "", w); hdnext = w; hdpos = length(b[d]); hdd = d
             }
           }
           b[d] = b[d] ch
         } else if (q[d] == 1) {
-          if (ch == "\\") { b[d] = b[d] " "; i++; continue }
+          if (ch == "\\") { if (i == len) { cont = 1; continue } b[d] = b[d] " "; i++; continue }
           if (ch == "\"") { q[d] = 0; continue }
           if (ch == "$" && substr(line, i + 1, 1) == "(" && substr(line, i + 2, 1) != "(") { push("p"); i++; continue }
           if (ch == "`") { push("b"); continue }
           if (ch == ";" || ch == "&" || ch == "|") { b[d] = b[d] " "; continue }
           b[d] = b[d] ch
         } else {
+          if (q[d] == 3 && ch == "\\") { b[d] = b[d] " "; i++; continue }
           if (ch == "\047") { q[d] = 0; continue }
           if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { b[d] = b[d] " "; continue }
           if (ch == "$" && substr(line, i + 1, 1) == "(") { b[d] = b[d] " "; continue }
           b[d] = b[d] ch
         }
       }
-      if (hdnext != "") { if (q[d] == 0) { hd = hdnext; hdstart = n }; hdnext = "" }
+      # The body starts after the whole line, continuation lines included.
+      if (hdnext != "" && !cont) {
+        if (q[d] == 0) { hd = hdnext; hdstart = n; hdbuf = ""; if (d != hdd || hdpos > length(b[d])) hdpos = length(b[d]) }
+        hdnext = ""
+      }
     }
+    if (hd != "") b[d] = place(b[d], hdpos, hdbuf)
     open = (hd != "" || d > 0 || q[0] != 0)
     for (; d >= 0; d--) emit(b[d])
     for (j = 1; j <= ne; j++) print extra[j]
     if (open) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
-  }' | tr '\n' ';' | tr -d "\"'" | tr -s ' ') "
+  }' | tr '\n' ';' | tr -d "\"'" | spread) "
 
 # grep exits 0 on a match and 1 on none; anything else means the rule could not be evaluated, and
 # a rule that cannot be evaluated blocks.
@@ -173,9 +211,11 @@ segments() { printf '%s' "$1" | sed -e 's/\$(/;/g' -e 's/`/;/g' | tr ';&|' '\n\n
 # what it looks for is not a command.
 prot="${HARNESS_PROTECTED_BRANCHES:-main master production release}"
 while IFS= read -r seg; do
-  case "$seg" in *rm*|*push*) ;; *) continue ;; esac
+  # rm as a word (after a parenthesis or a path too), or a git push. Tested without starting a
+  # process: a long file being written has many lines that only contain "rm" or "push".
+  seg=" ${seg//(/ } "; seg="${seg//\/rm / rm }"
+  case "$seg" in *" rm "*|*git*push*) ;; *) continue ;; esac
   has_re " $(lead "$seg")" "^ (${GIT}(grep|log)|grep|egrep|fgrep|rg|ag)([[:space:]]|$)" && continue
-  seg=" ${seg//[(\{]/ } "
   # Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
   # without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Only rm's own
   # arguments count, so `find . -exec rm -rf {} +` is not judged by find's dot.
@@ -212,6 +252,14 @@ while IFS= read -r seg; do
 done <<SEGS1
 $(segments "$cl")
 SEGS1
+# The branch is read before the command runs, so a command that first switches to a protected
+# branch and then pushes would be judged by the branch it started on.
+if is_strict && m "${GIT}push([[:space:]]|$)"; then
+  for b in $prot; do
+    m "${GIT}(checkout|switch)[[:space:]]([^;&|]*[[:space:]])?${b}[[:space:]]*([;&|]|$)" \
+      && block "switching to protected branch '$b' and pushing in one command in $(harness_mode) mode"
+  done
+fi
 
 # Discarding uncommitted work
 m "${GIT}reset[[:space:]][^;&|]*--hard" && block "git reset --hard discards uncommitted work"
@@ -259,7 +307,7 @@ if is_strict; then
     # mentions `gh pr ready` is text. Behind anything else (bash -c, npx, eval) it is matched
     # wherever it appears.
     A=""; ss '^ gh[[:space:]]' && A="^ "
-    if ss "${A}${GHPR}(create|new)([[:space:]]|$)"; then
+    if ss "${A}${GHPR}(create|new)([[:space:]]|$)" && ! ss "${A}${GHPR}(create|new)[[:space:]]+--help([[:space:]]|$)"; then
       # --draft has to come straight after create, so the word in a title or body cannot pass.
       ss "${A}${GHPR}(create|new)[[:space:]]+(--draft|-d)([[:space:]]|$)" \
         || block "opening a pull request that is not a draft in $mode mode. Use 'gh pr create --draft ...' with --draft first; the user marks it ready"
@@ -287,7 +335,7 @@ if is_strict; then
         fi
       fi
     fi
-    ss 'gh[[:space:]][^;&|]*api[[:space:]][^;&|]*/pulls/[0-9]+/merge' && block "merging a pull request through the API in $mode mode"
+    ss 'gh[[:space:]][^;&|]*api[[:space:]][^;&|]*/pulls/[^/[:space:]]+/merge' && block "merging a pull request through the API in $mode mode"
   done <<SEGS
 $(segments "$clj")
 SEGS
@@ -297,7 +345,7 @@ fi
 # protects nothing, and the person who wrote it believes it does.
 # extra <regex> <where it came from>
 extra() {
-  printf '%s' "$c" | grep -Eq -- "$1" 2>/dev/null
+  printf '%s' "$cx" | grep -Eq -- "$1" 2>/dev/null
   case $? in
     0) block "matches $2: $1" ;;
     1) ;;

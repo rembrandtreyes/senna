@@ -164,6 +164,9 @@ printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$lk" "$sh_bin" "$hooks/sessi
 ok "an entry point that is a link: the link is replaced, and what it pointed at is untouched" '[ "$(cat "$lk/precious.txt")" = "keep me" ] && [ ! -x "$lk/precious.txt" ] && [ ! -L "$lk/.harness/bin/evidence" ] && [ -x "$lk/.harness/bin/evidence" ]'
 lk2="$tmp/linked-dir"; mkdir -p "$lk2/.harness" "$lk2/mine" && git -C "$lk2" init -q && echo "keep me" > "$lk2/mine/evidence" && ln -s ../mine "$lk2/.harness/bin"
 out="$(printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$lk2" "$sh_bin" "$hooks/session-start.sh" 2>&1)"
+lk3="$tmp/linked-harness"; mkdir -p "$lk3" "$tmp/elsewhere/bin" && git -C "$lk3" init -q && echo "keep me" > "$tmp/elsewhere/bin/evidence" && ln -s ../elsewhere "$lk3/.harness"
+printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$lk3" "$sh_bin" "$hooks/session-start.sh" >/dev/null 2>&1
+ok "a .harness that is itself a link: nothing is written through it" '[ "$(cat "$tmp/elsewhere/bin/evidence")" = "keep me" ] && [ ! -e "$tmp/elsewhere/bin/team-skills" ]'
 ok "a .harness/bin that is a link: nothing is written through it, and no entry point is announced" '[ "$(cat "$lk2/mine/evidence")" = "keep me" ] && [ ! -e "$lk2/mine/team-skills" ] && ! printf "%s" "$out" | grep -q "Harness commands for this project"'
 
 # ---- where it could go wrong ---------------------------------------------------------------------------

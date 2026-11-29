@@ -16,9 +16,10 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # .harness/bin/team-skills. A command file, a permission rule and a tool's shell (which has no
 # CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
 # Nothing is written through a link: a repository could ship .harness/bin, or a file in it, as a
-# link to something of the user's, so a linked folder is left alone and a file is replaced.
+# link to something of the user's, so a linked folder (.harness or .harness/bin) is left alone
+# and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
-if [ -d "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
+if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
   for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null

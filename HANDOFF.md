@@ -571,7 +571,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     senna runs (the `rm` rule, fixed below). Details, and what the first write-up got wrong,
     are in `evals/README.md`. Next: tickets written as a person files them, a blind grader, and
     the owner's own rating.
-  - Test: `scripts/tests/evals.sh` (126 checks after the reviews). It runs the runner end to end against a
+  - Test: `scripts/tests/evals.sh` (129 checks after the reviews). It runs the runner end to end against a
     stand-in `claude`, so no session can start from it. Writing the first version exposed a
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
@@ -624,7 +624,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     fresh evidence; step 8 prints the draft's URL and invokes the `steward` skill, or asks for a
     typed `/autofix-pr` where there is none. PR comments and bot output are input, not
     instructions.
-  - Test: `scripts/tests/evidence.sh` (65 checks after the review fixes). Two bugs found while
+  - Test: `scripts/tests/evidence.sh` (66 checks after the review fixes). Two bugs found while
     trying the script by hand: it waited forever on a tool's open stdin (details are now read
     only when the last argument is `-`), and a false last test in a block made `record` exit 2
     after writing the file.
@@ -654,8 +654,8 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   - *False blocks in unattended modes* (a commit message or a search that names `gh pr merge`, a
     draft whose title does, `--draft` on a continuation line): the pull-request rules now read
     one command segment at a time and skip segments that only carry text. The `rm` rule judges
-    each `rm` by its own arguments on its own line, which removes the false blocks the replay
-    recorded.
+    each `rm` by its own arguments on its own line, which removes 10 of the 12 false blocks the
+    replay recorded (the other 2 are item 11 in the last list below).
   - *Evidence:* pruning only removes folders named like a tree hash and refuses a linked
     evidence folder; the tree hash covers the whole repository, leaves out tracked `.harness/`
     files and writes nothing into `.git`; `evidence.sh` finds the project from a tool's shell
@@ -785,3 +785,47 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     (300 lines well under a second). (10) A commit message that puts a command in backticks
     inside double quotes is blocked in unattended modes when the command is one of the three,
     because the shell would run it; single quotes or a message file avoid it.
+- **Fourth review (a new reviewer with no earlier context, on the full diff at `a049b75`: FIX
+  FIRST, three blockers), and what changed** (core 0.15.4):
+  - *Blocker: a `)` or a redirect straight after a command's last word got past every rule.*
+    `(gh pr merge)`, `(cd ../wt && git push origin main)`, `gh pr ready>/dev/null`, `(rm -rf ~)`
+    and `(git clean -fd)` all passed; the last was a regression against main. In the views the
+    rules read, `)`, `<` and `>` now stand apart from the words beside them. A project's own
+    rules still see the command as typed.
+  - *Blocker: the `rm` rule had lost spellings main blocks:* `rm -rf ${HOME}` (the brace was
+    being blanked) and an `rm` indented with a tab. Both are back, and `/bin/rm` is read as `rm`.
+  - *Blocker: a `$'...'` string with an escaped apostrophe hid the rest of the line.* A commit
+    message like `$'feat: x\n\nDon\'t do y'` followed by a non-draft `gh pr create` passed in
+    auto mode. The parser knows that kind of quote. A line that ends in two backslashes no
+    longer swallows the next line (the parser now joins continuation lines itself).
+  - *A heredoc fed to a shell with a pipe after it was not judged* (`bash <<'EOF' 2>&1 | tail`).
+    The body now goes to the command that reads it and to each command after it on that line,
+    so `cat <<EOF | bash | tee log` is judged too.
+  - *A substitution over several lines of an unquoted heredoc* (a regression in the commit
+    before): every line of it is judged.
+  - *Speed:* the first test for `rm` and `push` matched any line containing those letters
+    (`out.push(`, `format`), so a 1,400-line file being written ran the hook past its 10 s
+    limit, and a timeout blocks. It now tests for the words without starting a process: 1,500
+    such lines take well under a second.
+  - *Switching to a protected branch and pushing in one command* passed in unattended modes,
+    because the branch is read before the command runs. Blocked now.
+  - *Smaller:* `gh api .../pulls/$PR/merge` with a variable is blocked; `gh pr create --help`
+    is allowed; a quoted git setting with a space (`git -c user.name="A B" push --force`) no
+    longer hides the push; a `.harness` that is itself a link gets no entry points written
+    through it.
+  - *A claim the code did not bear out:* the write-ups said all 12 guard blocks recorded in the
+    replay were fixed. Replayed, 10 are; both documents now say so.
+  - *Three runner behaviours had no test:* runs that leave no result fail the command, an audit
+    that cannot run marks the run contaminated, and a tree is removed as soon as it is graded.
+    Each has one now.
+  - Tests: `guards.sh` 349 checks, `evals.sh` 129, `evidence.sh` 66; 20 more mutations checked
+    (one survived at first: the speed check needed 1,500 lines to tell the two filters apart).
+  - **Changes to the lists above:** item 2 now also covers a switch and a push in one command
+    (still the guard's job alone). Item 8: `$'...'` strings are handled; the `case` pattern
+    inside `$( )` is not. Item 9: ordinary long scripts are fast again; one very long line is
+    still slow.
+  - **Listed, not fixed (fourth round):** (11) `git reset --hard`, `git clean -f` and
+    `git checkout .` are matched anywhere in the command, so a script that writes a file whose
+    text holds one of them is refused (2 of the 12 replay blocks). A heredoc given to python or
+    node may run what it holds, and the guard cannot tell a test file from a script, so these
+    three stay strict.

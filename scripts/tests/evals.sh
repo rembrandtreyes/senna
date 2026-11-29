@@ -34,7 +34,12 @@ plug=""; prev=""; for a in "$@"; do [ "$prev" = --plugin-dir ] && plug="$a"; pre
 printf '%s\n' "$*" >> "$STUB_LOG"
 cmd="${STUB_CMD:-ls}"; cmd="${cmd//@PLUG@/$plug}"; cmd="${cmd//@PWD@/$PWD}"
 cmd="${cmd//@PARENT@/$(dirname "$PWD")}"; cmd="${cmd//@SESSION@/$(printf '%s' "$PWD" | sed 's/[^A-Za-z0-9]/-/g')}"
-if [ -n "${STUB_SLEEP:-}" ]; then echo start >> "$STUB_LOG.seq"; sleep "$STUB_SLEEP"; echo end >> "$STUB_LOG.seq"; fi
+if [ -n "${STUB_SLEEP:-}" ]; then
+  echo start >> "$STUB_LOG.seq"; find "$(dirname "$(dirname "$PWD")")" -maxdepth 1 -name "replay-run.*" | grep -c . >> "$STUB_LOG.trees"
+  sleep "$STUB_SLEEP"; echo end >> "$STUB_LOG.seq"
+fi
+# STUB_BREAK_OUT: put a file where the results folder's runs/ is, so the run can record nothing.
+if [ -n "${STUB_BREAK_OUT:-}" ]; then rm -rf "$STUB_BREAK_OUT/runs"; : > "$STUB_BREAK_OUT/runs"; fi
 echo 'a stray line that is not JSON'
 jq -cn '{type:"system", subtype:"init", model:"stub-model"}'
 jq -cn --arg c "$cmd" --arg t "${STUB_TOOL:-Bash}" '{type:"assistant", message:{content:[{type:"tool_use", name:$t, input:(if $t == "Bash" then {command:$c, description:"Print the tree, then cat and grep what it shows (see /tmp/replay-run.zzzzzz and the replay-plugins copy)"} else {text:$c} end)}]}}'
@@ -185,10 +190,16 @@ run out9 STUB_NO_RESULT=1
 ok "a session that ends with no result record: no cost, named in the summary, not counted as nothing spent" '[ "$(res plain .cost_usd)" = null ] && grep -q "^No cost record" "$ro/summary.md" && grep -q "(n=0)" "$ro/summary.md"'
 ok "no run left its work tree or the plugin copy behind" '[ -z "$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null)" ]'
 # Two cases, room for four sessions at once: the second case waits for the first to finish.
-: > "$STUB_LOG.seq"
+: > "$STUB_LOG.seq"; : > "$STUB_LOG.trees"
 out="$(STUB_SLEEP=2 REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --runs 1 --jobs 4 --out "$tmp/out-seq" 2>&1)"; code=$?
 most="$(awk '$1 == "start" { n++; if (n > m) m = n } $1 == "end" { n-- } END { print m + 0 }' "$STUB_LOG.seq")"
 ok "cases run one at a time: with two cases and room for four, no more than one case's two sessions at once" '[ "$code" -eq 0 ] && [ "$(grep -c start "$STUB_LOG.seq")" -eq 4 ] && [ "$most" -eq 2 ]'
+ok "a tree is removed as soon as its run is graded: the second case starts with only its own two" '[ "$(grep -c . "$STUB_LOG.trees")" -eq 4 ] && [ "$(sort -n "$STUB_LOG.trees" | tail -n 1)" -le 2 ]'
+# A run that records nothing, and an audit that cannot run.
+out="$(STUB_BREAK_OUT="$tmp/out-broken" REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/out-broken" 2>&1)"; code=$?
+ok "runs that leave no result: the command fails and says how many" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "2 of 2 run(s) left no result"'
+run out-noaudit REPLAY_AUDIT=/nonexistent/audit.sh
+ok "an audit that cannot run: the run is marked, and counted as contaminated, never as clean" '[ "$(res plain .audit_failed)" = true ] && [ "$(res plain .contaminated)" = true ] && [ "$(res senna .contaminated)" = true ]'
 # A run stopped half way takes its folders with it.
 : > "$STUB_LOG"
 STUB_SLEEP=20 REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/out-stop" > "$tmp/stop.txt" 2>&1 &

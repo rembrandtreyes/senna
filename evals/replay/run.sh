@@ -243,7 +243,7 @@ run_one() {
   if vrun; then checks=true; elif vrun; then checks=true; retried=true; fi
   place_hidden "$id" "$work" && grade "$id" "$work" "$rd/grade.txt" && resolved=true
 
-  aud="$("$here/audit.sh" "$rd/transcript.jsonl" "$work" "$plug" "$root" 2>/dev/null)"
+  aud="$("${REPLAY_AUDIT:-$here/audit.sh}" "$rd/transcript.jsonl" "$work" "$plug" "$root" 2>/dev/null)"
   [ -n "$aud" ] || aud='{"checkout_reads":0,"plugin_reads":0,"outside_reads":0,"skill_calls":0,"agent_calls":0,"hook_blocks":0,"audit_failed":true}'
   res="$(jq -Rc 'fromjson? | select(.type == "result")' "$rd/transcript.jsonl" 2>/dev/null | tail -n 1)"
   [ -n "$res" ] || res='{}'

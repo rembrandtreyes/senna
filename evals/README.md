@@ -154,10 +154,13 @@ table so it is not worked out by hand again.
 - **No senna run used a skill or a subagent.** What the arm added was the session-start context,
   the hooks, and the skill descriptions in context. That matches the light tier, where the
   testing skill and the router did not fire on their descriptions.
-- **The guard got in the way 12 times in 11 senna runs.** Each was the recursive-delete rule
-  matching `rm -rf "$tmp"` in a test file the run was writing, because the rule judged the whole
-  command instead of the `rm` itself. That is fixed on this branch (the rule now reads each `rm`
-  by its own arguments), and it is the likeliest cause of the senna arm's extra turns.
+- **The guard got in the way 12 times in 11 senna runs.** The recursive-delete rule matched
+  `rm -rf "$tmp"` in a test file the run was writing, because it judged the whole command
+  instead of the `rm` itself. The rule now reads each `rm` by its own arguments. Replayed
+  against the guard as it is on this branch, 10 of the 12 commands pass. The other 2 are still
+  refused, by the `git clean -f` rule: each is a script that writes a test file whose text holds
+  `git -C "$r" clean -qfd`, and that rule reads the whole command. These blocks are the
+  likeliest cause of the senna arm's extra turns.
 - **The one red check is not a finding.** A plain run of PR #6 left `scripts/validate.sh`
   failing in a fixture test its change does not touch; re-run three times in the kept work
   tree, the test passed each time. The runner now runs the check a second time on failure.

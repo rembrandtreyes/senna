@@ -211,7 +211,8 @@ hold that:
 - The template's deny rules, which apply in every permission mode: force pushes, pushes that
   name a protected branch, `gh pr ready` and `gh pr merge`.
 - The Bash guard, in `parallel` and `auto` modes: the same, plus any `gh pr create` that doesn't
-  start with `--draft`, and a push made while a protected branch is checked out (the template
+  start with `--draft`, and a push made while a protected branch is checked out, or in the same
+  command as a switch to one (the template
   pre-allows `git push origin HEAD`, and no permission rule can tell which branch `HEAD` is).
   Permission rules can't express "without `--draft`" either: in a live run in Claude Code's
   auto permission mode with the template and no senna hooks, a non-draft `gh pr create` was let
