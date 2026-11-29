@@ -735,7 +735,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     cannot read the current-task pointer: a Stop hook that cannot tell what the task is lets
     the session end rather than hold it.
 - **Third review (the same two reviewers on the second-round fixes: evals PASS with two
-  should-fix items, hooks FIX FIRST on one blocker), and what changed** (core 0.15.2):
+  should-fix items, hooks FIX FIRST on one blocker, then PASS), and what changed** (core 0.15.3):
   - *Blocker: a comment could hide the commands after it from the pull-request rules.* An
     apostrophe in a `#` comment was read as an opening quote, and a `#` inside quoted text cut
     the rest of the command off (`bash -c "echo issue #5; gh pr merge 12"` passed in auto mode).
@@ -766,12 +766,20 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     `printf ... | grep -q x` fails when `grep` finds `x` and leaves before `printf` has written
     its last line. Every test's check helper now runs its check with `pipefail` off, the two
     older tests read all of their input, and one such pipe in `check-names.sh` is fixed.
-  - Tests: `guards.sh` 299 checks, `evals.sh` 126, `evidence.sh` 65; 19 more mutations checked
+  - *After the third review's verdicts (both PASS), its last findings:* a script fed to a
+    shell through a heredoc whose delimiter is not quoted is judged whole (a `$( )` in it used
+    to split the body, and the piece after it could pass as text); the `-C` rewrite does not
+    cross a substitution; `git rm` is exempt from the `rm` rule only with `--cached`. This last
+    commit was mutation-checked but not re-reviewed.
+  - Tests: `guards.sh` 308 checks, `evals.sh` 126, `evidence.sh` 65; 23 more mutations checked
     (two survived at first and are caught by two added cases).
   - **Listed, not fixed (third round):** (8) The parsed view is a small parser, not a shell: a
     `case` pattern's `)` inside `$( )`, `$'...'` strings and backticks nested in backticks can
-    put it out of step. When that happens it reads more text as commands, which can block a
-    harmless command; the unclosed-quote check keeps it from reading less. (9) The parser
+    put it out of step. Mostly it then reads more text as commands, which can block a
+    harmless command, but it can also read less: `echo "$(case $x in a) gh pr merge 12;; esac)"`
+    passes in auto mode, because the pattern's `)` ends the substitution early. A case
+    statement inside a substitution inside quotes is not a shape an agent writes, and a fix
+    that guesses at `case` risks a worse miss, so it stays listed. (9) The parser
     builds its view one character at a time: a single line of 300 KB took 1.6 s here, and
     macOS's awk is not measured on a line that long. A long script of ordinary lines is fast
     (300 lines well under a second). (10) A commit message that puts a command in backticks

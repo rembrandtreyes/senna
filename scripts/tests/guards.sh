@@ -307,6 +307,12 @@ blocked "auto: a merge in backticks inside double quotes" 'echo "status: `gh pr 
 allowed "auto: backticks in single quotes are text" "git commit -m 'use \`gh pr merge\` by hand'" auto
 blocked "auto: a substitution in a heredoc whose delimiter is not quoted" $'cat <<EOF\n$(gh pr merge 12)\nEOF' auto
 allowed "auto: the same text under a quoted delimiter is text" $'cat > notes.md <<\'EOF\'\n$(gh pr merge 12)\nEOF' auto
+blocked "auto: a script fed to bash by an unquoted heredoc, a merge after a substitution" $'bash <<EOF\nbranch=$(git branch --show-current)\ngh pr merge 12\nEOF' auto
+blocked "auto: the same through ssh" $'ssh build <<EOF\ncd $(cat DEPLOY_DIR)\ngh pr ready 12\nEOF' auto
+blocked "auto: a heredoc piped to bash" $'cat <<EOF | bash\nv=$(cat VERSION)\ngh pr create --title "v$v" --body x\nEOF' auto
+allowed "auto: a file written from an unquoted heredoc that names the command" $'cat > notes.md <<EOF\nBuilt $(date): gh pr merge is the owner\'s to run.\nEOF' auto
+blocked "auto: a merge in backticks in an unquoted heredoc, with text around it" $'cat > notes.md <<EOF\nstate: `gh pr merge 12` (done)\nEOF' auto
+blocked "auto: a merge in a substitution in an unquoted heredoc, after another one" $'cat > notes.md <<EOF\nBuilt $(date) by $(gh pr merge 12 && whoami)\nEOF' auto
 allowed "auto: a commit body in a heredoc inside a substitution, with an odd quote and parentheses" $'git commit -m "$(cat <<\'EOF\'\nthe 27" display note (see docs) and why gh pr merge is refused\nEOF\n)"' auto
 allowed "auto: arithmetic is not a substitution" 'echo $((1 + 2)) && gh pr view 12' auto
 blocked "auto: a substitution that never closes is judged line by line" $'echo "$(date\ngh pr merge 12' auto
@@ -315,9 +321,12 @@ blocked "auto: two commands in backticks inside double quotes" 'x="`echo a; gh p
 # The -C rewrite must not pair a closing quote with the next opening one.
 blocked "a force push after a quoted string that ends in -C" 'echo "use -C " && git push --force origin "x"'
 blocked "a force push from a quoted folder with a space" 'git -C "my repo" push --force'
+blocked "a force push from a quoted folder named with a variable and a space" 'git -C "$HOME/my repo" push --force'
+blocked "auto: a substitution between a quoted -C and the next quote" 'echo "a -C " $(gh pr merge 12) "b"' auto
 # rm straight after a parenthesis; git rm is not rm.
 blocked "rm -rf ~ in a subshell" '(rm -rf ~; echo done)'
 allowed "git rm -r --cached ." 'git rm -r --cached .'
+blocked "git rm -rf . (it deletes the files, uncommitted changes with them)" 'git rm -rf .'
 blocked "git rm, then a real rm -rf of the folder" 'git rm -r --cached . && rm -rf .'
 # The hook has ten seconds and fails closed, so a long script must not run it out of time.
 long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"

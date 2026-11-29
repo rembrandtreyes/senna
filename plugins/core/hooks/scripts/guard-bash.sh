@@ -36,7 +36,8 @@ block() {
 #        command (its newlines and ; & | become spaces), and so does a heredoc body. A command
 #        substitution, $( ) or backticks, is a command of its own and comes out on its own line,
 #        with its own quotes, so `echo "$(gh pr merge 1)"` is judged and a commit message that
-#        only names the command is not. A # comment is cut off as text of its own; what follows
+#        only names the command is not. A heredoc body stays whole with its command, so a script
+#        fed to a shell is judged whole. A # comment is cut off as text of its own; what follows
 #        it on the line is still split at ; & |, so nothing after a separator hides behind one.
 #        A quote, substitution or heredoc that never closes is not trusted: the lines it would
 #        have swallowed are also printed one by one, so they are judged as commands.
@@ -44,14 +45,31 @@ block() {
 bsnl="\\"$'\n'
 flat="${cmd//"$bsnl"/ }"
 # A quoted directory after -C may hold spaces; it becomes one word before the quotes go. A
-# "directory" with ; & | in it is two quoted strings with a command between them, and is left.
-dirq() { sed -E -e 's/-C[[:space:]]+"[^";&|]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^';&|]*'/-C QUOTED_DIR/g"; }
+# "directory" with ; & | or a substitution in it is two quoted strings with a command between
+# them, and is left as it is.
+dirq() { sed -E -e 's/-C[[:space:]]+"([^";&|$`]|\$[^(])*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^';&|]*'/-C QUOTED_DIR/g"; }
 strip() { dirq | tr -d "\"'" | tr -s ' '; }
 c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip) "
 cl=" $(printf '%s' "$flat" | strip | tr '\n' ';') "
 clj=" $(printf '%s\n' "$flat" | dirq | awk '
   function emit(s) { if (s ~ /[^ \t;]/) print s }
   function push(t) { b[d] = b[d] " "; d++; q[d] = 0; b[d] = ""; pc[d] = 0; ty[d] = t }
+  # subs <heredoc line> : what is inside each $( ) and each pair of backticks, kept in extra[]
+  function subs(s,   i, n, dep, st, c, r) {
+    n = length(s)
+    for (i = 1; i <= n; i++) {
+      c = substr(s, i, 1)
+      if (c == "$" && substr(s, i + 1, 1) == "(") {
+        st = i + 2; dep = 1
+        for (i = st; i <= n && dep > 0; i++) { c = substr(s, i, 1); if (c == "(") dep++; else if (c == ")") dep-- }
+        extra[++ne] = (dep == 0) ? substr(s, st, i - 1 - st) : substr(s, st); i--
+      } else if (c == "`") {
+        st = i + 1; r = index(substr(s, st), "`")
+        if (r == 0) { extra[++ne] = substr(s, st); return }
+        extra[++ne] = substr(s, st, r - 1); i = st + r - 1
+      }
+    }
+  }
   { L[NR] = $0 }
   END {
     # d: how deep in command substitutions. Per level: q quote state (0 none, 1 double, 2
@@ -63,10 +81,12 @@ clj=" $(printf '%s\n' "$flat" | dirq | awk '
       if (hd != "") {
         t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
         if (t == hd) { hd = ""; continue }
-        # A heredoc body is text. Where its delimiter is not quoted the shell still runs the
-        # substitutions in it, so each starts a piece that is judged.
-        gsub(/[;&|]/, " ", line)
-        if (hdq) gsub(/\$\(|`/, " ", line); else gsub(/\$\(|`/, ";", line)
+        # A heredoc body is text of the command it is given to, and stays whole: if that command
+        # is a shell, the whole body is judged with it. Where the delimiter is not quoted the
+        # shell also runs the substitutions in the body, so each of those is judged as a
+        # command of its own.
+        if (!hdq && line ~ /\$\(|`/) subs(line)
+        gsub(/[;&|]/, " ", line); gsub(/\$\(|`/, " ", line)
         b[d] = b[d] " " line; continue
       }
       if (d == 0 && q[0] == 0) { emit(b[0]); b[0] = ""; start = n }
@@ -118,6 +138,7 @@ clj=" $(printf '%s\n' "$flat" | dirq | awk '
     }
     open = (hd != "" || d > 0 || q[0] != 0)
     for (; d >= 0; d--) emit(b[d])
+    for (j = 1; j <= ne; j++) print extra[j]
     if (open) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
   }' | tr '\n' ';' | tr -d "\"'" | tr -s ' ') "
 
@@ -158,10 +179,11 @@ while IFS= read -r seg; do
   # Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
   # without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Only rm's own
   # arguments count, so `find . -exec rm -rf {} +` is not judged by find's dot.
-  # `git rm` takes files out of the index and the work tree, where git can bring them back.
+  # `git rm --cached` only takes files out of the index. Without --cached it deletes them, with
+  # any uncommitted change in them, so it is judged like rm.
   case "$seg" in *" rm "*)
     rp=" ${seg#* rm }"
-    if ! has_re "$seg" "[[:space:]]${GIT}rm[[:space:]]" && has_re "$rp" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
+    if ! { has_re "$seg" "[[:space:]]${GIT}rm[[:space:]]" && has_re "$seg" '[[:space:]]--cached([[:space:]]|$)'; } && has_re "$rp" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
        && has_re "$rp" '[[:space:]]((~|\$HOME|\$\{HOME\}|\.\.|\.)(/\*?)?|/\*?|\*)([[:space:]]|$)'; then
       block "recursive delete of root/home/parent/current dir or a wildcard"
     fi ;;
