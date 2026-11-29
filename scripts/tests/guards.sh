@@ -127,6 +127,83 @@ ok "injected publish in auto mode: blocked" '[ "$code" -eq 2 ]'
 bash_guard "git push --force"
 ok "a tool call's message is unchanged" 'printf "%s" "$err" | grep -q "ask the user to run it themselves" && ! printf "%s" "$err" | grep -q "injects as it loads"'
 
+# ---- Unattended runs open a draft PR and nothing more (D4) ----------------------------------
+for mode in auto parallel; do
+  allowed "$mode: draft PR, --draft first" "gh pr create --draft --title x --body-file /tmp/b.md" "$mode"
+  allowed "$mode: draft PR, short flag" "gh pr create -d --fill" "$mode"
+  blocked "$mode: PR with no --draft" 'gh pr create --title "add x" --body "y"' "$mode"
+  blocked "$mode: bare gh pr create" "gh pr create" "$mode"
+  blocked "$mode: --draft after another flag" 'gh pr create --title "x" --draft' "$mode"
+  blocked "$mode: --draft only inside the body" 'gh pr create --body "opened with --draft" --title x' "$mode"
+  blocked "$mode: --draft=false" "gh pr create --draft=false --fill" "$mode"
+  blocked "$mode: gh -R repo pr create" "gh -R o/r pr create --fill" "$mode"
+  blocked "$mode: after another command" "git push -u origin HEAD && gh pr create --fill" "$mode"
+  blocked "$mode: gh pr ready" "gh pr ready 12" "$mode"
+  blocked "$mode: gh --repo o/r pr ready" "gh --repo o/r pr ready 12" "$mode"
+  allowed "$mode: gh pr ready --undo (back to draft)" "gh pr ready 12 --undo" "$mode"
+  blocked "$mode: gh pr merge" "gh pr merge 12 --squash" "$mode"
+  blocked "$mode: ready through GraphQL" "gh api graphql -f query='mutation { markPullRequestReadyForReview(input: {pullRequestId: \"x\"}) { clientMutationId } }'" "$mode"
+  blocked "$mode: non-draft PR through the REST API" "gh api repos/o/r/pulls -f title=x -f head=b -f base=main" "$mode"
+  allowed "$mode: draft PR through the REST API" "gh api repos/o/r/pulls -f title=x -f head=b -f base=main -F draft=true" "$mode"
+  allowed "$mode: listing PRs through the API" "gh api repos/o/r/pulls" "$mode"
+  blocked "$mode: merge through the REST API" "gh api repos/o/r/pulls/3/merge -X PUT" "$mode"
+  allowed "$mode: reading a PR" "gh pr view 12 --json state && gh pr checks 12" "$mode"
+  blocked "$mode: push to refs/heads/main" "git push origin HEAD:refs/heads/main" "$mode"
+  allowed "$mode: push to a branch that only starts like one" "git push origin refs/heads/main-fix" "$mode"
+done
+bash_guard "gh pr create --fill" auto
+ok "the block says how to do it right" 'printf "%s" "$err" | grep -q "gh pr create --draft"'
+allowed "interactive: a ready PR is the user's call" 'gh pr create --title "x"'
+allowed "interactive: gh pr ready" "gh pr ready 12"
+
+# The unattended settings template. Claude Code matches the rules; this mirrors its documented
+# matching (a * is any text, :* is a trailing " *" that also matches the bare command) to check
+# the rules say what they should. scripts/tests/live/unattended.sh checks them in a real session.
+T="$core/../../templates/settings.local.auto.json"
+rule_matches() {
+  local pat="${1#Bash(}"; pat="${pat%)}"
+  case "$pat" in *':*') pat="${pat%:\*}"; [ "$2" = "$pat" ] && return 0; pat="$pat *" ;; esac
+  # shellcheck disable=SC2254  # the rule is a glob on purpose
+  case "$2" in $pat) return 0 ;; esac
+  return 1
+}
+in_list() { local rule; while IFS= read -r rule; do case "$rule" in 'Bash('*) rule_matches "$rule" "$2" && return 0 ;; esac; done < <(jq -r ".permissions.$1[]" "$T"); return 1; }
+# (ok evals its check inside itself, where $1 is the label, so the command goes in a variable)
+denied() { tc="$1"; ok "template denies: $1" 'in_list deny "$tc"'; }
+runs() { tc="$1"; ok "template allows without asking: $1" 'in_list allow "$tc" && ! in_list deny "$tc"'; }
+asks() { tc="$1"; ok "template neither allows nor denies (so it prompts): $1" '! in_list allow "$tc" && ! in_list deny "$tc"'; }
+denied "git push --force"
+denied "git push --force-with-lease origin feat/x"
+denied "git push origin feat/x --force"
+denied "git push -f"
+denied "git push -u origin feat/x -f"
+denied "git push origin +feat/x"
+for b in main master production release; do
+  denied "git push origin $b"
+  denied "git push origin $b --tags"
+  denied "git push origin HEAD:$b"
+  denied "git push -u origin HEAD:refs/heads/$b"
+done
+denied "gh pr ready 12"
+denied "gh pr merge 12 --squash"
+denied "gh -R o/r pr ready 12"
+runs "git push -u origin HEAD"
+runs "git push origin HEAD"
+runs "gh pr create --draft --title x --body-file /tmp/b.md"
+runs "gh pr create --draft"
+runs "gh pr view 12"
+asks "gh pr create --title x"
+asks "gh pr create"
+asks "gh pr create --fill --draft"
+asks "git push origin feat/maintenance"
+asks "git push origin feat/x --follow-tags"
+ok "template: no rule allows a non-draft gh pr create" '! jq -r ".permissions.allow[]" "$T" | grep -E "gh pr create" | grep -vq -- "--draft"'
+ok "template: still denies .env reads" 'jq -e ".permissions.deny | index(\"Read(./.env)\") and index(\"Read(./.env.*)\")" "$T" >/dev/null'
+ok "template: puts the harness in auto mode, so the guard's unattended rules apply" '[ "$(jq -r .env.HARNESS_MODE "$T")" = auto ]'
+S="$core/commands/send-it.md"
+ok "/send-it: opens the PR as a draft, --draft first" 'grep -q "gh pr create --draft" "$S" && ! grep -E "gh pr create" "$S" | grep -vq -- "--draft"'
+ok "/send-it: unattended only once the task is complete" 'grep -q "only once the task is complete" "$S" && grep -q "push$" "$S" && grep -q "nothing and open nothing" "$S"'
+
 # hooks.json: a guard that crashes, is missing or times out blocks the call; no other hook does.
 H="$core/hooks/hooks.json"
 ok "hooks.json: guard-bash runs on PreSkillShellCommand, for Bash, failing closed" '[ "$(jq -r ".hooks.PreSkillShellCommand[] | select(.matcher | test(\"(^|\\\\|)Bash(\\\\||$)\")) | .hooks[] | select(.command | test(\"guard-bash\\\\.sh\")) | .onFailure" "$H")" = block ]'

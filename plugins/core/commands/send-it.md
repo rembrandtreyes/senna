@@ -27,11 +27,18 @@ Send the current task (`.harness/current-task`) to review as a pull request. Not
 5. Update the task file (tick the acceptance criteria, set `Status: review`, add a log line) and
    commit it. Status changes only now: the review gate asks for a review as soon as a task is
    in review, which would cut into the steps above.
-6. Push and open the PR (`gh pr create`) with the description.
+6. Push the feature branch (`git push -u origin HEAD`) and open the PR as a **draft**:
+   `gh pr create --draft --title "<title>" --body-file <file>`, with `--draft` straight after
+   `create`. Always a draft: I read it and mark it ready myself. Never run `gh pr ready` or
+   `gh pr merge`.
    - **Interactive:** show me the branch and the PR description, and wait for my OK first.
-   - **Parallel or auto:** push the feature branch (`git push -u origin HEAD`) and open the PR
-     without asking. If the push or `gh` is refused (permissions, no remote, not signed in),
-     stop and report the branch and the PR description instead of working around it.
+   - **Parallel or auto:** open the draft without asking, and only once the task is complete:
+     steps 1 to 5 done, checks green, and the reviewer reporting no blockers. If anything is
+     unfinished (a failing check, an open blocker, an acceptance criterion not met), push
+     nothing and open nothing; stop and report what is left. If the push or `gh` is refused
+     (permissions, no remote, not signed in), stop and report the branch and the PR description
+     instead of working around it.
 7. Never push to a protected branch (main, master, production, release, or
-   `HARNESS_PROTECTED_BRANCHES`). In parallel and auto modes the guard blocks it and any force
-   push; in interactive mode it only blocks force pushes, so the rule is yours to keep.
+   `HARNESS_PROTECTED_BRANCHES`). In parallel and auto modes the guard blocks that, any force
+   push, a PR that is not a draft, `gh pr ready` and `gh pr merge`; in interactive mode it only
+   blocks force pushes, so the rest is yours to keep.

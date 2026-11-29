@@ -53,7 +53,7 @@ if [ -n "$pushes" ]; then
     ms '(--force([[:space:]=]|$)|[[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|[[:space:]]\+[^[:space:]]+)' \
       && block "force push (use --force-with-lease on your own feature branch if you must)"
     for b in $prot; do
-      if ms "[[:space:]:]${b}([[:space:]]|$)"; then
+      if ms "([[:space:]:]|refs/heads/)${b}([[:space:]]|$)"; then
         if ms '--force-with-lease' || is_strict; then block "push to protected branch '$b'"; fi
       fi
       if [ "$cur" = "$b" ] && is_strict; then block "pushing while on protected branch '$b' in $(harness_mode) mode"; fi
@@ -81,6 +81,39 @@ if is_strict; then
   m '(npm|pnpm|yarn|bun)[[:space:]]+(npm[[:space:]]+)?publish|cargo[[:space:]]+publish|eas[[:space:]]+(submit|update)|gh[[:space:]]+release[[:space:]]+create' \
     && block "publishing/releasing in $(harness_mode) mode"
   m '(DROP|TRUNCATE)[[:space:]]+(TABLE|DATABASE|SCHEMA)' && block "destructive SQL in $(harness_mode) mode"
+
+  # Pull requests: an unattended run may open a draft and nothing more. The user reads the draft
+  # and marks it ready. `--draft` has to come straight after `create`, so the check can't be
+  # fooled by the word appearing in a title or body, and it matches the template's allow rule.
+  gh='gh([[:space:]]+(-R|--repo)[[:space:]=]+[^[:space:]]+)?[[:space:]]+pr[[:space:]]+'
+  creates="$(printf '%s' "$c" | grep -Eo -- "${gh}(create|new)([[:space:]]+[^[:space:];&|]+)?")"
+  if [ -n "$creates" ]; then
+    while IFS= read -r seg; do
+      printf '%s' "$seg" | grep -Eq -- '[[:space:]](create|new)[[:space:]]+(--draft|-d)$' \
+        || block "opening a pull request that is not a draft in $(harness_mode) mode. Use 'gh pr create --draft ...' with --draft first; the user marks it ready"
+    done <<CREATES
+$creates
+CREATES
+  fi
+  readies="$(printf '%s' "$c" | grep -Eo -- "${gh}ready[^;&|]*")"
+  if [ -n "$readies" ]; then
+    while IFS= read -r seg; do
+      printf '%s' "$seg" | grep -Eq -- '[[:space:]]--undo([[:space:]]|$)' \
+        || block "marking a pull request ready for review in $(harness_mode) mode (the user does that after reading the draft)"
+    done <<READIES
+$readies
+READIES
+  fi
+  m "${gh}merge([[:space:]]|$)" && block "merging a pull request in $(harness_mode) mode"
+  # The same three through the API.
+  m 'markPullRequestReadyForReview|mergePullRequest|enablePullRequestAutoMerge' \
+    && block "marking ready or merging a pull request through the API in $(harness_mode) mode"
+  if m 'gh[[:space:]]+api[[:space:]][^;&|]*/pulls([[:space:]"'"'"'?]|$)' \
+     && m 'gh[[:space:]]+api[[:space:]][^;&|]*(-X[[:space:]]*POST|--method[[:space:]=]+POST|[[:space:]](-f|-F|--field|--raw-field|--input)[[:space:]=])' \
+     && ! m 'gh[[:space:]]+api[[:space:]][^;&|]*draft=true'; then
+    block "opening a pull request that is not a draft through the API in $(harness_mode) mode (send draft=true)"
+  fi
+  m 'gh[[:space:]]+api[[:space:]][^;&|]*/pulls/[0-9]+/merge' && block "merging a pull request through the API in $(harness_mode) mode"
 fi
 
 # Project and user extensions. A regex grep can't read blocks too: a rule that can't be evaluated

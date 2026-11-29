@@ -460,7 +460,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
   blocks in those two hooks only).
 - [x] 3. D3: `guard-bash` also runs on `PreSkillShellCommand`; the plugin manifest declares the
   minimum Claude Code version that needs.
-- [ ] 4. D4: the unattended template denies force pushes, protected-branch pushes and
+- [x] 4. D4: the unattended template denies force pushes, protected-branch pushes and
   `gh pr ready`, and allows `gh pr create` only with `--draft`; in parallel and auto modes
   `guard-bash` blocks a non-draft `gh pr create` and `gh pr ready`; `/send-it` opens the draft
   only after its checks and review pass.
@@ -506,3 +506,17 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   checks, four more mutations caught). Live on 2.1.332: a project skill injecting
   `echo git push --force origin main` got `[not run: blocked by hook: ...]` with core loaded and
   ran with no plugin.
+- **4 (D4, core 0.12.0):** `templates/settings.local.auto.json` sets `HARNESS_MODE=auto`, allows
+  `gh pr create --draft:*` only, and denies force pushes, pushes to main, master, production or
+  release (plain, `HEAD:main`, `refs/heads/main`), `gh pr ready` and `gh pr merge`. In parallel
+  and auto modes `guard-bash.sh` blocks a `gh pr create` that doesn't start with `--draft` or
+  `-d` (so the word in a title or body can't pass), `gh pr ready` (not `--undo`), `gh pr merge`,
+  and the same three through `gh api`; it also now sees `refs/heads/<protected>`. `/send-it`
+  step 6 opens a draft, with `--draft` first, and in unattended modes only once checks and the
+  review have passed. Test: `scripts/tests/guards.sh` (145 checks, 14 more mutations caught).
+  Live on 2.1.332, `scripts/tests/live/unattended.sh`, three sessions: with core loaded the guard
+  refused `gh pr ready`, a force push and a non-draft `gh pr create` in manual and auto
+  permission modes; with the template and no senna hooks, the deny rules refused the first two
+  and **the non-draft `gh pr create` ran** (it failed only for lack of a remote). The guard is
+  what keeps PRs as drafts; the template alone can't. Not covered: a PR opened through an MCP
+  GitHub tool, which no Bash guard sees.

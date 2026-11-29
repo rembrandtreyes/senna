@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.11.2"
+      "version": "0.12.0"
     },
     {
       "name": "lang-ts",

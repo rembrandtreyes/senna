@@ -163,8 +163,8 @@ The full planning design is in [docs/planning-pipeline.md](docs/planning-pipelin
 | Mode | Set by | Edit hooks | Stop hooks | Extra guards |
 |---|---|---|---|---|
 | `interactive` (default) | nothing | format + lint | typecheck/build only, blocks once | — |
-| `parallel` | `worktree.sh` writes `.harness/mode` | same | + tests, up to 3 retries | progress log, no push from main, no publish/sudo |
-| `auto` | `HARNESS_MODE=auto claude` | same | + tests, up to 3 retries | same as parallel |
+| `parallel` | `worktree.sh` writes `.harness/mode` | same | + tests, up to 3 retries | progress log, no push from main, no publish/sudo, draft PRs only (no `gh pr ready` or merge) |
+| `auto` | `HARNESS_MODE=auto claude`, or the unattended settings template | same | + tests, up to 3 retries | same as parallel |
 
 Stop hooks only run for languages whose files actually changed, so a TS-only change never waits
 on `cargo test`. In every mode they also ask once when source files changed and no test did
@@ -186,8 +186,21 @@ or why it didn't.
 
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
-It lets `/send-it` push the current feature branch (`git push -u origin HEAD`) and open a PR; the
-guard still blocks force pushes and pushes to protected branches. Set
+It sets `HARNESS_MODE=auto` and lets `/send-it` push the current feature branch
+(`git push -u origin HEAD`) and open a **draft** PR (`gh pr create --draft ...`), once the task
+is complete. You read the draft and mark it ready; an unattended run never does. Two layers
+hold that:
+- The template's deny rules, which apply in every permission mode: force pushes, pushes to a
+  protected branch, `gh pr ready` and `gh pr merge`.
+- The Bash guard, in `parallel` and `auto` modes: the same, plus any `gh pr create` that doesn't
+  start with `--draft`. Permission rules can't express "without `--draft`", and in a live run in
+  Claude Code's auto permission mode with the template and no senna hooks, a non-draft
+  `gh pr create` was let through. So the guard is the layer that keeps PRs as drafts; where
+  senna's hooks don't run (a cloud session, a managed-hooks lock), only the deny rules remain.
+
+Claude Code's auto permission mode drops allow rules for package-manager run commands
+(`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`
+stay. `scripts/tests/live/unattended.sh` re-checks all of this in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
 ## Make it yours
