@@ -153,6 +153,7 @@ LIST
   retire)
     id="${1:-}"; why="${2:-}"
     [ -n "$id" ] && [ -n "$why" ] || die "usage: retire <id> \"<why>\""
+    case "$id" in RULE-*[!0-9]*|RULE-) die "no such rule: $id" ;; RULE-*) ;; *) die "no such rule: $id" ;; esac
     f="$R/$id.md"
     [ -f "$f" ] || die "no such rule: $id"
     line="Status: retired $(date -u +%Y-%m-%d): $(printf '%s' "$why" | tr '\n' ' ')"

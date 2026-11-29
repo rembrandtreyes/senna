@@ -98,6 +98,27 @@ for bad in 'tenancy: (unclosed' 'no colon here' ': src/' 'two words: src/' 'empt
   ok "a line that cannot be used ($bad): high, and the line is named" '[ "$code" -eq 0 ] && line "tier: high" && has "unreadable: .harness/checks/risk-paths.txt line 2"'
 done
 rm -rf "$r/.harness"
+# the project's checks are part of what decides: a change to a tracked one is high, and a "not:"
+# line cannot take that away
+g checkout -q -f main && { g branch -q -D feat 2>/dev/null; g clean -q -fdx; }
+mkdir -p "$r/.harness/checks" && printf 'tenancy: (^|/)tenants/\n' > "$r/.harness/checks/risk-paths.txt" && printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh" &&
+  g add -f .harness/checks && commit "the project's checks"
+g checkout -q -b feat; printf 'export const b = 1\n' >> "$r/src/a.ts"
+T
+ok "tracked checks, untouched: an ordinary change is still standard" 'has "tier: standard (1 file(s) changed"'
+printf 'not: .\n' >> "$r/.harness/checks/risk-paths.txt"
+T
+ok "a change to the risk list is itself high, even when the change is a not: line for everything" 'line "tier: high" && line "agents: .harness/checks/risk-paths.txt"'
+g checkout -q -- .harness/checks/risk-paths.txt; printf 'exit 0 # no checks\n' >> "$r/.harness/checks/ts-stop.sh"; commit "quieter checks"
+T
+ok "so is a committed change to a check override" 'line "tier: high" && line "agents: .harness/checks/ts-stop.sh"'
+g checkout -q -f main; T main feat
+ok "and in base-and-head mode" 'line "tier: high" && line "agents: .harness/checks/ts-stop.sh"'
+rm -rf "$r/.harness" && commit "checks kept local again"
+change src/auth/login.ts; mkdir -p "$r/.harness/checks" && printf 'not: (^|/)auth/\n' > "$r/.harness/checks/risk-paths.txt"
+T
+ok "a list git does not track is the user's own: it is in force, and is not a change" 'has "tier: standard"'
+rm -rf "$r/.harness"
 
 # ---- Two commits instead of the work tree (a PR that is not checked out) ---------------------------
 change src/a.ts; commit plain; plain="$(g rev-parse HEAD)"

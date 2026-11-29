@@ -1086,6 +1086,11 @@ measurement on record):
     best-practices and the security-auditor on the high one; `/vet full`, a security focus, or
     no answer from the script all mean high. Before this, `/send-it` always sent the
     security-auditor, so an ordinary change now costs one subagent less.
+  - **The checks guard themselves** (added after the first commit of this item, core 0.19.1):
+    a change to a tracked file under `.harness/checks/` is high, the risk list included, and a
+    `not:` line cannot hide it. Without this, one `not: .` line in the same change would have
+    switched the high tier off. A list git does not track is the user's own and is in force
+    as it stands.
   - **Verdicts store the change's `git patch-id`** (fifth field of the verdict file,
     `patch:<id>`, or `patch:-` with no change to measure; PRD and spec verdicts carry none).
     New helpers in `shared/common.sh`: `work_index` (the scratch index `tree_hash` already
@@ -1099,9 +1104,9 @@ measurement on record):
       as it was.
   - Plugins that carry `common.sh` were bumped with it (plan 0.13.1, lang-ts 0.2.8, lang-go
     0.2.6, lang-rust 0.2.6, lang-template 0.2.5, decision-log 0.1.5).
-  - Test: `scripts/tests/risk-tier.sh` (122 checks: every default pattern with a path of its
+  - Test: `scripts/tests/risk-tier.sh` (127 checks: every default pattern with a path of its
     own, names that only look risky, the project list, base-and-head mode, the recorder and
-    the gate). Mutation-checked: 102 caught of 102 kept, after a first pass in which 12
+    the gate). Mutation-checked: 108 caught of 108 kept, after a first pass in which 12
     survived. Those led to four new checks, three redundant lines removed, and one real fix
     (a PASS recorded when there was no change used to cover a risky change made later). One
     mutation is equivalent and was dropped (`git diff --cached` against a scratch index that
@@ -1147,9 +1152,9 @@ measurement on record):
     last answer in the project's newest transcript and hands it to `rules.sh due`, which
     speaks once per model. The notice therefore comes one session after the change, and it
     reads a transcript format that is not documented.
-  - Test: `scripts/tests/rules.sh` (76 checks, against a stand-in for `claude` that refuses to
-    answer unless it is started isolated; 60 of 60 mutations caught after four checks were
-    added). Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
+  - Test: `scripts/tests/rules.sh` (77 checks, against a stand-in for `claude` that refuses to
+    answer unless it is started isolated; 61 of 61 mutations caught after four checks were
+    added). `retire` takes a rule id only, never a path. Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
     command was kept (0 of 1 without it) and "imperative commit subjects" came back `delete?`
     (2 of 2 without it), for $0.06 in all.
   - **What the first live replay says about cost:** a no-tools run is about $0.02 to $0.07,

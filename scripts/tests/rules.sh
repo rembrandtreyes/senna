@@ -87,6 +87,10 @@ RS retire RULE-021
 ok "retire needs a reason" '[ "$code" -eq 2 ] && grep -q "^Status: active" "$RD/RULE-021.md"'
 RS retire RULE-099 "why"
 ok "retire: an unknown rule is an error" '[ "$code" -eq 2 ] && has "no such rule"'
+printf 'Status: active\n' > "$r/.harness/elsewhere.md"
+RS retire "../elsewhere" "why"
+ok "retire: only a rule id is taken, never a path" '[ "$code" -eq 2 ] && grep -q "^Status: active$" "$r/.harness/elsewhere.md"'
+rm -f "$r/.harness/elsewhere.md"
 RS retire RULE-021 "the model does it unprompted (2/2)"
 ok "retire: the status line says retired, when and why, and nothing else changes" '[ "$code" -eq 0 ] && grep -qE "^Status: retired [0-9]{4}-[0-9]{2}-[0-9]{2}: the model does it unprompted \(2/2\)$" "$RD/RULE-021.md" && [ "$(grep -c "^Status:" "$RD/RULE-021.md")" = 1 ] && grep -q "^Why: because" "$RD/RULE-021.md" && [ -f "$RD/RULE-021.md" ]'
 RS list

@@ -251,7 +251,8 @@ of path patterns: auth, payments, migrations, CI, and agent settings (`.claude/s
 `.mcp.json`, `hooks/hooks.json`, `.claude-plugin/`). Your project adds to it or takes paths
 off it in `.harness/checks/risk-paths.txt`, one `<category>: <regex>` or `not: <regex>` per
 line (case-insensitive, on the path from the repo root); a line it cannot read makes the answer
-high. `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add
+high. A change to a tracked file under `.harness/checks/` is always high, the list itself
+included, and no `not:` line can take that away. `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add
 best-practices and the security-auditor on the high one (`/vet full` forces it).
 The verdict recorder stores the change's `git patch-id` with each verdict on code. The review
 gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is no
