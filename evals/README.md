@@ -55,6 +55,11 @@ evals/replay/run.sh --jobs 4         # 5 cases x 2 arms x 3 runs = 30 sessions
 evals/replay/run.sh --cases pr-07-ts-typecheck-config --runs 1   # one case, one run per arm
 ```
 
+A case may name what its PR's tests assume about the machine (`REQUIRES=` in `case.env`). Two do:
+the tests PRs #5 and #6 shipped expect `mkdir` to say "File exists", which GNU and BSD `mkdir` do
+and one CI image's does not. Where a requirement is not met the self-test skips the case and says
+why, and a real run refuses it, because even the real PR would be graded unresolved there.
+
 What each run records (`runs.jsonl`, summarized in `summary.md`):
 
 | Field | Meaning |

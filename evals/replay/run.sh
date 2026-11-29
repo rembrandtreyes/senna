@@ -96,6 +96,27 @@ grade() {
   done
   return $rc
 }
+# unmet <case> : the first thing in the case's REQUIRES that this machine does not offer, if any.
+# A requirement names something the PR's own tests assume about the machine, so that where it
+# does not hold the case is left out instead of being graded wrongly. REPLAY_UNMET lists
+# requirements to treat as unmet (used by the fixture test).
+unmet() {
+  local q d m
+  for q in $(cfg "$1" REQUIRES); do
+    case " ${REPLAY_UNMET:-} " in *" $q "*) echo "$q"; return 0 ;; esac
+    case "$q" in
+      mkdir-file-exists)
+        # The tests PR #5 and #6 shipped expect mkdir to say "File exists" for a path that is a
+        # file. GNU and BSD mkdir do; one CI image's does not.
+        d="$(mktemp -d "${TMPDIR:-/tmp}/replay-probe.XXXXXX")" || { echo "$q"; return 0; }
+        : > "$d/x"
+        m="$(LC_ALL=C mkdir -p "$d/x" 2>&1)"; rm -rf "$d"
+        case "$m" in *"File exists"*) ;; *) echo "$q"; return 0 ;; esac ;;
+      *) echo "$q (unknown requirement)"; return 0 ;;
+    esac
+  done
+  return 0
+}
 check_case() {
   local id="$1" k
   [ -s "$cases_dir/$id/ticket.md" ] || { echo "replay: $id has no ticket.md" >&2; return 1; }
@@ -115,8 +136,11 @@ n_cases="$(printf '%s\n' "$ids" | grep -c .)"
 if [ "$mode" = selftest ]; then
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/replay-selftest.XXXXXX")" || exit 1
   trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
-  bad=0
+  bad=0; skipped=0
   for id in $ids; do
+    u="$(unmet "$id")"
+    case "$u" in *"unknown requirement"*) echo "BAD  $id: REQUIRES $u"; bad=1; continue ;; esac
+    if [ -n "$u" ]; then skipped=$((skipped + 1)); echo "skip $id: this machine does not meet '$u', which the tests PR #$(cfg "$id" PR) shipped assume"; continue; fi
     tree_at "$(cfg "$id" BASE)" "$tmp/$id-base" && place_hidden "$id" "$tmp/$id-base" || { echo "BAD  $id: could not build the base tree"; bad=1; continue; }
     tree_at "$(cfg "$id" MERGE)" "$tmp/$id-merge" || { echo "BAD  $id: could not build the merge tree"; bad=1; continue; }
     if grade "$id" "$tmp/$id-base" "$tmp/$id-base.log"; then
@@ -128,7 +152,8 @@ if [ "$mode" = selftest ]; then
       echo "ok   $id: PR #$(cfg "$id" PR), hidden tests fail on base and pass on merge"
     fi
   done
-  [ "$bad" -eq 0 ] && echo "replay self-test: $n_cases case(s) valid" || { echo "replay self-test: invalid case(s)"; exit 1; }
+  [ "$bad" -eq 0 ] || { echo "replay self-test: invalid case(s)"; exit 1; }
+  echo "replay self-test: $((n_cases - skipped)) case(s) valid$([ "$skipped" -gt 0 ] && echo ", $skipped skipped on this machine")"
   exit 0
 fi
 
@@ -143,6 +168,10 @@ fi
 
 # ---- a real run ------------------------------------------------------------------------------
 command -v claude >/dev/null || { echo "replay: claude is not on PATH" >&2; exit 1; }
+for id in $ids; do
+  u="$(unmet "$id")"
+  [ -z "$u" ] || { echo "replay: $id cannot be graded on this machine (it does not meet '$u'). Leave it out with --cases." >&2; exit 1; }
+done
 [ -n "$out" ] || out="$here/results/$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$out/runs" || exit 1
 out="$(cd "$out" && pwd)"

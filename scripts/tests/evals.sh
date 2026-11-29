@@ -53,6 +53,17 @@ ok "a case with no ticket: exit 1" '[ "$code" -eq 1 ] && printf "%s" "$out" | gr
 mkdir -p "$tmp/empty"; replay empty --self-test
 ok "no cases: exit 1, never a pass" '[ "$code" -eq 1 ]'
 
+# A case can name what its PR's tests assume about the machine; where that does not hold it is
+# skipped with the reason, not graded.
+mkcase req f-needs 7 "$base" "$fix" scripts/tests/say.sh; echo "REQUIRES=mkdir-file-exists" >> "$tmp/req/f-needs/case.env"
+out="$(REPLAY_UNMET=mkdir-file-exists REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/req" "$sh_bin" "$run_sh" --self-test 2>&1)"; code=$?
+ok "self-test: an unmet requirement skips the case, with the reason" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "^skip f-needs: this machine does not meet .mkdir-file-exists." && ! printf "%s" "$out" | grep -q "^ok "'
+out="$(REPLAY_UNMET=mkdir-file-exists REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/req" PATH="$PATH" "$sh_bin" "$run_sh" --runs 1 2>&1)"; code=$?
+ok "a real run refuses a case it cannot grade here" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "cannot be graded on this machine\|claude is not on PATH"'
+mkcase badreq g-unknown 8 "$base" "$fix" scripts/tests/say.sh; echo "REQUIRES=a-full-moon" >> "$tmp/badreq/g-unknown/case.env"
+replay badreq --self-test
+ok "self-test: a requirement nobody defined is an invalid case" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "unknown requirement"'
+
 mkcase good z-second 6 "$base" "$fix" scripts/tests/say.sh
 replay good --dry-run
 ok "dry run: cases x arms x runs" 'printf "%s" "$out" | tail -n 1 | grep -q "^replay: 12 run(s): 2 case(s) x 2 arm(s) x 3$"'
@@ -91,7 +102,8 @@ ok "replay: no ticket names its hidden test file" '(for d in "$repo"/evals/repla
 first="$(sed -n 's/^BASE=//p' "$(find "$repo/evals/replay/cases" -name case.env | head -n 1)")"
 if git -C "$repo" cat-file -e "$first^{commit}" 2>/dev/null; then
   out="$("$sh_bin" "$run_sh" --self-test 2>&1)"; code=$?
-  ok "replay: every real case fails on its base commit and passes on its merge" '[ "$code" -eq 0 ] && [ "$(printf "%s\n" "$out" | grep -c "^ok ")" -eq "$n_real" ] || { printf "%s\n" "$out" | sed "s/^/  /"; false; }'
+  ok "replay: every real case fails on its base commit and passes on its merge, or is skipped for a stated reason" '[ "$code" -eq 0 ] && [ "$(printf "%s\n" "$out" | grep -cE "^(ok  |skip) ")" -eq "$n_real" ] && [ "$(printf "%s\n" "$out" | grep -c "^ok ")" -ge 3 ] || { printf "%s\n" "$out" | sed "s/^/  /"; false; }'
+  printf '%s\n' "$out" | grep '^skip ' | sed 's/^/evals: /'
   out="$("$sh_bin" "$run_sh" --dry-run 2>&1)"
   ok "replay: the default plan is cases x 2 arms x 3 runs" 'printf "%s" "$out" | tail -n 1 | grep -q "^replay: $((n_real * 6)) run(s): $n_real case(s) x 2 arm(s) x 3$"'
 else
