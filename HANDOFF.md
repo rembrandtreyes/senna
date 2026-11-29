@@ -458,7 +458,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
   name that collides with a Claude Code built-in.
 - [x] 2. D2: `guard-bash` and `guard-files` fail closed (`onFailure: "block"`; a missing `jq`
   blocks in those two hooks only).
-- [ ] 3. D3: `guard-bash` also runs on `PreSkillShellCommand`; the plugin manifest declares the
+- [x] 3. D3: `guard-bash` also runs on `PreSkillShellCommand`; the plugin manifest declares the
   minimum Claude Code version that needs.
 - [ ] 4. D4: the unattended template denies force pushes, protected-branch pushes and
   `gh pr ready`, and allows `gh pr create` only with `--draft`; in parallel and auto modes
@@ -498,3 +498,11 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   with no trailing newline is read. Test: `scripts/tests/guards.sh`, the first fixture test the
   guards have had (51 checks, nine mutations caught). Live on 2.1.332: with `guard-bash.sh`
   replaced by `exit 7`, `ls` was refused with `failed; blocking because onFailure is "block"`.
+- **3 (D3, core 0.11.2):** `guard-bash.sh` is registered on `PreSkillShellCommand`
+  (`Bash|PowerShell`, `onFailure: "block"`), so the commands a skill injects as it loads go
+  through the same rules; the block message names the skill and tells Claude not to reroute the
+  command. `plugin.json` declares `"engines": {"claude-code": ">=2.1.332"}`, and
+  `claude plugin validate plugins/core` passes with it. Test: `scripts/tests/guards.sh` (60
+  checks, four more mutations caught). Live on 2.1.332: a project skill injecting
+  `echo git push --force origin main` got `[not run: blocked by hook: ...]` with core loaded and
+  ran with no plugin.

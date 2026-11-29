@@ -106,8 +106,32 @@ for d in "$core"/../*/hooks/scripts; do
     '[ "$(grep -l "^HARNESS_FAIL_CLOSED=1" "$d"/*.sh 2>/dev/null | sed "s|.*/||" | sort | tr "\n" " ")" = "$( [ "$d" -ef "$scripts" ] && echo "guard-bash.sh guard-files.sh " )" ]'
 done
 
+# ---- Commands a skill injects as it loads (D3) ----------------------------------------------
+# skill_guard <command> <skill> [mode] : guard-bash.sh as PreSkillShellCommand; sets code and err
+skill_guard() {
+  err="$(jq -cn --arg c "$1" --arg s "$2" '{hook_event_name:"PreSkillShellCommand", tool_name:"Bash",
+      tool_input:{command:$c}, tool_use_id:"t1", command_name:$s, command_source:"projectSettings", invoked_by:"user"}' \
+    | CLAUDE_PROJECT_DIR="$r" HARNESS_MODE="${3:-interactive}" "$sh_bin" "$scripts/guard-bash.sh" 2>&1 >/dev/null)"
+  code=$?
+}
+skill_guard "git push --force origin main" team:deploy
+ok "injected force push: blocked" '[ "$code" -eq 2 ]'
+ok "injected force push: names the skill and the command" 'printf "%s" "$err" | grep -q "/team:deploy injects as it loads: git push --force origin main"'
+ok "injected force push: tells Claude not to reroute it" 'printf "%s" "$err" | grep -q "Do not run it by another route"'
+skill_guard "git status --short" team:deploy
+ok "injected read-only command: allowed" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+skill_guard "cat .env" pr-summary
+ok "injected secret read: blocked" '[ "$code" -eq 2 ]'
+skill_guard "npm publish" release auto
+ok "injected publish in auto mode: blocked" '[ "$code" -eq 2 ]'
+bash_guard "git push --force"
+ok "a tool call's message is unchanged" 'printf "%s" "$err" | grep -q "ask the user to run it themselves" && ! printf "%s" "$err" | grep -q "injects as it loads"'
+
 # hooks.json: a guard that crashes, is missing or times out blocks the call; no other hook does.
 H="$core/hooks/hooks.json"
+ok "hooks.json: guard-bash runs on PreSkillShellCommand, for Bash, failing closed" '[ "$(jq -r ".hooks.PreSkillShellCommand[] | select(.matcher | test(\"(^|\\\\|)Bash(\\\\||$)\")) | .hooks[] | select(.command | test(\"guard-bash\\\\.sh\")) | .onFailure" "$H")" = block ]'
+# An event older versions don't know must come with the minimum version that knows it.
+ok "plugin.json: declares the Claude Code version PreSkillShellCommand needs" '[ "$(jq -r ".engines[\"claude-code\"] // empty" "$core/.claude-plugin/plugin.json")" = ">=2.1.332" ]'
 ok "hooks.json: both guards set onFailure block" '[ "$(jq -r "[.hooks[][] | .hooks[] | select(.command | test(\"guard-(bash|files)\\\\.sh\")) | .onFailure] | unique | join(\",\")" "$H")" = block ]'
 ok "hooks.json: guard-bash and guard-files are both registered on PreToolUse" '[ "$(jq -r "[.hooks.PreToolUse[] | .hooks[] | .command | capture(\"(?<n>guard-[a-z]+)\\\\.sh\").n] | sort | join(\",\")" "$H")" = "guard-bash,guard-files" ]'
 ok "hooks.json: no other hook sets onFailure" '[ "$(jq -r "[.hooks[][] | .hooks[] | select(.command | test(\"guard-\") | not) | select(has(\"onFailure\"))] | length" "$H")" -eq 0 ]'

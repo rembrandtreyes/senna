@@ -42,9 +42,9 @@ with you, so you never ship alone.
 ## What it does
 
 - **Guardrails** stop force pushes, pushes to protected branches, destructive deletes, discarded
-  work, `curl | sh`, and reads of secrets before they run. They fail closed: a guard that
-  crashes, times out, has no `jq`, or meets a rule it can't read blocks the call instead of
-  letting it through.
+  work, `curl | sh`, and reads of secrets before they run, in Claude's own commands and in the
+  ones a skill injects as it loads. They fail closed: a guard that crashes, times out, has no
+  `jq`, or meets a rule it can't read blocks the call instead of letting it through.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
   that changed.
@@ -87,8 +87,9 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 ## Install
 
-You need `git`, `jq` (hooks skip with a warning without it), and `bash`. `gh`, `lsof`, and your
-usual toolchains (`node`, `go`, `cargo`) are optional.
+You need Claude Code 2.1.332 or later (`core` declares it in its manifest), `git`, `jq`, and
+`bash`. Without `jq` the two guards block every call they would have checked and the other hooks
+skip with a warning. `gh`, `lsof`, and your usual toolchains (`node`, `go`, `cargo`) are optional.
 
 In Claude Code, once per machine:
 

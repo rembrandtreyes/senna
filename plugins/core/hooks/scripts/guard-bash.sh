@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# PreToolUse(Bash): block destructive or irreversible commands. Exit 2 = blocked,
-# stderr is shown to Claude. Extend per project with .harness/blocked-commands.txt
+# PreToolUse(Bash) and PreSkillShellCommand: block destructive or irreversible commands. Exit 2 =
+# blocked, stderr is shown to Claude. Extend per project with .harness/blocked-commands.txt
 # (one extended regex per line) or globally with HARNESS_EXTRA_BLOCK_REGEX.
+# PreSkillShellCommand (Claude Code 2.1.332+) covers the commands a skill or command injects as it
+# loads (!`cmd` and ```! blocks), which never reach PreToolUse. Both events put the command in
+# tool_input.command; the skill event adds command_name, the skill that is loading.
 # Fails closed: hooks.json sets onFailure "block", and with HARNESS_FAIL_CLOSED common.sh blocks
 # when jq is missing or the input can't be read, so a guard that can't run never means "allowed".
 # shellcheck disable=SC2034  # read by common.sh, sourced on the next line
@@ -13,9 +16,15 @@ cmd="$(jget '.tool_input.command')"
 c=" $(printf '%s' "$cmd" | tr '\n' ' ' | tr -s ' ') "
 root="$(project_dir)"
 
+skill="$(jget '.command_name')"
 block() {
-  echo "Blocked by harness guard: $1" >&2
-  echo "If this is genuinely needed, explain why and ask the user to run it themselves." >&2
+  if [ "$(jget '.hook_event_name')" = PreSkillShellCommand ]; then
+    echo "Blocked by harness guard: $1 (a command that /${skill:-a skill} injects as it loads: $(printf '%s' "$cmd" | tr '\n' ' ' | cut -c1-120))" >&2
+    echo "The skill loaded without it. Do not run it by another route; tell the user what the skill tried to run." >&2
+  else
+    echo "Blocked by harness guard: $1" >&2
+    echo "If this is genuinely needed, explain why and ask the user to run it themselves." >&2
+  fi
   exit 2
 }
 m() { printf '%s' "$c" | grep -Eq -- "$1"; }
