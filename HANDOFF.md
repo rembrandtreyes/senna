@@ -877,3 +877,48 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     (20) `git push -u origin HEAD # not git checkout main` is blocked in unattended modes: the
     push rule reads a protected branch's name in the trailing comment. It errs on the side of
     blocking, main does the same, and dropping the comment gets the push through.
+
+## Roadmap phase 3 (started 2026-11-29)
+Phases 1 and 2 merged as PR #9 (`cabf1aa`). Phase 3 is "open ground" in the roadmap doc
+(https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections Gaps and Roadmap): six capabilities
+no kit in the field has finished. Its gate is "senna beats plain on merges and time".
+
+**Carried over from phases 1 and 2:** the three decisions above; every hook or script change has
+a fixture test in `scripts/tests/` that pipes JSON in a scratch repo, and each new check is
+mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
+`scripts/lint.sh` pass; a draft PR, which the owner marks ready and merges.
+
+**The roadmap's rule for this phase:** after phase 1 a change ships only if the evals show it
+helped, and a feature stays only if senna with it beats senna without it on mergeable rate or the
+owner's minutes, at no more than 1.5 times the tokens. Two things follow:
+- Each item is measured before it is built where a cheap measure exists (a `claude plugin eval`
+  case that fails today), and the result is written here whichever way it goes. An item whose
+  measure shows no gain is recorded as "measured, not built".
+- The five replay tickets cannot tell the arms apart: every clean run resolved. The gate needs
+  harder tickets, written as a person files them, before a paid replay means anything. That set
+  and that spend are the owner's call; nothing here starts a paid replay.
+
+**Do not build** (the doc's list, with its evidence): more process aimed at fix rate, a
+bug-investigation skill, a gate that makes the agent think before each edit, a reminder to run a
+test after the last edit, a PR watcher, a pass-or-fail skill scanner.
+
+**Work list** (ticked as each lands; the order starts with the item that has a failing
+measurement on record):
+- [ ] 1. Routing hook (gap 8): a hook that injects one line naming the route skill, for
+  feature-shaped prompts only. Plan mode bypassed the router in its first real run.
+- [ ] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
+  PR comments or error events get read-only tools.
+- [ ] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
+  servers and flags any scripts they run; SessionStart reports drift.
+- [ ] 4. Baselines that only tighten (gap 9): Stop hooks fail on new suppression comments and on
+  deleted or skipped tests; counts in `.harness/baselines.json` may only fall; mutation runs on
+  changed files at ship time.
+- [ ] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
+  `/vet` reruns; verdicts also store `git patch-id`; a path list (auth, payments, migrations, CI)
+  picks the full `/vet`, other changes get one reviewer.
+- [ ] 6. Rule lifecycle (gap 10): `/retro` keeps each rule with its enforcer and an eval case,
+  fed by `/icm learn`; on a model change it replays the case without the rule and proposes
+  deletion if it still passes.
+- [ ] Gate: a replay set that can tell the arms apart, then the two-arm run (owner's go-ahead).
+
+**What landed:** (nothing yet)
