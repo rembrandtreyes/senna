@@ -182,7 +182,10 @@ out="$(cd "$out" && pwd)"
 # run one at a time, and audit.sh checks each transcript for a reading tool call that names the
 # checkout, reads the plugin copy, or names another run's folder. A case whose answer senna's own hooks produce in
 # the work tree carries SENNA_TAINT in its case.env: its senna runs are reported and not counted.
-plug="$(mktemp -d "${TMPDIR:-/tmp}/replay-plugins.XXXXXX")" || exit 1
+# macOS sets TMPDIR with a slash at its end; a path with // in it is not the path a session
+# reports, and the audit compares the two.
+tmpbase="$(printf '%s' "${TMPDIR:-/tmp}" | sed 's|//*|/|g; s|\(.\)/$|\1|')"
+plug="$(mktemp -d "$tmpbase/replay-plugins.XXXXXX")" || exit 1
 # Every temp folder this run makes is listed, and removed when the run ends, however it ends.
 : > "$out/.temp-folders"
 cleanup() {
@@ -207,7 +210,7 @@ Work in this repository only. There is no remote: do not push or open a pull req
 run_one() {
   local id="$1" arm="$2" n="$3" parent work rd t0 t1 rc res p aud taint=""
   local added deleted files checks=false retried=false resolved=false
-  parent="$(mktemp -d "${TMPDIR:-/tmp}/replay-run.XXXXXX")" || { echo "replay: no temp folder for $id $arm $n" >&2; return 1; }
+  parent="$(mktemp -d "$tmpbase/replay-run.XXXXXX")" || { echo "replay: no temp folder for $id $arm $n" >&2; return 1; }
   printf '%s\n' "$parent" >> "$out/.temp-folders"
   work="$parent/repo"; rd="$out/runs/$id-$arm-$n"; mkdir -p "$rd"
   tree_at "$(cfg "$id" BASE)" "$work" || { echo "replay: could not build $work" >&2; return 1; }

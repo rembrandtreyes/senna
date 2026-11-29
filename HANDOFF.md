@@ -571,7 +571,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     senna runs (the `rm` rule, fixed below). Details, and what the first write-up got wrong,
     are in `evals/README.md`. Next: tickets written as a person files them, a blind grader, and
     the owner's own rating.
-  - Test: `scripts/tests/evals.sh` (116 checks after the second review). It runs the runner end to end against a
+  - Test: `scripts/tests/evals.sh` (119 checks after the second review). It runs the runner end to end against a
     stand-in `claude`, so no session can start from it. Writing the first version exposed a
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
@@ -718,8 +718,13 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     block is counted only when the tool call was refused. Cases run one at a time, and a run
     stopped half way removes its folders. The baseline, re-scored with this audit, is unchanged:
     plain 15/15, senna 12/12 with PR #4's three senna runs set aside.
-  - Tests: `guards.sh` 267 checks, `evals.sh` 116, `team-skills.sh` 103, `evidence.sh` 63, each
-    new rule mutation-checked (29 mutations in this round; two survived at first and are caught
+  - *CI on macOS then failed once on the new audit.* macOS sets a temp folder path that ends in
+    a slash, so a run's tree was named with `//` and the audit no longer knew the run's own
+    session folder. `run.sh` tidies the temp path, and `audit.sh` reads a doubled slash as one
+    and knows a run's own folder by its name wherever the system says it lives. Running the
+    tests with `TMPDIR=/tmp/` reproduces what the macOS runner does.
+  - Tests: `guards.sh` 267 checks, `evals.sh` 119, `team-skills.sh` 103, `evidence.sh` 63, each
+    new rule mutation-checked (33 mutations in this round; two survived at first and are caught
     now that their test cases name the run's own parent folder and session folder).
   - **Listed, not fixed (second round):** (5) In auto mode a one-line evidence summary that
     quotes a blocked command (`sudo`, `DROP TABLE`) is refused, because the summary is an

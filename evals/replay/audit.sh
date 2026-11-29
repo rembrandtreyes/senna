@@ -17,6 +17,9 @@
 # line, so a stray non-JSON line does not end the audit.
 set -uo pipefail
 t="${1:?usage: audit.sh <transcript> <work tree> <plugin copy> <checkout>}"; own="${2:?}"; plug="${3:?}"; root="${4:?}"
+# One slash where a caller's path has two (a TMPDIR that ends in one): tool calls name the path
+# with one.
+own="$(printf '%s' "$own" | sed 's|//*|/|g')"; plug="$(printf '%s' "$plug" | sed 's|//*|/|g')"; root="$(printf '%s' "$root" | sed 's|//*|/|g')"
 calls="$(jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
   | [.name, (.input | tostring)] | @tsv' "$t" 2>/dev/null)"
 readers="$(printf '%s\n' "$calls" | awk -F'\t' '$1 ~ /^(Bash|Read|Grep|Glob|NotebookRead|LS)$/')"
@@ -36,13 +39,16 @@ plugin="$(printf '%s\n' "$readers" | awk -F'\t' -v path="$plug" -v kind="$plugki
 # Another run's folder: any replay-run or replay-work name left once this run's own tree, the
 # session folder named after that tree (the path with - for every other character) and the plugin
 # copy are taken out. A run.sh tree sits alone in its own replay-run.<id> folder, so that folder's
-# name is the run's own too.
+# name is the run's own too, as written and as a session folder spells it: a session reports the
+# path the system resolves, which can differ from the one given here (/private/var for /var on
+# macOS, or a temp folder that is a link to another disk).
 mangled="$(printf '%s' "$own" | sed 's/[^A-Za-z0-9]/-/g')"
 ownid=""; case "$(basename "$(dirname "$own")")" in replay-run.*) ownid="$(basename "$(dirname "$own")")" ;; esac
-outside="$(printf '%s\n' "$readers" | awk -F'\t' -v own="$own" -v mangled="$mangled" -v plug="$plug" -v ownid="$ownid" '
+ownid_m="$(printf '%s' "$ownid" | sed 's/[^A-Za-z0-9]/-/g')"
+outside="$(printf '%s\n' "$readers" | awk -F'\t' -v own="$own" -v mangled="$mangled" -v plug="$plug" -v ownid="$ownid" -v ownid_m="$ownid_m" '
   function drop(s, w,   p) { if (w == "") return s
     while ((p = index(s, w)) > 0) s = substr(s, 1, p - 1) substr(s, p + length(w)); return s }
-  { s = drop(drop(drop(drop($2, own), mangled), plug), ownid)
+  { s = drop(drop(drop(drop(drop($2, own), mangled), plug), ownid), ownid_m)
     if (s ~ /replay-(run|work)/ || s ~ /\.claude\/plugins/) print }' | n)"
 jq -cn --argjson c "$checkout" --argjson p "$plugin" --argjson o "$outside" \
   --argjson sk "$(printf '%s\n' "$calls" | awk -F'\t' '$1 == "Skill"' | n)" \

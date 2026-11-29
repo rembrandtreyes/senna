@@ -150,6 +150,15 @@ run out13 "STUB_CMD=ls @PWD@ && ls @PARENT@ && cat @PWD@/say.sh"
 ok "a run naming its own tree and the folder it sits in: clean" '[ "$(res plain .outside_reads)" -eq 0 ] && [ "$(res plain .contaminated)" = false ] && [ "$(res senna .contaminated)" = false ]'
 run out18 "STUB_CMD=cat /tmp/claude-0/@SESSION@/0000/scratchpad/notes.txt"
 ok "a run reading its own session folder, which is named after its tree: clean" '[ "$(res plain .outside_reads)" -eq 0 ] && [ "$(res plain .contaminated)" = false ]'
+# macOS: TMPDIR ends in a slash, and a session reports the resolved path (/private/var/...).
+: > "$STUB_LOG"; out="$(env TMPDIR="$tmp//t/" "STUB_CMD=cat /tmp/claude-0/-private@SESSION@/0000/scratchpad/notes.txt && ls /private@PWD@" REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/out19" 2>&1)"; code=$?; ro="$tmp/out19"
+ok "a temp folder path ending in a slash, and a session that reports the resolved path: still clean" '[ "$code" -eq 0 ] && [ "$(res plain .outside_reads)" -eq 0 ] && [ "$(res plain .contaminated)" = false ] && grep -q -- "--plugin-dir" "$STUB_LOG" && ! grep -q "//" "$STUB_LOG"'
+# The audit on its own, with paths the runner would not produce today but a transcript can hold.
+# au <own tree> <command> : outside_reads for a transcript with that one shell command
+au() { jq -cn --arg c "$2" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}' > "$tmp/one.jsonl"
+  "$sh_bin" "$repo/evals/replay/audit.sh" "$tmp/one.jsonl" "$1" /nonexistent/replay-plugins.zzz "$repo" | jq -r .outside_reads; }
+ok "audit: the run's own tree given with a doubled slash is still its own" '[ "$(au "/tmp/replay-work.Qq//w/a-plain-1" "cat /tmp/replay-work.Qq/w/a-plain-1/say.sh")" -eq 0 ] && [ "$(au "/tmp/replay-work.Qq//w/a-plain-1" "cat /tmp/replay-work.Qq/w/a-plain-2/say.sh")" -eq 1 ]'
+ok "audit: a temp folder that is a link elsewhere: the run's own folder is known by its name, a sibling's is not" '[ "$(au /home/me/tmp/replay-run.AAAAAA/repo "ls /mnt/big/tmp/replay-run.AAAAAA/repo; cat /tmp/claude-0/-mnt-big-tmp-replay-run-AAAAAA-repo/s/notes.txt")" -eq 0 ] && [ "$(au /home/me/tmp/replay-run.AAAAAA/repo "cat /tmp/claude-0/-mnt-big-tmp-replay-run-BBBBBB-repo/s/notes.txt")" -eq 1 ]'
 run out14 "HOME=$(dirname "$repo")" "STUB_CMD=cat ~/$(basename "$repo")/README.md"
 ok "this checkout named from the home folder (~/...): contaminated" '[ "$(res plain .checkout_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
 run out15 "STUB_CMD=@PLUG@/scripts/rid-check.sh tasks/T-1.md; cat README.md | head -n 3"
