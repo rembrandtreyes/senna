@@ -73,9 +73,9 @@ ok "no plugins dir: exit 1" '[ "$code" -eq 1 ]'
 out="$("$sh_bin" "$check" 2>&1)"; code=$?
 ok "this repo: no new collision" '[ "$code" -eq 0 ]'
 ok "this repo: no command or skill is named ship" '[ ! -e "$repo/plugins/core/commands/ship.md" ] && ! printf "%s" "$out" | grep -q "ship"'
-ok "built-in list: has ship, steward, verify, feedback" 'for n in ship steward verify feedback; do grep -qxF "$n" "$repo/scripts/builtin-commands.txt" || exit 1; done'
-ok "this repo: every command names itself, so its bare /name works" 'for f in "$repo"/plugins/*/commands/*.md; do
-  [ "$(sed -n "2p" "$f")" = "name: $(basename "$f" .md)" ] || exit 1; done'
+ok "built-in list: has ship, steward, verify, feedback" '(for n in ship steward verify feedback; do grep -qxF "$n" "$repo/scripts/builtin-commands.txt" || exit 1; done)'
+ok "this repo: every command names itself, so its bare /name works" '(for f in "$repo"/plugins/*/commands/*.md; do
+  [ "$(sed -n "2p" "$f")" = "name: $(basename "$f" .md)" ] || exit 1; done)'
 ok "built-in list: send-it and adopt are free" '! grep -qxE "send-it|adopt" "$repo/scripts/builtin-commands.txt"'
 
 if [ "$fails" -gt 0 ]; then echo "check-names: $fails of $checks checks failed"; exit 1; fi

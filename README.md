@@ -246,6 +246,24 @@ The parts that are *you* travel, and the parts that are *theirs* plug in.
 4. **Promote generic improvements back** to your personal repo only if they contain nothing
    company-specific.
 
+## Does it help? Measure it
+
+`evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
+doesn't beat no harness should be deleted. Details and the pass rule are in
+[evals/README.md](evals/README.md).
+
+```bash
+evals/light.sh                    # claude plugin eval: each skill case with and without the plugin
+```
+
+```bash
+evals/replay/run.sh --self-test   # replay cases are fair: fail on the base commit, pass on the merge
+```
+
+```bash
+evals/replay/run.sh --jobs 4      # 5 merged PRs redone by plain Claude Code and by senna, 3 runs each
+```
+
 ## Maintaining
 
 - Edit hook helpers in `shared/common.sh`, then run `scripts/sync-common.sh`.

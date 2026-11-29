@@ -466,7 +466,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
   `guard-bash` blocks a non-draft `gh pr create` and `gh pr ready`; `/send-it` opens the draft
   only after its checks and review pass.
 - [x] 5. CI: a GitHub Action runs `scripts/validate.sh` and shellcheck on every push and PR.
-- [ ] 6. Evals: `evals/` with `claude plugin eval` cases for core and plan, and a two-arm replay
+- [x] 6. Evals: `evals/` with `claude plugin eval` cases for core and plan, and a two-arm replay
   runner (plain Claude Code, senna) seeded with 5 of this repo's merged PRs.
 - [ ] 7. `/adopt`: finds a team's skills, shows their scripts, proposes a step for each, writes
   the hash-pinned team-skills map after approval; step commands read it, SessionStart lists it
@@ -527,3 +527,42 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   lint strict, the eval-pattern `SC2034` false positives in six existing tests carry a
   file-level directive. Test: `scripts/tests/ci.sh` (12 checks, six mutations caught). Not added:
   `claude plugin validate --strict`, which fails today on a missing plugin icon.
+- **CI, after its first run:** run 1 passed on macOS and failed on ubuntu-latest in two tests
+  that pass locally as root and as a non-root user. `icm-audit.sh` intersected two sorted files
+  with `comm` outside the C locale (now `LC_ALL=C` for both `sort` and `comm`), and a test
+  required GNU `mkdir`'s wording. Fixed in core 0.12.1; run 2 is green on both systems
+  (https://github.com/rembrandtreyes/senna/actions/runs/46226699001). `actions/checkout` is
+  v6.0.2, pinned, with full history for the replay self-test.
+- **6 (evals; core 0.12.2, plan 0.12.3):** two tiers, described in `evals/README.md`.
+  - **Light:** `evals/light.sh` runs `claude plugin eval` over `plugins/core/evals/` (4 cases) and
+    `plugins/plan/evals/` (5), three runs with the plugin and three without. Run here on
+    2.1.332, 54 sessions, about $1.50 for these nine:
+
+    | Case | With | Without | Delta | Skill fired |
+    |---|---|---|---|---|
+    | core: handoff-records-dead-ends | 1.00 | 0.00 | +1.00 | 3/3 |
+    | core: task-file-format | 1.00 | 0.50 | +0.50 | 3/3 |
+    | core: no-skill-on-a-question | 1.00 | 1.00 | 0.00 | none, as intended |
+    | core: regression-test-cheapest-layer | 0.83 | 1.00 | -0.17 | **0/6** |
+    | plan: prd-asks-one-question | 1.00 | 0.00 | +1.00 | 3/3 |
+    | plan: route-feature-proposes-prd | 1.00 | 0.17 | +0.83 | 3/3 |
+    | plan: route-small-task-skips-prd | 1.00 | 0.50 | +0.50 | 3/3 |
+    | plan: no-route-on-a-question | 1.00 | 1.00 | 0.00 | none, as intended |
+    | plan: route-bug-goes-to-debugger | 0.50 | 0.33 | +0.17 | **0/6** |
+
+    Seven pass at the 0.8 threshold. The two that don't are findings, left failing: the `testing`
+    skill never loaded on a bug-fix question, and the router never fired on a bug report with the
+    code in front of it ("can you look into it?"). Both are the doc's gap 8 (routing that fires),
+    which is phase 3. `claude plugin eval` also finds the four older `/icm` cases under
+    `skills/icm/evals`; they need a shell grant, so the wrapper runs `--tag light` only.
+  - **Heavy:** `evals/replay/run.sh` replays five of this repo's merged PRs (#3 to #7) from their
+    base commit with `claude -p`, plain and with senna, and grades each result with the tests the
+    real PR shipped. `--self-test` proves each case is fair without a model call (fails on base,
+    passes on merge); tickets state every string the hidden tests assert. Work trees and the
+    plugin copy sit outside the checkout and each transcript is checked for reads of the answers,
+    because these cases are senna's own PRs. The pass rule was written in `evals/README.md`
+    before the first run. Baseline results: see the entry below once the 30 runs finish.
+  - Test: `scripts/tests/evals.sh` (81 checks, 11 mutations caught). Writing it exposed a
+    pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
+    inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
+    and `evals.sh`, and the checks they hid now run (one mutation that had survived is caught).

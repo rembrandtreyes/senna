@@ -83,8 +83,8 @@ for g in guard-bash.sh guard-files.sh; do
   err="$(printf '[1]' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$g" 2>&1 >/dev/null)"; code=$?
   ok "$g, JSON that isn't an object: blocked" '[ "$code" -eq 2 ]'
 done
-printf '{}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/guard-bash.sh" >/dev/null 2>&1
-ok "an object with no command (not a Bash call): allowed" '[ $? -eq 0 ]'
+printf '{}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/guard-bash.sh" >/dev/null 2>&1; code=$?
+ok "an object with no command (not a Bash call): allowed" '[ "$code" -eq 0 ]'
 
 # No jq: a PATH holding the tools the hooks use, and no jq.
 nojq="$tmp/nojq"; mkdir -p "$nojq"
@@ -98,8 +98,8 @@ for g in guard-bash.sh guard-files.sh; do
 done
 # Only the guards: every other hook still skips quietly, so a missing tool never stops a session.
 for h in session-start.sh progress-log.sh review-gate.sh boundary-check.sh record-verdict.sh pre-compact.sh notify.sh; do
-  printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$nojq" HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$h" >/dev/null 2>&1
-  ok "$h, no jq: exit 0" '[ $? -eq 0 ]'
+  printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$nojq" HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$h" >/dev/null 2>&1; code=$?
+  ok "$h, no jq: exit 0" '[ "$code" -eq 0 ]'
 done
 for d in "$core"/../*/hooks/scripts; do
   ok "$(basename "$(dirname "$(dirname "$d")")"): nothing but core's two guards sets HARNESS_FAIL_CLOSED" \
