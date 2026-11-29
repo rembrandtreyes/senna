@@ -786,7 +786,8 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     inside double quotes is blocked in unattended modes when the command is one of the three,
     because the shell would run it; single quotes or a message file avoid it.
 - **Fourth review (a new reviewer with no earlier context, on the full diff at `a049b75`: FIX
-  FIRST, three blockers; then PASS on the fixes, twice), and what changed** (core 0.15.6):
+  FIRST, three blockers; then PASS on the fixes, three times, the last on the full branch at
+  `7ecb145`), and what changed** (core 0.15.6):
   - *Blocker: a `)` or a redirect straight after a command's last word got past every rule.*
     `(gh pr merge)`, `(cd ../wt && git push origin main)`, `gh pr ready>/dev/null`, `(rm -rf ~)`
     and `(git clean -fd)` all passed; the last was a regression against main. In the views the
@@ -860,3 +861,15 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     `git checkout main`, with a push later in the same call, is blocked in unattended modes:
     the view the push rules read does not know heredocs. Write the file in one call and push
     in the next.
+  - **Listed, not fixed (from the reviewer's last PASS, on `7ecb145`; no code changed after
+    it):** (17) `X="a #b" git checkout main && git push` passes in unattended modes: the switch
+    rule cuts a trailing comment at the first ` #`, and the view it reads has no quote state,
+    so a quoted ` #` in front of the checkout hides it. Nobody writes an assignment like that
+    before a checkout; making that view quote-aware is a larger change than the case earns.
+    (18) `echo main | xargs git checkout && git push` passes: the branch name arrives on
+    stdin, which a hook that reads the command's text cannot see. (19)
+    `grep ") git push --force" notes.md` is blocked: a search pattern that starts with `)`
+    reads as a `case` label. It errs on the side of blocking, and a pattern like that is rare.
+    (20) `git push -u origin HEAD # not git checkout main` is blocked in unattended modes: the
+    push rule reads a protected branch's name in the trailing comment. It errs on the side of
+    blocking, main does the same, and dropping the comment gets the push through.
