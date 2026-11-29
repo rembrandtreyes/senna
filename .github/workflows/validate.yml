@@ -1,0 +1,50 @@
+# Runs the repo's own checks on every push and pull request: scripts/validate.sh (JSON, bash
+# syntax, synced helpers, versions, frontmatter, built-in name collisions, every fixture test in
+# scripts/tests/, the architecture model) and scripts/lint.sh (shellcheck). macOS is in the matrix
+# because the hooks have to run on its bash 3.2 and BSD tools, and /bin/bash there is 3.2.
+name: validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: validate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the replay eval's self-test reads the merged PRs' commits
+
+      - name: Tools
+        run: |
+          command -v jq >/dev/null || { echo "jq is missing from the runner image"; exit 1; }
+          if ! command -v shellcheck >/dev/null; then
+            if [ "$RUNNER_OS" = macOS ]; then brew install shellcheck; else sudo apt-get update && sudo apt-get install -y shellcheck; fi
+          fi
+          bash --version | head -n 1; /bin/bash --version | head -n 1
+          jq --version; shellcheck --version | sed -n 's/^version: /shellcheck /p'; git --version
+
+      - name: Architecture model validator
+        if: runner.os == 'Linux'
+        run: npm ci --no-audit --no-fund
+
+      - name: scripts/validate.sh
+        run: scripts/validate.sh
+
+      - name: scripts/lint.sh (shellcheck)
+        run: scripts/lint.sh

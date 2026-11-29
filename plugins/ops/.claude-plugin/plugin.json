@@ -1,6 +1,6 @@
 {
   "name": "ops",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Security audit agent, Sentry triage, cross-language API contracts.",
   "author": {
     "name": "Rembrandt Reyes"

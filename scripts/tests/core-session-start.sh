@@ -3,6 +3,7 @@
 # folder .harness/records-source names, or from the copy /records syncs when it names a URL.
 # Pipes SessionStart JSON into the hook with CLAUDE_PROJECT_DIR set to a throwaway repo.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE
@@ -21,7 +22,9 @@ echo x > a.txt && git add -A && git commit -qm init
 run() { printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hook" 2>&1; }
 has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
 lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
 out="$(run)"; code=$?
 ok "no records: exit 0" '[ "$code" -eq 0 ]'

@@ -1,9 +1,17 @@
 ---
+name: vet
 description: Review a PR or branch - its story (pr-story), bugs and tests, the team's decision records, and current best practice for the dependencies it uses - as one report
 argument-hint: [PR number | base branch] [focus, e.g. security]
 ---
 
 Review a change for a human reviewer. Input: $ARGUMENTS
+
+**Team skills first.** If nothing above this line has already given you a "Team skills for this
+step" block, and `.harness/team-skills.json` exists, run `.harness/bin/team-skills for-step review`
+(without that file, `team-skills.sh` in the session context's "Harness scripts dir") and load each
+skill it lists before you begin. It leaves out any whose files changed since they were approved;
+never load a skill straight from the map file. Where a team skill and senna differ on a convention, the team's
+wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. **What to review.**
    - **A PR number:** `gh pr view <n> --json baseRefName,headRefName,headRefOid,isCrossRepository`

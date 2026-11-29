@@ -9,7 +9,7 @@ argument-hint: <slug> [artifact | static]
 Input: $ARGUMENTS (a slug under `specs/`, and optionally the adapter).
 
 Adapters are in `${CLAUDE_PLUGIN_ROOT}/adapters/<name>.md`. Each has three parts: Publish,
-Collect (used by /feedback), and Write back. Read only the one you use.
+Collect (used by /debrief), and Write back. Read only the one you use.
 
 ## 0. Preconditions
 - `deck/index.html` exists. The deck is stale if `deck/build-info.json`'s `specHash` differs
@@ -35,7 +35,7 @@ reply, a deployment) is shown to the user and confirmed first, unless they alrea
 ahead in this request.
 
 ## 3. Record
-Write `deck/publish.json` (commit it with the spec, so /feedback knows where to look):
+Write `deck/publish.json` (commit it with the spec, so /debrief knows where to look):
 ```json
 { "adapter": "artifact", "url": "<where reviewers open it>", "specVersion": "v2",
   "specHash": "<from build-info.json>", "modelHash": "<from build-info.json, if any>",
@@ -46,5 +46,5 @@ vercel, `project`).
 
 ## 4. Report
 The link or path, who can open it, how reviewers give feedback, and the date feedback closes
-(from spec.md's header; ask the user if it's empty and fill it in). Then: "Run `/feedback <slug>`
+(from spec.md's header; ask the user if it's empty and fill it in). Then: "Run `/debrief <slug>`
 to pull feedback into `feedback.md`."

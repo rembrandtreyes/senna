@@ -10,7 +10,7 @@ PRD best-practice guides. This is the design; HANDOFF.md has the build order.
 intake router ─┬─ bug ─────────► debugger agent ──────────────────────────────┐
                ├─ small task ──► /breakdown ───────────────────────────────────┤
                └─ feature/project                                               ▼
-                    /prd ─► /spec ─► /present ─► review ─► /feedback ─► iterate ─► build
+                    /prd ─► /spec ─► /present ─► review ─► /debrief ─► iterate ─► build
                                         ▲                                  │
                                         └──── loops until gate passes ─────┘
 ```
@@ -48,7 +48,7 @@ specs/<slug>/
 | Tech spec | `/spec` | Lyft + Stack Overflow templates; pstack-style "arena": 2–3 subagents design independently, the spec records the winner and why the others lost | spec-critic passes (plugins/plan/agents/spec-critic.md), including "could an engineer implement this from the spec alone?" |
 | Present | `/present` | gstack: role-separated reviews | deck renders, visual QA passes |
 | Review | `/design-review` (agent lenses) + humans | gstack role reviews: architecture, security, SRE/ops, product | every reviewer lens has reported |
-| Feedback | `/feedback` | Lyft: respond to and resolve every comment; close feedback at some point; date changes | no open critical items; open questions decided or explicitly deferred; owner sign-off recorded |
+| Feedback | `/debrief` | Lyft: respond to and resolve every comment; close feedback at some point; date changes | no open critical items; open questions decided or explicitly deferred; owner sign-off recorded |
 | Iterate | `/spec` again | — | bump version, changelog entry, regenerate deck with "what changed" |
 | Build | `/breakdown` | — | tasks carry requirement IDs; reviewer checks code against them |
 | After launch | `/retro` | — | compare real metrics to PRD targets |
@@ -75,7 +75,7 @@ implementation diverges from the spec, update the spec (living doc) in the same 
   need Vercel accounts), `static` (any host; feedback via the PR).
 - **Feedback adapters** normalize every source (artifact db, artifact comments, Vercel comments, PR
   review comments) into `feedback.md`. Each adapter (`plugins/plan/adapters/<name>.md`) has
-  Publish (`/publish`), Collect, and Write back (`/feedback`). `scripts/feedback.mjs` normalizes
+  Publish (`/publish`), Collect, and Write back (`/debrief`). `scripts/feedback.mjs` normalizes
   export files and PR comments, dedupes against the ledger by the source's own id (kept in the
   Source column as `<source> (<ref>)`), and hands out the next F-ID; Claude writes the rows and
   triages them with the user. `deck/publish.json` records where a deck was published.

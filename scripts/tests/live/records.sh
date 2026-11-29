@@ -5,6 +5,7 @@
 # RECORDS_TOOLS names the connector's tools to allow (default: the claude.ai Notion connector).
 # One headless session in a throwaway repo; uses your Claude account. Not run by validate.sh.
 # Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 [ -n "${RECORDS_SOURCE:-}" ] || { echo "live records: RECORDS_SOURCE not set, skipped"; exit 0; }
 command -v claude >/dev/null || { echo "live records: claude not on PATH, skipped"; exit 0; }
@@ -26,7 +27,8 @@ git add -A && git commit -qm init
   --allowedTools "Read,Write,Glob,Grep,Bash(mkdir:*),Bash(rm:*),Agent,Task,${RECORDS_TOOLS:-mcp__claude_ai_Notion}" \
   > "$tmp/reply.txt" 2>&1)
 
-check() { eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 R="$r/.harness/records"
 check "an index with the source and sync time" 'grep -q "^Source: " "$R/index.md" && grep -q "^Synced: " "$R/index.md"'
 check "record files, each with a status and a source link" 'n=0; for f in "$R"/*.md; do [ "$(basename "$f")" = index.md ] && continue; grep -qE "^Status: (accepted|proposed|declined|superseded)" "$f" && grep -q "^Source: " "$f" || { n=-1; break; }; n=$((n + 1)); done; [ "$n" -gt 0 ]'

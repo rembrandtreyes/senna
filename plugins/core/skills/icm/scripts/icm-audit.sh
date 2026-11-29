@@ -493,13 +493,15 @@ norm() { body_of "$1" | sed -e 's/[ \t]*$//' -e 's/\[[^]]*\]([^)]*)/[L](L)/g' | 
 twin_ok=0
 while IFS= read -r o <&3; do
   case "$o" in *.mdc|*.md) ;; *) continue ;; esac
-  norm "$o" > "$tmp/o"; sort -u "$tmp/o" > "$tmp/os"; on="$(wc -l <"$tmp/os" | tr -d ' ')"
+  # sort and comm in the C locale: comm needs its inputs in the order it compares by, and outside
+  # C the two tools don't always agree on that order.
+  norm "$o" > "$tmp/o"; LC_ALL=C sort -u "$tmp/o" > "$tmp/os"; on="$(wc -l <"$tmp/os" | tr -d ' ')"
   [ "$on" -ge 3 ] || continue
   while IFS= read -r c <&4; do
     norm "$c" > "$tmp/c"
     if cmp -s "$tmp/o" "$tmp/c"; then twin_ok=$(( twin_ok + 1 )); continue; fi
-    sort -u "$tmp/c" > "$tmp/cs"; cn="$(wc -l <"$tmp/cs" | tr -d ' ')"
-    common="$(comm -12 "$tmp/os" "$tmp/cs" | wc -l | tr -d ' ')"
+    LC_ALL=C sort -u "$tmp/c" > "$tmp/cs"; cn="$(wc -l <"$tmp/cs" | tr -d ' ')"
+    common="$(LC_ALL=C comm -12 "$tmp/os" "$tmp/cs" | wc -l | tr -d ' ')"
     mx=$on; [ "$cn" -gt "$mx" ] && mx=$cn
     if [ $(( common * 100 / mx )) -ge 60 ]; then
       diffn="$(diff "$tmp/c" "$tmp/o" | grep -c '^[<>]')"

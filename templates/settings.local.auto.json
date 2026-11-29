@@ -1,4 +1,7 @@
 {
+  "env": {
+    "HARNESS_MODE": "auto"
+  },
   "permissions": {
     "allow": [
       "Read",
@@ -17,7 +20,7 @@
       "Bash(git switch:*)",
       "Bash(git push -u origin HEAD)",
       "Bash(git push origin HEAD)",
-      "Bash(gh pr create:*)",
+      "Bash(gh pr create --draft:*)",
       "Bash(gh pr view:*)",
       "Bash(gh issue view:*)",
       "Bash(npm run:*)",
@@ -32,11 +35,63 @@
       "Bash(cargo test:*)",
       "Bash(cargo build:*)",
       "Bash(ls:*)",
-      "Bash(mkdir:*)"
+      "Bash(mkdir:*)",
+      "Bash(.harness/bin/evidence:*)",
+      "Bash(./.harness/bin/evidence:*)",
+      "Bash(.harness/bin/team-skills:*)",
+      "Bash(./.harness/bin/team-skills:*)"
     ],
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * master)",
+      "Bash(git push * master *)",
+      "Bash(git push *:master)",
+      "Bash(git push *:master *)",
+      "Bash(git push *refs/heads/master)",
+      "Bash(git push *refs/heads/master *)",
+      "Bash(git push * production)",
+      "Bash(git push * production *)",
+      "Bash(git push *:production)",
+      "Bash(git push *:production *)",
+      "Bash(git push *refs/heads/production)",
+      "Bash(git push *refs/heads/production *)",
+      "Bash(git push * release)",
+      "Bash(git push * release *)",
+      "Bash(git push *:release)",
+      "Bash(git push *:release *)",
+      "Bash(git push *refs/heads/release)",
+      "Bash(git push *refs/heads/release *)",
+      "Bash(gh pr ready*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh -R * pr ready*)",
+      "Bash(gh --repo * pr ready*)",
+      "Bash(gh --repo=* pr ready*)",
+      "Bash(gh pr -R * ready*)",
+      "Bash(gh pr --repo * ready*)",
+      "Bash(gh pr --repo=* ready*)",
+      "Bash(gh -R * pr merge*)",
+      "Bash(gh --repo * pr merge*)",
+      "Bash(gh --repo=* pr merge*)",
+      "Bash(gh pr -R * merge*)",
+      "Bash(gh pr --repo * merge*)",
+      "Bash(gh pr --repo=* merge*)",
+      "Bash(gh pr create*--draft=*)",
+      "Bash(git push --mirror*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push --all*)",
+      "Bash(git push * --all*)"
     ]
   }
 }

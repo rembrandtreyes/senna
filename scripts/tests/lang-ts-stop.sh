@@ -4,6 +4,7 @@
 # contains "fake-error". Pipes hook JSON into the hook with CLAUDE_PROJECT_DIR set to a throwaway
 # repo.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE HARNESS_TEST_NUDGE \
@@ -40,7 +41,9 @@ echo 'export const a = 1;' > apps/a/src/a.ts
 echo 'export const b = 1;' > apps/b/src/b.ts
 git add -A && git commit -qm init
 
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 # run : the hook as an interactive Stop; sets code and err, and calls (the fake tsc's log)
 run() {
   rm -f "$TSC_LOG"

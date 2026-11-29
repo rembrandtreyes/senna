@@ -1,6 +1,9 @@
 {
   "name": "core",
-  "version": "0.10.0",
+  "version": "0.15.6",
+  "engines": {
+    "claude-code": ">=2.1.332"
+  },
   "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, core agents and workflow commands.",
   "author": {
     "name": "Rembrandt Reyes"

@@ -42,21 +42,32 @@ with you, so you never ship alone.
 ## What it does
 
 - **Guardrails** stop force pushes, pushes to protected branches, destructive deletes, discarded
-  work, `curl | sh`, and reads of secrets before they run.
+  work, `curl | sh`, and reads of secrets before they run, in Claude's own commands and in the
+  ones a skill injects as it loads. They fail closed: a guard that crashes, times out, has no
+  `jq`, or meets a rule it can't read blocks the call instead of letting it through.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
   that changed.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
-  reviewer verdict.
+  reviewer verdict. For a task, a pass counts only with evidence that the change was run and
+  seen working on the code as it is now.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
 - **PR stories** explain each change to its reviewer: the problem, the decisions and what they
-  beat, and evidence for every claim. `/ship` has the reviewer check each claim against the code,
+  beat, and evidence for every claim. `/send-it` has the reviewer check each claim against the code,
   and the decision log records each choice as it's made, so the why outlives the session.
 - **`/vet`** reviews a PR or branch in one report: its story, bugs and tests, the team's
   decision records (read where the team keeps them, such as Notion, and listed at every session
   start), and whether the code follows what its dependencies' docs say today, for the versions
   it uses and the latest ones.
+- **`/adopt`** brings a team's own skills into senna's steps without copying them. It finds the
+  skills a repo already has (`.claude/skills`, `.agents/skills`, a team plugin), shows what each
+  would run, proposes a step for each (plan, build, verify, review, ship), and records only the
+  ones you approve, each pinned to a hash of its files. From then on each step is handed its
+  skills to load first, the team's conventions win where the two differ, a skill whose
+  files changed is not trusted until you re-approve it, and a gate asks once if a step finished
+  without its skill. The map stays on your machine (`.harness/team-skills.json`, never
+  committed). senna's guards and review gate stay on whatever a skill says.
 - **`/icm`** audits how a repo feeds context to Claude, the first thing to run in a repo you
   just joined: what loads every session, what loads per folder, rules that silently never load
   (paths written from the wrong folder, AGENTS.md nothing imports), and what costs too much.
@@ -73,8 +84,8 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/ship` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` |
-| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/feedback`; requirement IDs traced from PRD to task to test |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
@@ -85,8 +96,9 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 ## Install
 
-You need `git`, `jq` (hooks skip with a warning without it), and `bash`. `gh`, `lsof`, and your
-usual toolchains (`node`, `go`, `cargo`) are optional.
+You need Claude Code 2.1.332 or later (`core` declares it in its manifest), `git`, `jq`, and
+`bash`. Without `jq` the two guards block every call they would have checked and the other hooks
+skip with a warning. `gh`, `lsof`, and your usual toolchains (`node`, `go`, `cargo`) are optional.
 
 In Claude Code, once per machine:
 
@@ -127,7 +139,7 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/path-dark.svg">
-    <img alt="/route sends a feature or project through /prd, /spec, and /present, or a small task straight to /breakdown; both continue through /worktree, /ship, and /retro, and every lesson loops back as a hook or a skill" src="assets/path-light.svg" width="100%">
+    <img alt="/route sends a feature or project through /prd, /spec, and /present, or a small task straight to /breakdown; both continue through /worktree, /send-it, and /retro, and every lesson loops back as a hook or a skill" src="assets/path-light.svg" width="100%">
   </picture>
 </p>
 
@@ -135,19 +147,26 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /route            classify the request: bug → debugger, small task → /breakdown, feature → /prd
 /prd              requirements interview → specs/<slug>/prd.md, gated by the prd-critic
 /spec             2–3 rival designs in parallel → spec.md + ADRs, gated by the spec-critic
-/present          review deck for humans; /design-review and /feedback close the loop
+/present          review deck for humans; /design-review and /debrief close the loop
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
-/ship             checks, then reviewer + security-auditor in parallel, fix blockers, open the PR
+/send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
+                  fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
 /test-audit       quarterly: classify recent fix commits by the test layer that would have caught them
+/adopt            map a team's own skills to these steps, each with your yes; nothing is copied
 /icm              audit a repo's agent context by layer (what loads every session, per folder, per
                   rule), then set it up local-first and promote it when it's proven
 /icm learn        rank what reviewers keep correcting and check each rule reaches Claude where needed
 ```
+
+`/send-it` was `/ship` until Claude Code 2.1.330 took that name for its own command. Claude
+Code's `/ship` and `/steward` are untouched; `scripts/validate.sh` now fails if a senna command
+or skill takes a built-in's name. That check also found plan's `/feedback`, which ran Claude Code's
+feedback dialog; it is now `/debrief`. Its ledger file is still `feedback.md`.
 
 The full planning design is in [docs/planning-pipeline.md](docs/planning-pipeline.md).
 
@@ -156,8 +175,8 @@ The full planning design is in [docs/planning-pipeline.md](docs/planning-pipelin
 | Mode | Set by | Edit hooks | Stop hooks | Extra guards |
 |---|---|---|---|---|
 | `interactive` (default) | nothing | format + lint | typecheck/build only, blocks once | — |
-| `parallel` | `worktree.sh` writes `.harness/mode` | same | + tests, up to 3 retries | progress log, no push from main, no publish/sudo |
-| `auto` | `HARNESS_MODE=auto claude` | same | + tests, up to 3 retries | same as parallel |
+| `parallel` | `worktree.sh` writes `.harness/mode` | same | + tests, up to 3 retries | progress log, no push from main, no publish/sudo, draft PRs only (no `gh pr ready` or merge) |
+| `auto` | `HARNESS_MODE=auto claude`, or the unattended settings template | same | + tests, up to 3 retries | same as parallel |
 
 Stop hooks only run for languages whose files actually changed, so a TS-only change never waits
 on `cargo test`. In every mode they also ask once when source files changed and no test did
@@ -171,16 +190,42 @@ back to you instead of looping. Tune it with `HARNESS_MAX_STOP_RETRIES`,
 each verdict in `.harness/verdicts/` with a hash of what was reviewed. Stop hooks then block once
 (per version) when a step finished without its check: a PRD or spec marked `in review` or
 `approved` with no critic PASS for its current content (plan), or a task marked `review` or `done`
-with no reviewer verdict (core). Turn them off with
-`HARNESS_STEP_GATE=off` / `HARNESS_REVIEW_GATE=off`. When a gate can't find a verdict you saw
+with no reviewer verdict (core). For a task, a reviewer's PASS counts only with **evidence**:
+`/send-it` runs the change (Claude Code's `/verify` or `/run`, or by hand) and files what it saw
+with `.harness/bin/evidence record` (an entry point to `evidence.sh` that SessionStart writes for
+the project) under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
+content without the task file, so a commit keeps evidence fresh and a code change makes it
+stale; with none, or only stale evidence, the gate treats the pass as no verdict and asks for
+the run (`record SKIPPED "<why>"` where there is nothing to run). Turn them off with
+`HARNESS_STEP_GATE=off` / `HARNESS_REVIEW_GATE=off`, or the evidence part alone with
+`HARNESS_EVIDENCE_GATE=off`. When a gate can't find a verdict you saw
 come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, the run before):
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.
 
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
-It lets `/ship` push the current feature branch (`git push -u origin HEAD`) and open a PR; the
-guard still blocks force pushes and pushes to protected branches. Set
+It sets `HARNESS_MODE=auto` and lets `/send-it` push the current feature branch
+(`git push -u origin HEAD`) and open a **draft** PR (`gh pr create --draft ...`), once the task
+is complete. You read the draft and mark it ready; an unattended run never does. Two layers
+hold that:
+- The template's deny rules, which apply in every permission mode: force pushes, pushes that
+  name a protected branch, `gh pr ready` and `gh pr merge`.
+- The Bash guard, in `parallel` and `auto` modes: the same, plus any `gh pr create` that doesn't
+  start with `--draft`, and a push made while a protected branch is checked out, or in the same
+  command as a switch to one (the template
+  pre-allows `git push origin HEAD`, and no permission rule can tell which branch `HEAD` is).
+  Permission rules can't express "without `--draft`" either: in a live run in Claude Code's
+  auto permission mode with the template and no senna hooks, a non-draft `gh pr create` was let
+  through. So the guard is the layer that keeps PRs as drafts; where senna's hooks don't run (a
+  cloud session, a managed-hooks lock), only the deny rules remain.
+
+Both layers stop the commands an agent writes. Neither is a wall against a command hidden on
+purpose, such as a script written to disk and run later.
+
+Claude Code's auto permission mode drops allow rules for package-manager run commands
+(`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`
+stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
 ## Make it yours
@@ -226,11 +271,32 @@ The parts that are *you* travel, and the parts that are *theirs* plug in.
 4. **Promote generic improvements back** to your personal repo only if they contain nothing
    company-specific.
 
+## Does it help? Measure it
+
+`evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
+doesn't beat no harness should be deleted. Details and the pass rule are in
+[evals/README.md](evals/README.md).
+
+```bash
+evals/light.sh                    # claude plugin eval: each skill case with and without the plugin
+```
+
+```bash
+evals/replay/run.sh --self-test   # replay cases are fair: fail on the base commit, pass on the merge
+```
+
+```bash
+evals/replay/run.sh --jobs 4      # 5 merged PRs redone by plain Claude Code and by senna, 3 runs each
+```
+
 ## Maintaining
 
 - Edit hook helpers in `shared/common.sh`, then run `scripts/sync-common.sh`.
 - Run `scripts/validate.sh` before pushing. It checks JSON, bash syntax, executability, synced
   copies, versions, and frontmatter, and runs the fixture tests in `scripts/tests/`.
+- Run `scripts/lint.sh` (shellcheck, with the flags in CLAUDE.md) when you touch a script. CI
+  runs both on every push and pull request, on Linux and on macOS, where `/bin/bash` is 3.2
+  (`.github/workflows/validate.yml`).
 - Bump `version` in both `plugin.json` and `marketplace.json` when you change a plugin.
 - Grow the harness from failures: when something goes wrong twice, `/retro` should turn it into
   a hook (must always happen) or a skill (knowledge).
@@ -252,8 +318,8 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /ship /vet /records /retro /handoff /worktree /icm
-  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /feedback
+                  /breakdown /send-it /vet /records /retro /handoff /worktree /icm /adopt
+  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill

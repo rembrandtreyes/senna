@@ -4,6 +4,7 @@
 # gate finds what it wrote. Pipes hook JSON into the hooks with CLAUDE_PROJECT_DIR set to a
 # throwaway repo.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE HARNESS_REVIEW_GATE \
@@ -23,7 +24,9 @@ mkdir tasks && printf 'Status: review\n\n# T-1\n' > tasks/T-1-x.md && echo x > a
 git add -A && git commit -qm init
 mkdir -p .harness && echo tasks/T-1-x.md > .harness/current-task
 
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 # stop <agent_type> <message> [cwd] [transcript] : the recorder as SubagentStop; sets code and err
 stop() {
   local in; in="$(jq -cn --arg t "$1" --arg m "$2" --arg c "${3:-$r}" --arg p "${4:-/x/a1.jsonl}" '{
@@ -32,10 +35,11 @@ stop() {
   err="$(printf '%s' "$in" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/record-verdict.sh" 2>&1 >/dev/null)"
   code=$?
 }
-# gate : the review gate's lookup alone (its ask-once memory cleared); sets gcode
+# gate : the review gate's verdict lookup alone (its ask-once memory cleared, and its evidence
+# check off: scripts/tests/evidence.sh covers that); sets gcode
 gate() {
   rm -f .harness/.gate-*
-  printf '{"stop_hook_active":false}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/review-gate.sh" >/dev/null 2>&1
+  printf '{"stop_hook_active":false}' | HARNESS_EVIDENCE_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/review-gate.sh" >/dev/null 2>&1
   gcode=$?
 }
 L=.harness/.record-verdict.log; P=.harness/.record-verdict.prev.log; V=.harness/verdicts/tasks__T-1-x.md
@@ -166,7 +170,8 @@ git checkout -q a.txt
 rm -rf .harness/verdicts && echo x > .harness/verdicts
 stop core:reviewer "$pass"
 ok "mkdir fails: exit 0" '[ "$code" -eq 0 ]'
-ok "mkdir fails: error recorded" 'field outcome | grep -q "^failed: mkdir: .*File exists"'
+# The reason is whatever this machine's mkdir says (GNU: "File exists"), so only require one.
+ok "mkdir fails: error recorded" 'field outcome | grep -Eq "^failed: mkdir: .+" || { echo "  outcome was: $(field outcome)"; false; }'
 rm -f .harness/verdicts
 if [ "$(id -u)" -ne 0 ]; then
   mkdir -p .harness/verdicts && chmod a-w .harness/verdicts

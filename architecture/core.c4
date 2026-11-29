@@ -8,13 +8,13 @@ model {
 
       // Hooks
       sessionStart = component 'session-start.sh' {
-        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, and learnings as context'
+        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points .harness/bin/evidence and .harness/bin/team-skills'
         technology 'SessionStart hook'
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }
       guards = component 'guard-bash.sh / guard-files.sh' {
-        description 'Blocks destructive commands and secret-file access (exit 2)'
-        technology 'PreToolUse hooks'
+        description 'Blocks destructive commands, secret-file access and, in unattended modes, any pull request that is not a draft (exit 2). Fail closed: a guard that cannot run blocks'
+        technology 'PreToolUse and PreSkillShellCommand hooks'
         link ../plugins/core/hooks/scripts/guard-bash.sh 'code'
       }
       progressLog = component 'progress-log.sh' {
@@ -64,10 +64,15 @@ model {
         technology 'bash, git'
         link ../plugins/core/scripts/rid-check.sh 'code'
       }
-      ship = component '/ship' {
-        description 'Runs checks, commits (decision log as trailers), writes the PR description, has reviewers check the code and its claims, opens the PR'
+      evidence = component 'evidence.sh' {
+        description 'Files what was run and seen working under the hash of the tree it was seen on, and reports whether that is fresh for the code as it is'
+        technology 'bash, git'
+        link ../plugins/core/scripts/evidence.sh 'code'
+      }
+      sendIt = component '/send-it' {
+        description 'Runs checks, runs the change and files the evidence, commits (decision log as trailers), writes the PR description, has reviewers check the code and its claims, opens a draft PR and hands it to /steward'
         technology 'command'
-        link ../plugins/core/commands/ship.md 'code'
+        link ../plugins/core/commands/send-it.md 'code'
       }
       vet = component '/vet' {
         description 'Reviews a PR or branch as one report: its story, bugs and tests, the team\'s decision records, and current practice for its dependencies'
@@ -103,6 +108,21 @@ model {
         description 'Classifies recent fix commits by cause and cheapest catching layer; recommends where to invest'
         technology 'skill'
         link ../plugins/core/skills/test-audit/SKILL.md 'code'
+      }
+      adopt = component '/adopt' {
+        description 'Finds a team\'s own skills, shows what each would run, proposes a senna step for each, and after the user\'s yes pins it by hash in the team-skills map'
+        technology 'skill + team-skills.sh'
+        link ../plugins/core/skills/adopt/SKILL.md 'code'
+      }
+      skillLedger = component 'skill-ledger.sh' {
+        description 'Records which skills loaded, and puts a step\'s adopted team skills into context when one of senna\'s commands or agents starts it'
+        technology 'PostToolUse, UserPromptExpansion and SubagentStart hook'
+        link ../plugins/core/hooks/scripts/skill-ledger.sh 'code'
+      }
+      teamSkillsGate = component 'team-skills-gate.sh' {
+        description 'Blocks the stop once when a step ran and a team skill adopted for it never loaded'
+        technology 'Stop hook'
+        link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
       }
       icm = component '/icm' {
         description 'Audits a repo\'s agent context by layer (launch, per-folder, rules, workflow stages), learns gaps from PR review comments, and sets it up local-first, then promotes it'
@@ -141,7 +161,7 @@ model {
 
   // Hook events
   claudeCode -> harness.core.sessionStart 'SessionStart'
-  claudeCode -> harness.core.guards 'PreToolUse (Bash, Read/Edit/Write)'
+  claudeCode -> harness.core.guards 'PreToolUse (Bash, Read/Edit/Write), PreSkillShellCommand'
   claudeCode -> harness.core.progressLog 'PostToolUse' { style { line dashed } }
   claudeCode -> harness.core.preCompact 'PreCompact'
   claudeCode -> harness.core.notify 'Notification' { style { line dashed } }
@@ -157,7 +177,7 @@ model {
   // Commands
   claudeCode -> harness.core.breakdown '/breakdown'
   claudeCode -> harness.core.worktree '/worktree'
-  claudeCode -> harness.core.ship '/ship'
+  claudeCode -> harness.core.sendIt '/send-it'
   claudeCode -> harness.core.handoff '/handoff'
   claudeCode -> harness.core.retro '/retro'
   claudeCode -> harness.core.vet '/vet <PR or base>'
@@ -168,6 +188,14 @@ model {
   harness.core.testAudit -> harness.core.explorer 'dispatches (batches of commits)'
   harness.core.testAudit -> project.harnessState 'writes test-audit-<date>.md'
   harness.core.retro -> harness.core.testAudit 'suggests quarterly' { style { line dashed } }
+  claudeCode -> harness.core.adopt '/adopt, or when a repo has skills of its own'
+  harness.core.adopt -> project.contextFiles 'reads the team\'s skills where they are; copies nothing' { style { line dashed } }
+  harness.core.adopt -> project.harnessState 'writes team-skills.json (local, never committed)'
+  claudeCode -> harness.core.skillLedger 'a skill loads, a step starts, a file is edited'
+  harness.core.skillLedger -> project.harnessState 'reads team-skills.json, appends skill-loads.log'
+  claudeCode -> harness.core.teamSkillsGate 'Stop'
+  harness.core.teamSkillsGate -> project.harnessState 'reads team-skills.json and skill-loads.log' { style { line dashed } }
+  harness.core.sessionStart -> harness.core.adopt 'lists adopted skills, flags a changed one' { style { line dashed } }
   claudeCode -> harness.core.icm '/icm, or on opening an unfamiliar repo'
   harness.core.icm -> project.contextFiles 'audits; init writes local-only files, promote commits them'
   harness.core.icm -> project.harnessState 'writes icm/audit-<date>.md, icm/moves-<date>.md'
@@ -187,12 +215,15 @@ model {
   harness.core.breakdown -> harness.core.explorer 'dispatches'
   harness.core.worktree -> project.workTree 'git worktree add'
   harness.core.worktree -> project.harnessState 'writes mode=parallel, ports.env, current-task'
-  harness.core.ship -> harness.core.reviewer 'dispatches, with the PR description to check'
-  harness.core.ship -> project.harnessState 'copies the branch\'s decisions into commit trailers' { style { line dashed } }
-  harness.core.ship -> harness.ops.securityAuditor 'dispatches (if installed)'
-  harness.core.ship -> project.tasks 'updates status'
-  harness.core.ship -> project.workTree 'commits'
-  harness.core.ship -> github 'gh pr create'
+  harness.core.sendIt -> harness.core.reviewer 'dispatches, with the PR description to check'
+  harness.core.sendIt -> project.harnessState 'copies the branch\'s decisions into commit trailers' { style { line dashed } }
+  harness.core.sendIt -> harness.ops.securityAuditor 'dispatches (if installed)'
+  harness.core.sendIt -> project.tasks 'updates status'
+  harness.core.sendIt -> project.workTree 'commits'
+  harness.core.sendIt -> github 'gh pr create --draft'
+  harness.core.sendIt -> harness.core.evidence 'files what it ran and saw'
+  harness.core.evidence -> project.harnessState 'writes evidence/<tree-hash>/'
+  harness.core.reviewGate -> project.harnessState 'a PASS counts only with fresh evidence' { style { line dashed } }
   harness.core.handoff -> project.harnessState 'writes handoff.md'
   harness.core.vet -> harness.core.reviewer 'dispatches, with the base and head'
   harness.core.vet -> harness.core.bestPractices 'dispatches, with the diff as a file'

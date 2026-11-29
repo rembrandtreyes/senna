@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Collect review feedback for specs/<slug>/feedback.md: normalize every source into one record
-// shape, drop what the ledger already has, and give the next free F-n ID. /feedback writes the rows.
+// shape, drop what the ledger already has, and give the next free F-n ID. /debrief writes the rows.
 //   node feedback.mjs pending <spec-dir> [--from <export.json>]... [--pr <number>] [--records <file>]...
 //     --from     a deck "Export feedback (JSON)" file (format review-deck-feedback/1)
 //     --pr       GitHub PR: review comments on files under the spec dir, review summaries, and

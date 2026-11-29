@@ -25,8 +25,10 @@ git config diff.noprefix true; git config color.ui always; git config log.showSi
 
 commit() { git add -A && git commit -qm "$1"; }
 run() { "$sh_bin" "$script" "$@" 2>&1; }
-has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
-lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
+# grep reads all of its input here (no -q): under pipefail, grep -q leaving at the first match can
+# fail the pipe on a busy machine.
+has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
+lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
 code_is() { checks=$((checks + 1)); [ "$code" -eq "$2" ] || { echo "FAIL: $1: exit $code, expected $2"; fails=$((fails + 1)); }; }
 
 mkdir -p tasks "my lib" "{{t}}" specs/inv/adr .harness plugins/a plugins/b shared tools

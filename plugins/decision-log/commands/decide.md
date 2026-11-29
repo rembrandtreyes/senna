@@ -1,4 +1,5 @@
 ---
+name: decide
 description: Record a decision in this branch's decision log, so the PR story and later sessions keep the why
 argument-hint: [the decision and its reason, or nothing to log what this conversation settled]
 ---

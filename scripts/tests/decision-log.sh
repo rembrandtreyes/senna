@@ -2,6 +2,7 @@
 # Fixture test for the decision-log plugin: pipes SessionStart JSON into its hook with
 # CLAUDE_PROJECT_DIR set to a throwaway repo, and checks the Stop hook's config.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
+# shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES
@@ -13,6 +14,8 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fix
 fails=0; checks=0
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# Every repo below commits, and a machine with no git identity (a CI runner) has none to fall back on.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 r="$tmp/repo"; mkdir -p "$r" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main
 git config user.email t@example.com; git config user.name t
@@ -23,7 +26,9 @@ git checkout -q -b feat/a-b
 run() { printf '{"source":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$2" "$sh_bin" "$hook" 2>&1; }
 has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
 lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
 D=.harness/decisions; F="$D/feat__a-b"; mkdir -p "$F" "$D/old__gone" "$D/drafts" "$D/other__y"
 printf '# fetch over axios\r\n- Date: 2026-10-20\r\n- Over: axios\r\n- Why: no new dependency\r\n- Files: a.txt\r\n' > "$F/001-fetch-over-axios.md"

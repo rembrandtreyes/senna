@@ -1,10 +1,10 @@
 ---
-name: feedback
-description: Pull review feedback on a spec from every source (the artifact deck's db and comments, PR review comments, Vercel Toolbar comments, exported deck JSON) into specs/<slug>/feedback.md, triage it with the user, write statuses back to reviewers, and run the sign-off gate. Use when reviewers have responded, when the user asks what reviewers said or to process, triage, or close feedback, with --from <file> for an exported deck feedback file, and after a spec revision to mark items addressed.
+name: debrief
+description: Pull review feedback on a spec from every source (the artifact deck's db and comments, PR review comments, Vercel Toolbar comments, exported deck JSON) into specs/<slug>/feedback.md, triage it with the user, write statuses back to reviewers, and run the sign-off gate. Use when reviewers have responded, when the user asks what reviewers said or to process, triage, or close feedback (this skill was called /feedback until that name turned out to be Claude Code's own), with --from <file> for an exported deck feedback file, and after a spec revision to mark items addressed.
 argument-hint: <slug> [--from <export.json>]
 ---
 
-# /feedback
+# /debrief
 
 Input: $ARGUMENTS (a slug under `specs/`; `--from <file>` for deck export files).
 

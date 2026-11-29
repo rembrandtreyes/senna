@@ -758,7 +758,7 @@ async function renderReview() {
       st.textContent = "Status: " + (STATUS.find(s => s[0] === f.status) || STATUS[0])[1];
     }
     li.append(head, body, st);
-    // Set by /feedback when it writes the ledger decision back (feedback.md item and resolution).
+    // Set by /debrief when it writes the ledger decision back (feedback.md item and resolution).
     if (f.ledgerId || f.resolution) {
       const res = document.createElement("div"); res.className = "res";
       res.textContent = [f.ledgerId, f.resolution].filter(Boolean).join(": ");
@@ -826,7 +826,7 @@ async function sendToClaude(sec, doc) {
 }
 
 /* ---------------- Export ---------------- */
-// One JSON file with every feedback item and decision, for `/feedback --from <file>`.
+// One JSON file with every feedback item and decision, for `/debrief --from <file>`.
 async function exportFeedback() {
   const m = DATA.meta;
   const slug = String(m.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "deck";

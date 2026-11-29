@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse(Read|Edit|Write|MultiEdit|Grep): keep secrets out of context and out of edits.
+# Fails closed, like guard-bash.sh: onFailure "block" in hooks.json, and HARNESS_FAIL_CLOSED makes
+# common.sh block when jq is missing or the input can't be read.
+# shellcheck disable=SC2034  # read by common.sh, sourced on the next line
+HARNESS_FAIL_CLOSED=1
 source "$(dirname "$0")/common.sh"
 
 # Grep takes a `path` (file or directory) and an optional `glob`; the rest take `file_path`.

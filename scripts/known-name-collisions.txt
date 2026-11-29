@@ -1,0 +1,3 @@
+# Collisions with Claude Code built-ins that scripts/check-names.sh found and the owner has not
+# renamed yet. One per line: <plugin>/<name><TAB>why it is still here. A line here is a warning on
+# every validate run, not a pass: the bare /name still runs the built-in.

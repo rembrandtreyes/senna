@@ -8,12 +8,25 @@ set -uo pipefail
 
 has() { command -v "$1" >/dev/null 2>&1; }
 
+# A guard (guard-bash.sh, guard-files.sh) sets HARNESS_FAIL_CLOSED=1 before sourcing this file.
+# Whatever then stops it from judging the call, no jq or input that isn't JSON, blocks the call
+# instead of waving it through. Every other hook stays fail-open: a missing tool must never stop a
+# session, only the two hooks whose whole job is to stop something.
 if ! has jq; then
+  if [ "${HARNESS_FAIL_CLOSED:-}" = 1 ]; then
+    echo "Blocked by harness guard: jq is not installed, so the guard cannot read the call it has to check." >&2
+    echo "Install jq (brew install jq, apt-get install jq) to get the guardrails back, or ask the user to run this themselves." >&2
+    exit 2
+  fi
   echo "harness: jq not found, hook skipped (install jq to enable guardrails)" >&2
   exit 0
 fi
 
 HOOK_INPUT="$(cat)"
+if [ "${HARNESS_FAIL_CLOSED:-}" = 1 ] && ! printf '%s' "$HOOK_INPUT" | jq -e 'type == "object"' >/dev/null 2>&1; then
+  echo "Blocked by harness guard: the hook input was not a JSON object, so the guard cannot check this call." >&2
+  exit 2
+fi
 
 # jget '.tool_input.file_path'  -> value, or empty string
 jget() { printf '%s' "$HOOK_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
@@ -220,4 +233,56 @@ gate_once() {
   [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 1
   harness_dir >/dev/null && echo "$2" > "$f" 2>/dev/null
   return 0
+}
+
+# ---- Evidence: what was run and seen working, filed under the tree it was seen on ---------------
+# /send-it files it with core's scripts/evidence.sh; the review gate reads it.
+
+# tree_hash [path] : the git tree id of the repository's work tree as it is now, tracked changes
+# and untracked files included, without the project's .harness/ and without the given path (the
+# task file: its Status line changes after the review). Unlike work_hash it does not move when
+# the same content is committed, so evidence gathered before a commit still counts after it.
+# Built in a scratch index with a scratch object store: the real index is not touched and
+# nothing is written into .git. The scratch index starts as a copy of the real one, so files
+# that did not change are not read again. Prints nothing when the tree cannot be hashed.
+tree_hash() (
+  r="$(project_dir)"
+  top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || exit 1
+  pre="$(git -C "$r" rev-parse --show-prefix 2>/dev/null)"
+  t="$(mktemp -d "${TMPDIR:-/tmp}/harness-tree.XXXXXX" 2>/dev/null)" || exit 1
+  # This runs in its own subshell, so the trap is its own: a hook killed at its timeout must not
+  # leave the scratch copy behind.
+  trap 'rm -rf "$t"' EXIT INT TERM HUP
+  idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"; case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
+  obj="$(git -C "$r" rev-parse --git-path objects 2>/dev/null)"; case "$obj" in /*) ;; *) obj="$r/$obj" ;; esac
+  [ -f "$idx" ] && cp "$idx" "$t/index" 2>/dev/null
+  mkdir -p "$t/objects"
+  # core.looseCompression=0: the blobs are thrown away, so compressing a large untracked file
+  # would only spend the hook's time.
+  h="$(cd "$top" 2>/dev/null && export GIT_INDEX_FILE="$t/index" GIT_OBJECT_DIRECTORY="$t/objects" \
+      GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+    && git -c core.looseCompression=0 add -A >/dev/null 2>&1 \
+    && git rm -r -q --cached --ignore-unmatch -- "${pre}.harness" >/dev/null 2>&1 \
+    && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "${pre}$1" >/dev/null 2>&1; } \
+    && git write-tree 2>/dev/null)"
+  printf '%s' "$h"
+)
+
+# evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
+#   fresh    a run was filed for this tree and it passed, or was recorded as nothing to run
+#   failed   a run was filed for this tree and it failed
+#   stale    evidence exists, for an earlier state of the code only
+#   missing  none at all
+# The tree is "none" when the work tree cannot be hashed (not a repository, a broken index).
+evidence_state() {
+  local d tree f res
+  d="$(project_dir)/.harness/evidence"; tree="$(tree_hash "${1:-}")"
+  [ -n "$tree" ] || { printf 'missing none'; return 0; }
+  f="$d/$tree/verify.md"
+  if [ -f "$f" ]; then
+    res="$(sed -n 's/^RESULT:[[:space:]]*\([A-Z]*\).*/\1/p' "$f" | head -n 1)"
+    case "$res" in PASS|SKIPPED) printf 'fresh %s' "$tree" ;; *) printf 'failed %s' "$tree" ;; esac
+  elif ls "$d"/*/verify.md >/dev/null 2>&1; then printf 'stale %s' "$tree"
+  else printf 'missing %s' "$tree"
+  fi
 }
