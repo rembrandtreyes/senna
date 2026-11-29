@@ -436,3 +436,40 @@ Plus: test at the cheapest layer that catches the bug, and prefer a static check
 - **Not built yet:** hooks (a SessionStart line when context is over budget or a stage is stale),
   wiring `/icm learn` into `/retro` (the paper's edit-source loop, now with a data source),
   provenance IDs inside stage outputs, and running the skill-creator evals with and without the skill.
+
+## Roadmap phases 1 and 2 (2026-11-29)
+The Nov 27 field refresh (https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections Gaps, Team
+skills, Proving it) found four defects under Claude Code 2.1.332 and ranked twelve capabilities.
+This run fixes the defects and builds the first four capabilities. Phase 3 is not started.
+
+**Decisions (owner, 2026-11-29):**
+- senna's ship command is renamed `/send-it`; Claude Code's built-in `/ship` and `/steward` stay on.
+- Unattended runs push the branch and may open a draft PR only, and only once the task is
+  complete. They never open a ready PR or mark one ready.
+- The team-skills map that `/adopt` writes is local by default, in `.harness/`, not committed.
+
+**Work list** (one commit each; ticked as it lands):
+- [ ] 1. D1: rename `/ship` to `/send-it` everywhere; `validate.sh` fails on a command or skill
+  name that collides with a Claude Code built-in.
+- [ ] 2. D2: `guard-bash` and `guard-files` fail closed (`onFailure: "block"`; a missing `jq`
+  blocks in those two hooks only).
+- [ ] 3. D3: `guard-bash` also runs on `PreSkillShellCommand`; the plugin manifest declares the
+  minimum Claude Code version that needs.
+- [ ] 4. D4: the unattended template denies force pushes, protected-branch pushes and
+  `gh pr ready`, and allows `gh pr create` only with `--draft`; in parallel and auto modes
+  `guard-bash` blocks a non-draft `gh pr create` and `gh pr ready`; `/send-it` opens the draft
+  only after its checks and review pass.
+- [ ] 5. CI: a GitHub Action runs `scripts/validate.sh` and shellcheck on every push and PR.
+- [ ] 6. Evals: `evals/` with `claude plugin eval` cases for core and plan, and a two-arm replay
+  runner (plain Claude Code, senna) seeded with 5 of this repo's merged PRs.
+- [ ] 7. `/adopt`: finds a team's skills, shows their scripts, proposes a step for each, writes
+  the hash-pinned team-skills map after approval; step commands read it, SessionStart lists it
+  and flags a changed hash, a hook records `Skill` loads, a gate blocks once on a mapped skill
+  that never loaded.
+- [ ] 8. `/send-it` calls `/verify` and files evidence under `.harness/evidence/<tree-hash>/`;
+  the review gate treats missing or stale evidence as no verdict; the draft's URL is printed
+  and handed to `/steward` (or `/autofix-pr`).
+
+**Rules for the run:** every hook or script change has a fixture test in `scripts/tests/` that
+pipes JSON in a scratch repo, and each new check is mutation-checked (the fix reverted on a copy,
+the test seen to fail). Each item is pushed only after `scripts/validate.sh` and shellcheck pass.

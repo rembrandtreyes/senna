@@ -13,6 +13,8 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fix
 fails=0; checks=0
 
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# Every repo below commits, and a machine with no git identity (a CI runner) has none to fall back on.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 r="$tmp/repo"; mkdir -p "$r" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main
 git config user.email t@example.com; git config user.name t
