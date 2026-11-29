@@ -42,7 +42,9 @@ with you, so you never ship alone.
 ## What it does
 
 - **Guardrails** stop force pushes, pushes to protected branches, destructive deletes, discarded
-  work, `curl | sh`, and reads of secrets before they run.
+  work, `curl | sh`, and reads of secrets before they run. They fail closed: a guard that
+  crashes, times out, has no `jq`, or meets a rule it can't read blocks the call instead of
+  letting it through.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
   that changed.

@@ -456,7 +456,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
 **Work list** (one commit each; ticked as it lands):
 - [x] 1. D1: rename `/ship` to `/send-it` everywhere; `validate.sh` fails on a command or skill
   name that collides with a Claude Code built-in.
-- [ ] 2. D2: `guard-bash` and `guard-files` fail closed (`onFailure: "block"`; a missing `jq`
+- [x] 2. D2: `guard-bash` and `guard-files` fail closed (`onFailure: "block"`; a missing `jq`
   blocks in those two hooks only).
 - [ ] 3. D3: `guard-bash` also runs on `PreSkillShellCommand`; the plugin manifest declares the
   minimum Claude Code version that needs.
@@ -490,3 +490,11 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
   `scripts/tests/check-names.sh` (20 checks, six mutations caught). **Open, the owner's call:**
   plan's `/feedback` skill has the name of Claude Code's `/feedback`; it is listed in
   `scripts/known-name-collisions.txt`, which warns on every run, until it gets a new name.
+- **2 (D2, core 0.11.1):** both guards carry `onFailure: "block"` in `hooks.json` (a crash, a
+  missing script or a timeout blocks the call; needs Claude Code 2.1.295), and set
+  `HARNESS_FAIL_CLOSED=1` so `common.sh` blocks when `jq` is missing or the input isn't a JSON
+  object. No other hook sets it: a missing tool still never stops a session. A project regex
+  `grep` can't read now blocks and names the rule (it used to match nothing), and a last rule
+  with no trailing newline is read. Test: `scripts/tests/guards.sh`, the first fixture test the
+  guards have had (51 checks, nine mutations caught). Live on 2.1.332: with `guard-bash.sh`
+  replaced by `exit 7`, `ls` was refused with `failed; blocking because onFailure is "block"`.

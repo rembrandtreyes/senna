@@ -2,6 +2,10 @@
 # PreToolUse(Bash): block destructive or irreversible commands. Exit 2 = blocked,
 # stderr is shown to Claude. Extend per project with .harness/blocked-commands.txt
 # (one extended regex per line) or globally with HARNESS_EXTRA_BLOCK_REGEX.
+# Fails closed: hooks.json sets onFailure "block", and with HARNESS_FAIL_CLOSED common.sh blocks
+# when jq is missing or the input can't be read, so a guard that can't run never means "allowed".
+# shellcheck disable=SC2034  # read by common.sh, sourced on the next line
+HARNESS_FAIL_CLOSED=1
 source "$(dirname "$0")/common.sh"
 
 cmd="$(jget '.tool_input.command')"
@@ -70,14 +74,22 @@ if is_strict; then
   m '(DROP|TRUNCATE)[[:space:]]+(TABLE|DATABASE|SCHEMA)' && block "destructive SQL in $(harness_mode) mode"
 fi
 
-# Project and user extensions
-if [ -n "${HARNESS_EXTRA_BLOCK_REGEX:-}" ] && m "$HARNESS_EXTRA_BLOCK_REGEX"; then
-  block "matches HARNESS_EXTRA_BLOCK_REGEX"
-fi
+# Project and user extensions. A regex grep can't read blocks too: a rule that can't be evaluated
+# protects nothing, and the person who wrote it believes it does.
+# extra <regex> <where it came from>
+extra() {
+  printf '%s' "$c" | grep -Eq -- "$1" 2>/dev/null
+  case $? in
+    0) block "matches $2: $1" ;;
+    1) ;;
+    *) block "$2 has a regex grep cannot read ($1), so that rule cannot be checked. Fix the regex" ;;
+  esac
+}
+[ -n "${HARNESS_EXTRA_BLOCK_REGEX:-}" ] && extra "$HARNESS_EXTRA_BLOCK_REGEX" "HARNESS_EXTRA_BLOCK_REGEX"
 if [ -f "$root/.harness/blocked-commands.txt" ]; then
-  while IFS= read -r re; do
+  while IFS= read -r re || [ -n "$re" ]; do
     case "$re" in ''|'#'*) continue ;; esac
-    m "$re" && block "matches project rule: $re"
+    extra "$re" "project rule (.harness/blocked-commands.txt)"
   done < "$root/.harness/blocked-commands.txt"
 fi
 exit 0

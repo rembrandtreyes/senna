@@ -8,12 +8,25 @@ set -uo pipefail
 
 has() { command -v "$1" >/dev/null 2>&1; }
 
+# A guard (guard-bash.sh, guard-files.sh) sets HARNESS_FAIL_CLOSED=1 before sourcing this file.
+# Whatever then stops it from judging the call, no jq or input that isn't JSON, blocks the call
+# instead of waving it through. Every other hook stays fail-open: a missing tool must never stop a
+# session, only the two hooks whose whole job is to stop something.
 if ! has jq; then
+  if [ "${HARNESS_FAIL_CLOSED:-}" = 1 ]; then
+    echo "Blocked by harness guard: jq is not installed, so the guard cannot read the call it has to check." >&2
+    echo "Install jq (brew install jq, apt-get install jq) to get the guardrails back, or ask the user to run this themselves." >&2
+    exit 2
+  fi
   echo "harness: jq not found, hook skipped (install jq to enable guardrails)" >&2
   exit 0
 fi
 
 HOOK_INPUT="$(cat)"
+if [ "${HARNESS_FAIL_CLOSED:-}" = 1 ] && ! printf '%s' "$HOOK_INPUT" | jq -e 'type == "object"' >/dev/null 2>&1; then
+  echo "Blocked by harness guard: the hook input was not a JSON object, so the guard cannot check this call." >&2
+  exit 2
+fi
 
 # jget '.tool_input.file_path'  -> value, or empty string
 jget() { printf '%s' "$HOOK_INPUT" | jq -r "$1 // empty" 2>/dev/null; }
