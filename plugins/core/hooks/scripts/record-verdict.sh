@@ -113,6 +113,9 @@ note patch_id "${pid:-(none)}"
 # Five fields, none empty and none with a space in it, so a reader can count on their places
 agent_field="$(printf '%s' "$agent" | tr -d '[:space:]')"
 line="$(printf '%s %s %s %s patch:%s' "$verdict" "$(subject_hash "$subject")" "${agent_field:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${pid:--}")"
-# not through a link: a repository could ship the verdict's path as one
-hwrite "$f" "$line" || finish "failed: write: $f could not be written (a link in the way, or no permission)"
+# Not through a link: a repository could ship the verdict's path, or its folder, as one. A link
+# in the file's place is removed first, and the write's own error is what gets recorded.
+[ -L "$(dirname "$f")" ] && finish "failed: write: $(dirname "$f") is a symbolic link"
+rm -f "$f" 2>/dev/null
+err="$( { printf '%s\n' "$line" > "$f"; } 2>&1 )" || finish "failed: write: ${err##*: }"
 finish "wrote: $line"

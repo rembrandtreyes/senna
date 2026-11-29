@@ -1331,6 +1331,15 @@ The pattern, risk-tier and rules lists (175 mutations) were being re-run when th
 committed; their result is not in this commit. Live on 2.1.332, re-run on this code:
 `scripts/tests/live/baselines.sh` passes.
 
+**CI caught what this machine could not (2026-11-29).** Both CI jobs failed on the two fix
+commits (`db1a8ce`, `5e56d85`) in `scripts/tests/record-verdict.sh`: when the verdict file
+cannot be written, the recorder no longer said why ("permission denied"), because the first
+fix round had moved the write into a helper that hides the error. The check that sees this
+only runs for a user who is not root, and this cloud session runs as root, so it passed here
+every time. Fixed in the commit after: the recorder removes a link in the file's place and
+then writes, keeping the error. The whole of `scripts/validate.sh` was then run as a non-root
+user on a copy of the repo and passes; that is now done before a push from this container.
+
 **The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
 built; it is the proposal the work list's last line asks for.
 - **Why the five tickets cannot decide it:** both arms resolved every clean run (12 of 12 on the
