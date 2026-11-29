@@ -904,8 +904,9 @@ test after the last edit, a PR watcher, a pass-or-fail skill scanner.
 
 **Work list** (ticked as each lands; the order starts with the item that has a failing
 measurement on record):
-- [ ] 1. Routing hook (gap 8): a hook that injects one line naming the route skill, for
+- [x] 1. Routing hook (gap 8): a hook that injects one line naming the route skill, for
   feature-shaped prompts only. Plan mode bypassed the router in its first real run.
+  **Measured, not built** (see below).
 - [ ] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
   PR comments or error events get read-only tools.
 - [ ] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
@@ -921,4 +922,22 @@ measurement on record):
   deletion if it still passes.
 - [ ] Gate: a replay set that can tell the arms apart, then the two-arm run (owner's go-ahead).
 
-**What landed:** (nothing yet)
+**What landed:**
+- **1 (routing hook): measured, not built.** The hook was written
+  (`evals/experiments/route-hint/hook.sh`, 37 fixture checks, 11 mutations caught) and then
+  measured in real sessions before being registered (`run.sh` beside it). With the route
+  skill's description alone, the skill loaded in **29 of 29** sessions: a tidy feature request,
+  a rambling one and a terse one; default mode, plan mode, and as the second message of a
+  session. With the hint it loaded in 27 of 27. The hint adds nothing on this model and version,
+  so no plugin registers it, and `scripts/tests/route-hint.sh` fails if one does. 65 sessions,
+  $18.08, which was more than I expected: a headless session here costs about $0.27.
+  The hook, its test and the measurement stay in `evals/experiments/route-hint/` (README there
+  has the table) to be re-run when the model or Claude Code changes.
+  - *The plan-mode worry did not reproduce:* 11 of 11 plan-mode sessions loaded the router on its
+    description.
+  - *Bug reports depend on the setting.* In these sessions the router took the bug report 3 of 3
+    times and proposed the debugger. In the light tier (`claude plugin eval`, permission mode
+    `dontAsk`) the same prompt never loads it, which is why `route-bug-goes-to-debugger` fails
+    there every run. The hint is silent on bug reports by design and the roadmap lists a
+    bug-investigation skill under "do not build". **Open, the owner's call:** whether bug
+    reports should go through the router at all; until then the light-tier case stays as it is.

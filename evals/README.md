@@ -36,6 +36,17 @@ in the same format for `/icm` (tag `icm`); they need a shell grant, so `evals/li
 them out and they run on their own:
 `cd plugins/core && claude plugin eval . --tag icm --scaffold --allow-tools Write Edit Bash`.
 
+## Experiments
+`evals/experiments/<name>/` holds a measurement made before building something, with its result:
+the candidate (a hook, a rule), a `run.sh` that runs real sessions with and without it, and a
+`README.md` that says what was measured and what was decided. A candidate that shows no gain is
+not shipped and stays here, so the measurement can be repeated when the model or Claude Code
+changes.
+
+| Experiment | Question | Result |
+|---|---|---|
+| `route-hint` | Does a line injected with the prompt make the route skill load more often than its description alone? | No: 29 of 29 without it, 27 of 27 with it (2026-11-29). Not shipped |
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
