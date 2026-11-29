@@ -1,4 +1,5 @@
 ---
+name: triage
 description: Triage a production error from Sentry into a root cause and a fix
 argument-hint: <sentry issue id or url, or a description>
 ---

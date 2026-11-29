@@ -1,4 +1,5 @@
 ---
+name: vet
 description: Review a PR or branch - its story (pr-story), bugs and tests, the team's decision records, and current best practice for the dependencies it uses - as one report
 argument-hint: [PR number | base branch] [focus, e.g. security]
 ---

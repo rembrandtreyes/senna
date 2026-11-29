@@ -1,9 +1,10 @@
 ---
+name: send-it
 description: Verify, review, and open a PR for the current task
 argument-hint: [optional notes for the PR]
 ---
 
-Ship the current task (`.harness/current-task`). Notes: $ARGUMENTS
+Send the current task (`.harness/current-task`) to review as a pull request. Notes: $ARGUMENTS
 
 1. Run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
    failures first.

@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Adversarial read-only code reviewer. Use after implementing a task and before /ship, or whenever the user asks for a review. Checks the diff against the task file's acceptance criteria and the team's decision records, and hunts for bugs, missing or weak tests (graded against the testing rubric), code that breaks the codebase's own patterns, and scope creep. Use it even when the implementation seems finished; it exists to catch what the implementer can't see.
+description: Adversarial read-only code reviewer. Use after implementing a task and before /send-it, or whenever the user asks for a review. Checks the diff against the task file's acceptance criteria and the team's decision records, and hunts for bugs, missing or weak tests (graded against the testing rubric), code that breaks the codebase's own patterns, and scope creep. Use it even when the implementation seems finished; it exists to catch what the implementer can't see.
 tools: Read, Grep, Glob, Bash
 ---
 

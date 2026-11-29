@@ -1,6 +1,6 @@
 ---
 name: pr-story
-description: Tells the story of a pull request so a human can review it with context - the problem, the change it hinges on, the decisions and what they beat, and evidence for every claim. Use when writing or opening a PR (including /ship's PR step), or when asked to explain, summarize, or check a PR or branch before a human reviews it. Modes - author, reviewer. Flavours - security, newcomer, risky-bits, performance, api. Not a bug hunt; use the reviewer agent for that.
+description: Tells the story of a pull request so a human can review it with context - the problem, the change it hinges on, the decisions and what they beat, and evidence for every claim. Use when writing or opening a PR (including /send-it's PR step), or when asked to explain, summarize, or check a PR or branch before a human reviews it. Modes - author, reviewer. Flavours - security, newcomer, risky-bits, performance, api. Not a bug hunt; use the reviewer agent for that.
 argument-hint: "[author | reviewer] [PR number | base-ref] [flavour]"
 ---
 
@@ -84,9 +84,9 @@ Write the description from the author template in `references/templates.md`.
   writing the body, and wait. If they keep it whole, or in auto mode, the Size line gives the
   split you'd suggest. When most of the size is docs, copies, or assets, the Size line says so
   and nothing is split.
-- **In /ship:** this is the PR body, written before the review. The Verified line carries the
+- **In /send-it:** this is the PR body, written before the review. The Verified line carries the
   run's checks with their results. The reviewer then checks every claim against the code, so
-  write only what it can confirm, and /ship adds should-fix items the user declines as "not
+  write only what it can confirm, and /send-it adds should-fix items the user declines as "not
   handled". Interactive mode still shows the body to the user before opening.
 
 ## 3b. Reviewer mode

@@ -1,4 +1,5 @@
 ---
+name: breakdown
 description: Break an idea, an approved plan-mode plan, or an approved spec (specs/<slug>) into task files with testable acceptance criteria and requirement IDs
 argument-hint: <what you want to build or change | spec slug>
 ---

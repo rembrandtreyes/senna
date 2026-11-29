@@ -131,7 +131,7 @@ model {
 
   // pr-story
   claudeCode -> harness.prStory.skill 'write or retell a PR'
-  harness.core.ship -> harness.prStory.skill 'writes the PR body (if installed)'
+  harness.core.sendIt -> harness.prStory.skill 'writes the PR body (if installed)'
   harness.prStory.skill -> harness.prStory.prFacts 'runs'
   harness.prStory.prFacts -> project.workTree 'reads git diff, log, status' { style { line dashed } }
   harness.prStory.prFacts -> project.tasks 'finds the current task' { style { line dashed } }

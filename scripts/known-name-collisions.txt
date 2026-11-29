@@ -1,0 +1,4 @@
+# Collisions with Claude Code built-ins that scripts/check-names.sh found and the owner has not
+# renamed yet. One per line: <plugin>/<name><TAB>why it is still here. A line here is a warning on
+# every validate run, not a pass: the bare /name still runs the built-in.
+plan/feedback	Found 2026-11-29. /feedback opens Claude Code's product-feedback dialog, so plan's skill answers only as /plan:feedback. The new name is the owner's call.

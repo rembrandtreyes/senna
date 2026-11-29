@@ -1,4 +1,5 @@
 ---
+name: worktree
 description: Spin up parallel worktrees for independent tasks
 argument-hint: <task ids or branch names>
 ---

@@ -33,6 +33,22 @@ while IFS= read -r f; do
   grep -q '^description:' "$f" || err "missing description: $f"
 done < <(find plugins \( -path '*/agents/*.md' -o -path '*/commands/*.md' -o -name SKILL.md \))
 
+# A plugin command answers to its bare /name only when its frontmatter names it; without `name:`
+# it is reachable as /plugin:name alone (checked live on Claude Code 2.1.332, headless).
+while IFS= read -r f; do
+  n="$(awk 'NR>1 && $0=="---" {exit} /^name:/ {sub(/^name:[ \t]*/, ""); print; exit}' "$f")"
+  [ "$n" = "$(basename "$f" .md)" ] || err "command needs 'name: $(basename "$f" .md)' in its frontmatter: $f"
+done < <(find plugins -path '*/commands/*.md')
+
+# No command or skill may take the name of a Claude Code built-in: the bare /name would run the
+# built-in. Known collisions (scripts/known-name-collisions.txt) are printed as warnings.
+if out="$(bash scripts/check-names.sh 2>&1)"; then
+  [ -n "$out" ] && printf '%s\n' "$out"
+else
+  err "a name collides with a Claude Code built-in (scripts/check-names.sh):
+$out"
+fi
+
 # Script tests: each builds its own scratch repo and exits non-zero on failure.
 for t in scripts/tests/*.sh; do
   [ -f "$t" ] || continue

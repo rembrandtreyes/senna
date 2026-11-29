@@ -1,4 +1,5 @@
 ---
+name: handoff
 description: Write a handoff so the next session (or a teammate) can resume instantly
 ---
 

@@ -1,4 +1,5 @@
 ---
+name: records
 description: Sync the team's decision records (from a Notion database, say) into a read-only local copy that session start lists and the reviewer checks every change against, or show one record. Never writes to the source.
 argument-hint: [nothing to sync | a record ID or a few words, to show that record]
 ---

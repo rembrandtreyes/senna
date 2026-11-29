@@ -49,7 +49,7 @@ Why now, links, constraints, and assumptions made during planning.
   with a contract task first, or one task that lists both stacks. See the api-contracts skill if
   it's installed.
 - **Update as you go.** Set `Status: in-progress` when starting, append to `Log` at milestones, and
-  set `Status: review` in /ship. Anything learned that changes the plan goes in `Context`.
+  set `Status: review` in /send-it. Anything learned that changes the plan goes in `Context`.
 - If a task balloons, stop and split it. Don't silently expand scope.
 
 ## Tasks from a spec (`Spec:` and `Requirements:`)

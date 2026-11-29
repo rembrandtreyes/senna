@@ -45,8 +45,10 @@ subagents, slash commands) and fix anything that's drifted:
 8. Whether `${CLAUDE_PLUGIN_ROOT}` is set in the SessionStart hook env. session-start prints it so
    `/worktree` can find `worktree.sh`.
 9. **Name collisions with built-in commands.** Claude Code has 60+ built-ins (for example `/plan`, which
-   is why ours is `/breakdown`, plus `/review` and `/goal`). Check `/breakdown`, `/ship`, `/retro`,
-   `/handoff`, `/worktree`, and `/triage` against the current built-in list and rename any clash.
+   is why ours is `/breakdown`, plus `/review` and `/goal`). Check `/breakdown`, `/send-it` (named `/ship`
+   until 2026-11-29, when Claude Code 2.1.330 took that name), `/retro`, `/handoff`, `/worktree`,
+   and `/triage` against the current built-in list and rename any clash. `scripts/validate.sh`
+   now runs that check (`scripts/check-names.sh`).
 10. **Commands vs skills.** Custom commands have been merged into skills upstream; `commands/`
    still works but `skills/` is now recommended. Decide whether to migrate the core commands to
    skills (keeping them invocable as `/name`), and do it if it's clean.
@@ -77,7 +79,7 @@ subagents, slash commands) and fix anything that's drifted:
   reference files outside their folder. Each language plugin owns its hooks, and
   `shared/common.sh` is synced into each one instead.
 - Interactive-mode Stop hooks skip tests (typecheck/build only) to keep conversation turns fast.
-  Tests run in parallel/auto modes and in /ship.
+  Tests run in parallel/auto modes and in /send-it.
 
 ## Open questions for the owner
 - Windows/WSL use? The hooks are bash-only.
@@ -277,9 +279,9 @@ Plus: test at the cheapest layer that catches the bug, and prefer a static check
 
 ## After Phase 3 (2026-09-28)
 - **Harness review:** a full code review found 12 issues (guard gaps in rm/.env/Grep, force-push
-  false positive, /ship vs. the auto template, Mermaid escaping, Biome on ignored files,
+  false positive, /send-it vs. the auto template, Mermaid escaping, Biome on ignored files,
   model-only staleness, ledger sample row); all fixed with tests (core 0.7.0, plan 0.11.4).
-  /ship now pushes the feature branch and opens the PR in parallel/auto modes.
+  /send-it now pushes the feature branch and opens the PR in parallel/auto modes.
 - **Review gates:** critics and the reviewer print `REVIEWED:` + `VERDICT:`; core's SubagentStop
   hook records verdicts with a content hash; Stop gates (plan `step-gate.sh`, core
   `review-gate.sh`) block once per version when a step finished without its check. Tested by
@@ -312,7 +314,7 @@ Plus: test at the cheapest layer that catches the bug, and prefer a static check
   passes once a Stop hook has already continued the turn (`stop_hook_active`), so it can't loop. A PreCompact hook can't add to the summary (Claude Code
   discards its output), so the after-compaction SessionStart asks for anything the summary has
   that the log doesn't.
-- **/ship reordered:** commit (decision log copied in as `Decision:` trailers, so the why
+- **/send-it reordered:** commit (decision log copied in as `Decision:` trailers, so the why
   outlives the gitignored log), write the PR description, have the reviewer check the code and
   the description's claims (again after fixes), then set the task to review and push. The status
   changes last because core's review gate fires as soon as a task is in review. pr-facts counts the trailers, so reviewer mode on another
@@ -341,12 +343,12 @@ Plus: test at the cheapest layer that catches the bug, and prefer a static check
   before the task and handoff) and says when the copy is missing or over a week old. The
   reviewer picks the records that bear on the diff: breaking an accepted one is a blocker, a
   proposed one should fix (teams often let authors go ahead on a proposed record). `/vet` syncs
-  first when the copy is over a day old. `/ship` uses whatever copy there is.
+  first when the copy is over a day old. `/send-it` uses whatever copy there is.
 - **best-practices agent:** checks the diff against the docs, changelogs, and migration guides
   of the dependency versions it uses and of their latest releases, found live on the web; every
   finding cites a URL it opened. It has web and read tools only, so a page can't steer it into
   running anything, and `/vet` writes the diff to `.harness/vet/<id>.diff` for it. Only `/vet`
-  runs it: research takes minutes, too slow for every `/ship`.
+  runs it: research takes minutes, too slow for every `/send-it`.
 - **Tests:** `scripts/tests/core-session-start.sh` (the record list, every source kind),
   mutation-checked. `scripts/tests/live/vet.sh` runs `/vet` headless on a throwaway repo with a
   broken record and a removed React API. `scripts/tests/live/records.sh` syncs a real source when
@@ -448,8 +450,11 @@ This run fixes the defects and builds the first four capabilities. Phase 3 is no
   complete. They never open a ready PR or mark one ready.
 - The team-skills map that `/adopt` writes is local by default, in `.harness/`, not committed.
 
+Notes above this section written before 2026-11-29 called the command `/ship`; they now read
+`/send-it`. A bare `/ship` anywhere in this repo means Claude Code's built-in.
+
 **Work list** (one commit each; ticked as it lands):
-- [ ] 1. D1: rename `/ship` to `/send-it` everywhere; `validate.sh` fails on a command or skill
+- [x] 1. D1: rename `/ship` to `/send-it` everywhere; `validate.sh` fails on a command or skill
   name that collides with a Claude Code built-in.
 - [ ] 2. D2: `guard-bash` and `guard-files` fail closed (`onFailure: "block"`; a missing `jq`
   blocks in those two hooks only).
@@ -473,3 +478,15 @@ This run fixes the defects and builds the first four capabilities. Phase 3 is no
 **Rules for the run:** every hook or script change has a fixture test in `scripts/tests/` that
 pipes JSON in a scratch repo, and each new check is mutation-checked (the fix reverted on a copy,
 the test seen to fail). Each item is pushed only after `scripts/validate.sh` and shellcheck pass.
+
+**What landed:**
+- **1 (D1, core 0.11.0):** `plugins/core/commands/send-it.md`; every reference renamed (README,
+  the path diagram, the architecture model, pr-story, decision-log, the reviewer and task-files
+  texts). `scripts/check-names.sh` compares every command and skill name, file or folder and
+  frontmatter `name:`, with `scripts/builtin-commands.txt` (143 names from the command reference;
+  `scripts/update-builtins.sh` refreshes it), and `validate.sh` runs it. Found on the way, by a
+  headless run on 2.1.332: a plugin command with no `name:` in its frontmatter answers only as
+  `/core:send-it`, so all nine commands now name themselves and `validate.sh` requires it. Test:
+  `scripts/tests/check-names.sh` (20 checks, six mutations caught). **Open, the owner's call:**
+  plan's `/feedback` skill has the name of Claude Code's `/feedback`; it is listed in
+  `scripts/known-name-collisions.txt`, which warns on every run, until it gets a new name.

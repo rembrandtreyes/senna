@@ -64,10 +64,10 @@ model {
         technology 'bash, git'
         link ../plugins/core/scripts/rid-check.sh 'code'
       }
-      ship = component '/ship' {
+      sendIt = component '/send-it' {
         description 'Runs checks, commits (decision log as trailers), writes the PR description, has reviewers check the code and its claims, opens the PR'
         technology 'command'
-        link ../plugins/core/commands/ship.md 'code'
+        link ../plugins/core/commands/send-it.md 'code'
       }
       vet = component '/vet' {
         description 'Reviews a PR or branch as one report: its story, bugs and tests, the team\'s decision records, and current practice for its dependencies'
@@ -157,7 +157,7 @@ model {
   // Commands
   claudeCode -> harness.core.breakdown '/breakdown'
   claudeCode -> harness.core.worktree '/worktree'
-  claudeCode -> harness.core.ship '/ship'
+  claudeCode -> harness.core.sendIt '/send-it'
   claudeCode -> harness.core.handoff '/handoff'
   claudeCode -> harness.core.retro '/retro'
   claudeCode -> harness.core.vet '/vet <PR or base>'
@@ -187,12 +187,12 @@ model {
   harness.core.breakdown -> harness.core.explorer 'dispatches'
   harness.core.worktree -> project.workTree 'git worktree add'
   harness.core.worktree -> project.harnessState 'writes mode=parallel, ports.env, current-task'
-  harness.core.ship -> harness.core.reviewer 'dispatches, with the PR description to check'
-  harness.core.ship -> project.harnessState 'copies the branch\'s decisions into commit trailers' { style { line dashed } }
-  harness.core.ship -> harness.ops.securityAuditor 'dispatches (if installed)'
-  harness.core.ship -> project.tasks 'updates status'
-  harness.core.ship -> project.workTree 'commits'
-  harness.core.ship -> github 'gh pr create'
+  harness.core.sendIt -> harness.core.reviewer 'dispatches, with the PR description to check'
+  harness.core.sendIt -> project.harnessState 'copies the branch\'s decisions into commit trailers' { style { line dashed } }
+  harness.core.sendIt -> harness.ops.securityAuditor 'dispatches (if installed)'
+  harness.core.sendIt -> project.tasks 'updates status'
+  harness.core.sendIt -> project.workTree 'commits'
+  harness.core.sendIt -> github 'gh pr create'
   harness.core.handoff -> project.harnessState 'writes handoff.md'
   harness.core.vet -> harness.core.reviewer 'dispatches, with the base and head'
   harness.core.vet -> harness.core.bestPractices 'dispatches, with the diff as a file'

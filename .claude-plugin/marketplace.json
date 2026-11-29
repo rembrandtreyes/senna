@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.10.0"
+      "version": "0.11.0"
     },
     {
       "name": "lang-ts",
@@ -35,7 +35,7 @@
       "name": "ops",
       "source": "./plugins/ops",
       "description": "Security audit agent, Sentry triage, cross-language API contracts.",
-      "version": "0.2.2"
+      "version": "0.2.3"
     },
     {
       "name": "plan",
@@ -47,13 +47,13 @@
       "name": "pr-story",
       "source": "./plugins/pr-story",
       "description": "PR stories: author and reviewer modes, a per-change-type checklist with evidence for every claim, a careful/skim reading order, and a size check.",
-      "version": "0.1.0"
+      "version": "0.1.1"
     },
     {
       "name": "decision-log",
       "source": "./plugins/decision-log",
-      "description": "Keeps the why: a per-branch log of decisions, reloaded every session and after compaction, with a check at each stop for a decision that wasn't logged. pr-story and /ship read it.",
-      "version": "0.1.1"
+      "description": "Keeps the why: a per-branch log of decisions, reloaded every session and after compaction, with a check at each stop for a decision that wasn't logged. pr-story and /send-it read it.",
+      "version": "0.1.2"
     }
   ]
 }

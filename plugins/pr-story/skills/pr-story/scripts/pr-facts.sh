@@ -277,7 +277,7 @@ if [ -n "$lessons" ]; then
 fi
 # The decision-log plugin's branch folder (one NNN-<slug>.md per decision) is local and
 # untracked: it describes head only when the local branch of that name points at head (a fork's
-# "main" isn't ours). Then the Decision: trailers /ship copies from it into commits, counted
+# "main" isn't ours). Then the Decision: trailers /send-it copies from it into commits, counted
 # once each.
 case "$branch" in
   '(detached)') ;;

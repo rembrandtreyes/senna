@@ -51,7 +51,7 @@ with you, so you never ship alone.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
 - **PR stories** explain each change to its reviewer: the problem, the decisions and what they
-  beat, and evidence for every claim. `/ship` has the reviewer check each claim against the code,
+  beat, and evidence for every claim. `/send-it` has the reviewer check each claim against the code,
   and the decision log records each choice as it's made, so the why outlives the session.
 - **`/vet`** reviews a PR or branch in one report: its story, bugs and tests, the team's
   decision records (read where the team keeps them, such as Notion, and listed at every session
@@ -73,7 +73,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/ship` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/feedback`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -127,7 +127,7 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/path-dark.svg">
-    <img alt="/route sends a feature or project through /prd, /spec, and /present, or a small task straight to /breakdown; both continue through /worktree, /ship, and /retro, and every lesson loops back as a hook or a skill" src="assets/path-light.svg" width="100%">
+    <img alt="/route sends a feature or project through /prd, /spec, and /present, or a small task straight to /breakdown; both continue through /worktree, /send-it, and /retro, and every lesson loops back as a hook or a skill" src="assets/path-light.svg" width="100%">
   </picture>
 </p>
 
@@ -139,7 +139,7 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
-/ship             checks, then reviewer + security-auditor in parallel, fix blockers, open the PR
+/send-it          checks, then reviewer + security-auditor in parallel, fix blockers, open the PR
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
@@ -148,6 +148,10 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
                   rule), then set it up local-first and promote it when it's proven
 /icm learn        rank what reviewers keep correcting and check each rule reaches Claude where needed
 ```
+
+`/send-it` was `/ship` until Claude Code 2.1.330 took that name for its own command. Claude
+Code's `/ship` and `/steward` are untouched; `scripts/validate.sh` now fails if a senna command
+or skill takes a built-in's name.
 
 The full planning design is in [docs/planning-pipeline.md](docs/planning-pipeline.md).
 
@@ -179,7 +183,7 @@ or why it didn't.
 
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
-It lets `/ship` push the current feature branch (`git push -u origin HEAD`) and open a PR; the
+It lets `/send-it` push the current feature branch (`git push -u origin HEAD`) and open a PR; the
 guard still blocks force pushes and pushes to protected branches. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
@@ -252,7 +256,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /ship /vet /records /retro /handoff /worktree /icm
+                  /breakdown /send-it /vet /records /retro /handoff /worktree /icm
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /feedback
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
