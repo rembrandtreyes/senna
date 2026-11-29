@@ -27,28 +27,66 @@ block() {
   exit 2
 }
 
-# Three views of the command, all with quote characters dropped (so `git push origin "main"` and
+# Three views of the command, each with quote characters dropped (so `git push origin "main"` and
 # `gh pr "ready"` read as what the shell runs) and a backslash-newline joined:
 #   c    one line. The rules that look anywhere in the command use this.
-#   cl   lines kept apart (a newline becomes ;). The rm rule uses this, so `rm -rf "$tmp"` on one
-#        line of a script being written is not judged by a `.` or `/` on another line.
-#   clj  like cl, with each heredoc body joined to the line that opens it and its ; & | ` $(
-#        turned into spaces, so a commit message or a file being written stays one piece of
-#        text that belongs to its command. The pull-request rules use this.
+#   cl   lines kept apart (a newline becomes ;). The rm and push rules use this, so a command is
+#        not judged by words on another line.
+#   clj  quote-aware: text inside quotes stays one piece (its newlines and ; & | become spaces;
+#        in single quotes $( and backticks too, since nothing runs there), and a heredoc body is
+#        joined to the line that opens it the same way. So a commit message, a PR body or a file
+#        being written belongs to its command. The pull-request rules use this. A quote or a
+#        heredoc that never closes is not trusted: the lines it would have swallowed are also
+#        printed one by one, so they are judged as commands.
 bsnl="\\"$'\n'
 flat="${cmd//"$bsnl"/ }"
-strip() { tr -d "\"'" | tr -s ' '; }
+# A quoted directory after -C may hold spaces; it becomes one word before the quotes go.
+strip() { sed -E -e 's/-C[[:space:]]+"[^"]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^']*'/-C QUOTED_DIR/g" | tr -d "\"'" | tr -s ' '; }
 c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip) "
-cl=" $(printf '%s' "$flat" | tr '\n' ';' | strip) "
-clj=" $(printf '%s\n' "$flat" | awk '
-  { line = $0
-    if (hd != "") { t = line; gsub(/^[ \t]+|[ \t]+$/, "", t); if (t == hd) { hd = ""; next }
-      gsub(/\$\(/, " ", line); gsub(/[;&|`]/, " ", line); buf = buf " " line; next }
-    if (buf != "") print buf
-    buf = line
-    if (match(line, /(^|[^<])<<-?[ \t]*[\047"]?[A-Za-z_][A-Za-z0-9_]*/)) {
-      w = substr(line, RSTART, RLENGTH); sub(/^.?<<-?[ \t]*[\047"]?/, "", w); hd = w } }
-  END { if (buf != "") print buf }' | tr '\n' ';' | strip) "
+cl=" $(printf '%s' "$flat" | strip | tr '\n' ';') "
+clj=" $(printf '%s\n' "$flat" | sed -E -e 's/-C[[:space:]]+"[^"]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^']*'/-C QUOTED_DIR/g" | awk '
+  function flush() { if (have) print out; out = ""; have = 0 }
+  { L[NR] = $0 }
+  END {
+    inq = 0; hd = ""; hdnext = ""; out = ""; have = 0; start = 1; hdstart = 1
+    for (n = 1; n <= NR; n++) {
+      line = L[n]
+      if (hd != "") {
+        t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
+        if (t == hd) { hd = ""; continue }
+        gsub(/\$\(/, " ", line); gsub(/[;&|`]/, " ", line); out = out " " line; continue
+      }
+      if (inq == 0) { flush(); start = n } else out = out " "
+      have = 1; len = length(line)
+      for (i = 1; i <= len; i++) {
+        ch = substr(line, i, 1)
+        if (inq == 0) {
+          if (ch == "\\") { out = out ch substr(line, i + 1, 1); i++; continue }
+          if (ch == "\"") { inq = 1; continue }
+          if (ch == "\047") { inq = 2; continue }
+          if (ch == "<" && substr(line, i, 3) == "<<<") { out = out "<<<"; i += 2; continue }
+          if (ch == "<" && substr(line, i, 2) == "<<" && hdnext == "") {
+            rest = substr(line, i + 2)
+            if (match(rest, /^-?[ \t]*["\047]?[A-Za-z0-9_.-]+/)) { w = substr(rest, 1, RLENGTH); sub(/^-?[ \t]*["\047]?/, "", w); hdnext = w }
+          }
+          out = out ch
+        } else if (inq == 1) {
+          if (ch == "\\") { out = out " "; i++; continue }
+          if (ch == "\"") { inq = 0; continue }
+          if (ch == ";" || ch == "&" || ch == "|") { out = out " "; continue }
+          out = out ch
+        } else {
+          if (ch == "\047") { inq = 0; continue }
+          if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { out = out " "; continue }
+          if (ch == "$" && substr(line, i + 1, 1) == "(") { out = out " "; continue }
+          out = out ch
+        }
+      }
+      if (hdnext != "") { if (inq == 0) { hd = hdnext; hdstart = n }; hdnext = "" }
+    }
+    flush()
+    if (hd != "" || inq != 0) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
+  }' | tr '\n' ';' | tr -d "\"'" | tr -s ' ') "
 
 # grep exits 0 on a match and 1 on none; anything else means the rule could not be evaluated, and
 # a rule that cannot be evaluated blocks.
@@ -67,53 +105,61 @@ OPT='([[:space:]]+-[^[:space:];&|]+([[:space:]]+[^-[:space:];&|][^[:space:];&|]*
 GIT="git${OPT}[[:space:]]+"
 GHPR="gh${OPT}[[:space:]]+pr${OPT}[[:space:]]+"
 
-# Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
-# without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Each rm is judged on
-# its own line and its own arguments.
-rms="$(printf '%s' "$cl" | grep -Eo -- '(^|[;&|()`[:space:]])rm[[:space:]]+[^;&|]*')"
-if [ -n "$rms" ]; then
-  while IFS= read -r seg; do
-    seg=" $seg "
-    if has_re "$seg" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
-       && has_re "$seg" '[[:space:]]((~|\$HOME|\$\{HOME\}|\.\.|\.)(/\*?)?|/\*?|\*)([[:space:]]|$)'; then
+# lead <segment> : the segment without a trailing comment, leading assignments, shell keywords
+# and wrappers, so its first word is the command
+lead() {
+  printf '%s' "$1" | sed -E -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]+//' -e ':a' \
+    -e 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|(then|do|else|elif|if|while|until|!|time|command|builtin|exec|env|nohup|nice|xargs|timeout[[:space:]]+[^[:space:]]+)[[:space:]]+|[({][[:space:]]*)//' -e 'ta'
+}
+# segments <view> : one command per line (split at ; & | $( and backticks)
+segments() { printf '%s' "$1" | sed -e 's/\$(/;/g' -e 's/`/;/g' | tr ';&|' '\n\n\n'; }
+
+# Deletes and pushes, one command at a time. A search (grep, rg, git grep, git log) is skipped:
+# what it looks for is not a command.
+prot="${HARNESS_PROTECTED_BRANCHES:-main master production release}"
+while IFS= read -r seg; do
+  case "$seg" in *rm*|*push*) ;; *) continue ;; esac
+  has_re " $(lead "$seg")" "^ (${GIT}(grep|log)|grep|egrep|fgrep|rg|ag)([[:space:]]|$)" && continue
+  seg=" $seg "
+  # Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
+  # without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Only rm's own
+  # arguments count, so `find . -exec rm -rf {} +` is not judged by find's dot.
+  case "$seg" in *" rm "*)
+    rp=" ${seg#* rm }"
+    if has_re "$rp" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
+       && has_re "$rp" '[[:space:]]((~|\$HOME|\$\{HOME\}|\.\.|\.)(/\*?)?|/\*?|\*)([[:space:]]|$)'; then
       block "recursive delete of root/home/parent/current dir or a wildcard"
+    fi ;;
+  esac
+  # Pushes.
+  case "$seg" in *push*) ;; *) continue ;; esac
+  p="$(printf '%s' "$seg" | grep -Eo -- "${GIT}push([[:space:]].*)?$" | head -n 1)"
+  [ -n "$p" ] || continue
+  p=" $p "
+  ms() { has_re "$p" "$1"; }
+  if ms '(--force([[:space:]=]|$)|[[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|[[:space:]]\+[^[:space:]]+)'; then
+    if is_strict; then block "force push in $(harness_mode) mode"; fi
+    block "force push (use --force-with-lease on your own feature branch if you must)"
+  fi
+  is_strict && ms '[[:space:]](--mirror|--all)([[:space:]]|$)' && block "pushing every branch (--mirror, --all) in $(harness_mode) mode"
+  # The branch that a bare push would send: the one checked out where the push runs.
+  dir="$(printf '%s' "$p" | sed -nE 's/^.*[[:space:]]-C[[:space:]]+([^[:space:]]+).*$/\1/p')"
+  [ "$dir" = QUOTED_DIR ] && dir="$(printf '%s' "$flat" | sed -nE -e 's/^.*-C[[:space:]]+"([^"]*)".*$/\1/p' -e "s/^.*-C[[:space:]]+'([^']*)'.*\$/\\1/p" | head -n 1)"
+  cur="$(cd "$root" 2>/dev/null && git ${dir:+-C "$dir"} branch --show-current 2>/dev/null)"
+  for b in $prot; do
+    if ms "([[:space:]:]|refs/heads/)${b}([[:space:]]|$)"; then
+      if ms '--force-with-lease' || is_strict; then block "push to protected branch '$b'"; fi
     fi
-  done <<RMS
-$rms
-RMS
-fi
+    if [ "$cur" = "$b" ] && is_strict; then block "pushing while on protected branch '$b' in $(harness_mode) mode"; fi
+  done
+done <<SEGS1
+$(segments "$cl")
+SEGS1
 
 # Discarding uncommitted work
 m "${GIT}reset[[:space:]][^;&|]*--hard" && block "git reset --hard discards uncommitted work"
 m "${GIT}clean[[:space:]]([^;&|]*[[:space:]])?(-[a-zA-Z]*f[a-zA-Z]*|--force)([[:space:];&|]|$)" && block "git clean -f deletes untracked files"
 m "${GIT}checkout[[:space:]]+(--[[:space:]]+)?\.[[:space:]]" && block "git checkout . discards uncommitted work"
-
-# Pushes. Each `git push ...` segment (up to the next ; & |) is checked on its own, so flags
-# from other commands on the same line (rm -f) don't count.
-pushes="$(printf '%s' "$c" | grep -Eo -- "${GIT}push[^;&|]*")"
-if [ -n "$pushes" ]; then
-  prot="${HARNESS_PROTECTED_BRANCHES:-main master production release}"
-  while IFS= read -r seg; do
-    seg=" $seg "
-    ms() { has_re "$seg" "$1"; }
-    if ms '(--force([[:space:]=]|$)|[[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|[[:space:]]\+[^[:space:]]+)'; then
-      if is_strict; then block "force push in $(harness_mode) mode"; fi
-      block "force push (use --force-with-lease on your own feature branch if you must)"
-    fi
-    is_strict && ms '[[:space:]](--mirror|--all)([[:space:]]|$)' && block "pushing every branch (--mirror, --all) in $(harness_mode) mode"
-    # The branch that a bare push would send: the one checked out where the push runs.
-    dir="$(printf '%s' "$seg" | sed -nE 's/^.*[[:space:]]-C[[:space:]]+([^[:space:]]+).*$/\1/p')"
-    cur="$(cd "$root" 2>/dev/null && git ${dir:+-C "$dir"} branch --show-current 2>/dev/null)"
-    for b in $prot; do
-      if ms "([[:space:]:]|refs/heads/)${b}([[:space:]]|$)"; then
-        if ms '--force-with-lease' || is_strict; then block "push to protected branch '$b'"; fi
-      fi
-      if [ "$cur" = "$b" ] && is_strict; then block "pushing while on protected branch '$b' in $(harness_mode) mode"; fi
-    done
-  done <<PUSHES
-$pushes
-PUSHES
-fi
 
 # Remote code execution
 m '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh([[:space:]]|$)' && block "piping a download straight into a shell"
@@ -134,19 +180,16 @@ if is_strict; then
   m '(DROP|TRUNCATE)[[:space:]]+(TABLE|DATABASE|SCHEMA)' && block "destructive SQL in $(harness_mode) mode"
 
   # Pull requests: an unattended run may open a draft and nothing more. The user reads the draft
-  # and marks it ready. These rules read the command one segment at a time (split at ; & | line
-  # ends, $( and backticks). A segment whose command only carries text, such as a commit message
-  # or a search pattern, is skipped, so writing about `gh pr merge` is not running it. Everything
+  # and marks it ready. These rules read the quote-aware view one command at a time. A command
+  # that only carries text, such as a commit message or a search pattern, is skipped, so
+  # writing about `gh pr merge` is not running it. Everything
   # else is matched anywhere in the segment, so a wrapper in front (bash -c, npx) does not hide
   # it. This stops the spellings an agent actually writes; it is not a wall against someone
   # set on hiding a command (a script written to disk and run later is not read).
-  # lead <segment> : the segment without leading assignments, shell keywords and wrappers
-  lead() {
-    printf '%s' "$1" | sed -E -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]+//' -e ':a' \
-      -e 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|(then|do|else|elif|if|while|until|!|time|command|builtin|exec|env|nohup|nice|xargs|timeout[[:space:]]+[^[:space:]]+)[[:space:]]+|[({][[:space:]]*)//' -e 'ta'
-  }
   mode="$(harness_mode)"
   while IFS= read -r seg; do
+    # Most commands have nothing to do with pull requests; skip those before starting a process.
+    case "$seg" in *gh*|*curl*|*graphql*|*PullRequest*) ;; *) continue ;; esac
     s="$(lead "$seg")"
     [ -n "$s" ] || continue
     has_re " $s" "^ (${GIT}(commit|log|grep|show|diff|tag|notes|blame|add|status|branch)|grep|egrep|fgrep|rg|ag|echo|printf|cat|sed|awk|jq|head|tail|wc|ls|tee)([[:space:]]|$)" && continue
@@ -186,7 +229,7 @@ if is_strict; then
     fi
     ss 'gh[[:space:]][^;&|]*api[[:space:]][^;&|]*/pulls/[0-9]+/merge' && block "merging a pull request through the API in $mode mode"
   done <<SEGS
-$(printf '%s' "$clj" | sed -e 's/\$(/;/g' -e 's/`/;/g' | tr ';&|' '\n\n\n')
+$(segments "$clj")
 SEGS
 fi
 

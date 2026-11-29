@@ -7,10 +7,10 @@ argument-hint: [optional notes for the PR]
 Send the current task (`.harness/current-task`) to review as a pull request. Notes: $ARGUMENTS
 
 **Team skills first.** If nothing above this line has already given you a "Team skills for this
-step" block, and `.harness/team-skills.json` exists, run `team-skills.sh for-step verify ship` (the
-script is in the session context's "Harness scripts dir") and load each skill it lists before
-you begin. It leaves out any whose files changed since they were approved; never load a skill
-straight from the map file. Where a team skill and senna differ on a convention, the team's
+step" block, and `.harness/team-skills.json` exists, run `.harness/bin/team-skills for-step verify ship`
+(without that file, `team-skills.sh` in the session context's "Harness scripts dir") and load each
+skill it lists before you begin. It leaves out any whose files changed since they were approved;
+never load a skill straight from the map file. Where a team skill and senna differ on a convention, the team's
 wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. Run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
@@ -18,16 +18,17 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 2. **Run it, and file what you saw.** Passing checks are not the change working. Invoke the
    `verify` skill (Claude Code's `/verify`: it builds and runs the app and observes the change).
    If it is not listed, use the `run` skill; if neither is, run the changed behaviour yourself
-   the way the project's README or scripts say. Then file the evidence with the harness's
-   `evidence.sh` (in the session context's "Harness scripts dir"): write the commands and their
-   output to `run.log` in the folder `evidence.sh dir` prints, with the Write tool (pasted
-   output in a shell command can trip the Bash guard), put screenshots there too, then run
-   `evidence.sh record PASS "<what you ran and what you saw>"`.
-   If it did not work, fix it and run it again; never record a PASS you did not see.
+   the way the project's README or scripts say. Then file the evidence with
+   `.harness/bin/evidence` (written at session start; without it, `evidence.sh` in the session
+   context's "Harness scripts dir"): write the commands and their output to `run.log` in the
+   folder `.harness/bin/evidence dir` prints, with the Write tool (pasted output in a shell
+   command can trip the Bash guard), put screenshots there too, then run
+   `.harness/bin/evidence record PASS "<what you ran and what you saw>"`, a plain one-line
+   summary. If it did not work, fix it and run it again; never record a PASS you did not see.
    Where there is nothing to run (docs, comments, config no program reads), record
    `SKIPPED "<why>"`. Evidence is filed under the tree it was seen on
    (`.harness/evidence/<tree-hash>/`), so changing the code afterwards makes it stale;
-   `evidence.sh status` says `fresh`, `stale`, `failed` or `missing`.
+   `.harness/bin/evidence status` says `fresh`, `stale`, `failed` or `missing`.
 3. Commit with a conventional commit message (`feat:`, `fix:`, `refactor:`...) that references
    the task ID. If the branch has a decision folder (`.harness/decisions/<branch>/`, `/` as
    `__`, a file per decision), end the message with a `Decision: <chosen> over <alternatives>:
@@ -53,7 +54,7 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 7. Push the feature branch (`git push -u origin HEAD`) and open the PR as a **draft**:
    `gh pr create --draft --title "<title>" --body-file .harness/pr-body.md`, with `--draft` straight after
    `create`. Always a draft: I read it and mark it ready myself. Never run `gh pr ready` or
-   `gh pr merge`. `evidence.sh status` must say `fresh` first.
+   `gh pr merge`. `.harness/bin/evidence status` must say `fresh` first.
    - **Interactive:** show me the branch and the PR description, and wait for my OK first.
    - **Parallel or auto:** open the draft without asking, and only once the task is complete:
      steps 1 to 6 done, checks green, evidence fresh, and the reviewer reporting no blockers. If

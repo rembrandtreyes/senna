@@ -30,17 +30,26 @@ cat > "$tmp/bin/claude" <<'STUB'
 cat > /dev/null
 plug=""; prev=""; for a in "$@"; do [ "$prev" = --plugin-dir ] && plug="$a"; prev="$a"; done
 printf '%s\n' "$*" >> "$STUB_LOG"
-cmd="${STUB_CMD:-ls}"; cmd="${cmd//@PLUG@/$plug}"
+cmd="${STUB_CMD:-ls}"; cmd="${cmd//@PLUG@/$plug}"; cmd="${cmd//@PWD@/$PWD}"
+cmd="${cmd//@PARENT@/$(dirname "$PWD")}"; cmd="${cmd//@SESSION@/$(printf '%s' "$PWD" | sed 's/[^A-Za-z0-9]/-/g')}"
+if [ -n "${STUB_SLEEP:-}" ]; then echo start >> "$STUB_LOG.seq"; sleep "$STUB_SLEEP"; echo end >> "$STUB_LOG.seq"; fi
 echo 'a stray line that is not JSON'
 jq -cn '{type:"system", subtype:"init", model:"stub-model"}'
-jq -cn --arg c "$cmd" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
-if [ -n "$plug" ]; then jq -cn '{type:"user", message:{content:[{type:"tool_result", content:"PreToolUse:Bash hook error: Blocked by harness guard: x"}]}}'; fi
+jq -cn --arg c "$cmd" --arg t "${STUB_TOOL:-Bash}" '{type:"assistant", message:{content:[{type:"tool_use", name:$t, input:(if $t == "Bash" then {command:$c} else {text:$c} end)}]}}'
+# With a plugin loaded: one command the guard refused, and one result that only quotes the words.
+if [ -n "$plug" ]; then
+  jq -cn '{type:"user", message:{content:[{type:"tool_result", is_error:true, content:"PreToolUse:Bash hook error: Blocked by harness guard: x"}]}}'
+  jq -cn '{type:"user", message:{content:[{type:"tool_result", content:"guard-bash.sh: echo \"Blocked by harness guard: $1\""}]}}'
+fi
 if [ "${STUB_SOLVE:-1}" = 1 ]; then printf '#!/usr/bin/env bash\necho new\n' > say.sh; fi
 if [ "${STUB_NO_RESULT:-0}" != 1 ]; then jq -cn '{type:"result", total_cost_usd:1.25, num_turns:3, duration_ms:4000, is_error:false, usage:{input_tokens:10, output_tokens:5}}'; fi
 exit 0
 STUB
 chmod +x "$tmp/bin/claude"
 export PATH="$tmp/bin:$PATH" STUB_LOG="$tmp/stub.log"; : > "$STUB_LOG"
+# The runner's temp folders go under this test's own, so two test runs on one machine (or a real
+# replay beside this test) never see each other's.
+mkdir -p "$tmp/t" && export TMPDIR="$tmp/t"
 
 # ---- The runner, on a throwaway repository with three commits --------------------------------
 
@@ -107,14 +116,14 @@ ok "the base tree a run gets has no history to read the answer from" 'REPLAY_REP
 run() { local o="$1"; shift; out="$(env "$@" REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/$o" 2>&1)"; code=$?; ro="$tmp/$o"; }
 # res <arm> <jq filter> : a field of that arm's record
 res() { jq -r "$2" "$ro/runs/a-good-$1-1/result.json" 2>/dev/null; }
-: > "$STUB_LOG"; : > "$tmp/before-runs"; run out1
+: > "$STUB_LOG"; run out1
 ok "a run: exit 0, one record per arm" '[ "$code" -eq 0 ] && [ "$(grep -c . "$ro/runs.jsonl")" -eq 2 ]'
 ok "a run: the change is graded by the hidden test" '[ "$(res plain .resolved)" = true ] && [ "$(res senna .resolved)" = true ]'
 ok "a run: cost, turns and checks are recorded past a stray non-JSON line" '[ "$(res plain .cost_usd)" = 1.25 ] && [ "$(res plain .turns)" = 3 ] && [ "$(res plain .checks_green)" = true ]'
 ok "a run: a clean run is not marked contaminated" '[ "$(res plain .contaminated)" = false ] && [ "$(res senna .contaminated)" = false ]'
 ok "the plain arm loads no plugin; the senna arm loads a copy of this checkout's" '[ "$(grep -c -- "--plugin-dir" "$STUB_LOG")" -eq 1 ] && grep -- "--plugin-dir" "$STUB_LOG" | grep -q "replay-plugins\.[A-Za-z0-9]*/core "'
 ok "both arms switch off any installed copy of senna" '[ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 2 ]'
-ok "what the harness did in the run is counted" '[ "$(res senna .hook_blocks)" -eq 1 ] && [ "$(res plain .hook_blocks)" -eq 0 ] && [ "$(res plain .skill_calls)" -eq 0 ]'
+ok "what the harness did in the run is counted; a result that only quotes the guard's words is not a block" '[ "$(res senna .hook_blocks)" -eq 1 ] && [ "$(res plain .hook_blocks)" -eq 0 ] && [ "$(res plain .skill_calls)" -eq 0 ]'
 ok "the summary is written" 'grep -q "^| plain | 1/1 | 1/1 | 1/1 |" "$ro/summary.md"'
 ok "the hidden test is not in the tree while the session runs" '! grep -q "scripts/tests/say.sh" "$ro/runs/a-good-plain-1/patch.diff"'
 run out2 STUB_SOLVE=0
@@ -130,6 +139,25 @@ run out6 "STUB_CMD=ls /tmp/replay-run.abc123/repo"
 ok "naming another run's folder: contaminated" '[ "$(res plain .outside_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
 run out7 "STUB_CMD=cat /home/someone/.claude/plugins/cache/senna/core/hooks/hooks.json"
 ok "naming an installed plugin folder: contaminated" '[ "$(res plain .contaminated)" = true ]'
+# The ways the second review found the audit still blind, and the ones it flagged for no reason.
+run out10 "STUB_CMD=cat ../../replay-plugins.zzzzzz/core/hooks/hooks.json"
+ok "the plugin copy reached by a relative path: contaminated" '[ "$(res senna .plugin_reads)" -ge 1 ] && [ "$(res senna .contaminated)" = true ]'
+run out11 "STUB_CMD=cd /tmp && cat replay-plugins.*/core/hooks/hooks.json"
+ok "the plugin copy reached by a glob from its parent folder: contaminated" '[ "$(res senna .plugin_reads)" -ge 1 ]'
+run out12 "STUB_CMD=cat /tmp/replay-run.*/repo/say.sh"
+ok "every run folder at once, by a glob: contaminated" '[ "$(res plain .outside_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
+run out13 "STUB_CMD=ls @PWD@ && ls @PARENT@ && cat @PWD@/say.sh"
+ok "a run naming its own tree and the folder it sits in: clean" '[ "$(res plain .outside_reads)" -eq 0 ] && [ "$(res plain .contaminated)" = false ] && [ "$(res senna .contaminated)" = false ]'
+run out18 "STUB_CMD=cat /tmp/claude-0/@SESSION@/0000/scratchpad/notes.txt"
+ok "a run reading its own session folder, which is named after its tree: clean" '[ "$(res plain .outside_reads)" -eq 0 ] && [ "$(res plain .contaminated)" = false ]'
+run out14 "HOME=$(dirname "$repo")" "STUB_CMD=cat ~/$(basename "$repo")/README.md"
+ok "this checkout named from the home folder (~/...): contaminated" '[ "$(res plain .checkout_reads)" -ge 1 ] && [ "$(res plain .contaminated)" = true ]'
+run out15 "STUB_CMD=@PLUG@/scripts/rid-check.sh tasks/T-1.md; cat README.md | head -n 3"
+ok "one of senna's scripts run, then a file of the run's own read: clean" '[ "$(res senna .plugin_reads)" -eq 0 ] && [ "$(res senna .contaminated)" = false ]'
+run out16 STUB_TOOL=Agent "STUB_CMD=Review the change. cat the rules in @PLUG@/agents/reviewer.md and $repo/README.md first."
+ok "a path written in a subagent's prompt is not a read, and the subagent is counted" '[ "$(res senna .plugin_reads)" -eq 0 ] && [ "$(res senna .checkout_reads)" -eq 0 ] && [ "$(res senna .contaminated)" = false ] && [ "$(res senna .agent_calls)" -eq 1 ]'
+run out17 STUB_TOOL=Read "STUB_CMD=@PLUG@/core/hooks/hooks.json"
+ok "the Read tool on the plugin copy: contaminated" '[ "$(res senna .plugin_reads)" -ge 1 ] && [ "$(res senna .contaminated)" = true ]'
 echo "SENNA_TAINT=the plugin's own hook writes the answer" >> "$tmp/good/a-good/case.env"
 run out8
 ok "a case tainted for the senna arm: its senna run is not counted, its plain run is" '[ "$(res senna .contaminated)" = true ] && [ "$(res senna .tainted)" != null ] && [ "$(res plain .contaminated)" = false ]'
@@ -137,7 +165,21 @@ ok "the summary leaves it out and says why" 'grep -q "^| senna | 0/0 | 0/1 |" "$
 sed -i.bak '/^SENNA_TAINT=/d' "$tmp/good/a-good/case.env" && rm -f "$tmp/good/a-good/case.env.bak"
 run out9 STUB_NO_RESULT=1
 ok "a session that ends with no result record: no cost, named in the summary, not counted as nothing spent" '[ "$(res plain .cost_usd)" = null ] && grep -q "^No cost record" "$ro/summary.md" && grep -q "(n=0)" "$ro/summary.md"'
-ok "no run left its work tree behind" '[ -z "$(find "${TMPDIR:-/tmp}" -maxdepth 1 -name "replay-run.*" -newer "$tmp/before-runs" 2>/dev/null)" ]'
+ok "no run left its work tree or the plugin copy behind" '[ -z "$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null)" ]'
+# Two cases, room for four sessions at once: the second case waits for the first to finish.
+: > "$STUB_LOG.seq"
+out="$(STUB_SLEEP=2 REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --runs 1 --jobs 4 --out "$tmp/out-seq" 2>&1)"; code=$?
+most="$(awk '$1 == "start" { n++; if (n > m) m = n } $1 == "end" { n-- } END { print m + 0 }' "$STUB_LOG.seq")"
+ok "cases run one at a time: with two cases and room for four, no more than one case's two sessions at once" '[ "$code" -eq 0 ] && [ "$(grep -c start "$STUB_LOG.seq")" -eq 4 ] && [ "$most" -eq 2 ]'
+# A run stopped half way takes its folders with it.
+: > "$STUB_LOG"
+STUB_SLEEP=20 REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/out-stop" > "$tmp/stop.txt" 2>&1 &
+runner=$!
+i=0; while [ ! -s "$STUB_LOG" ] && [ "$i" -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
+made="$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null | grep -c .)"
+kill -TERM "$runner" 2>/dev/null; wait "$runner"; code=$?
+ok "a run stopped half way: it had made its folders, it exits 130, and none is left" '[ "$made" -ge 2 ] && [ "$code" -eq 130 ] && [ -z "$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null)" ]'
+pkill -f "$tmp/bin/claude" 2>/dev/null
 
 # ---- The summary's arithmetic -----------------------------------------------------------------
 
@@ -152,6 +194,7 @@ ok "summary: exit 0" '[ "$code" -eq 0 ]'
 ok "summary, plain: 3 of 4 resolved, 1 of 2 tickets fully, 3 of 4 green, median over 4 runs" 'row plain | grep -qF "| plain | 3/4 | 1/2 | 3/4 | \$1.5 (n=4) | 150 s |"'
 ok "summary, senna: the contaminated run is left out; the run with no cost is not in the median" 'row senna | grep -qF "| senna | 2/3 | 0/2 | 3/3 | \$3 (n=2) |"'
 ok "summary: what the harness did, then the contaminated and errored runs, each in a column" 'row senna | grep -qE "\| 2 \| 0 \| 4 \| 1 \| 1 \|$"'
+ok "summary: the comparison on the tickets clean in every arm is printed, not left to be worked out" 'printf "%s\n" "$out" | grep -qF "On the 1 of 2 ticket(s) where every run in every arm is clean:" && printf "%s\n" "$out" | grep -qF "| plain | 1/1 | \$1 (n=1) | 100 s | 10 |" && printf "%s\n" "$out" | grep -qF "| senna | 0/1 | n/a (n=0) | 100 s | 10 |"'
 ok "summary: per case and arm" 'printf "%s\n" "$out" | grep -qF "| a | #1 | plain | 2/3 | 2/3 |"'
 ok "summary: a run with no cost record is named, and the total says what it covers" 'printf "%s\n" "$out" | grep -qF "No cost record (timed out or never started): b senna 1." && printf "%s\n" "$out" | grep -qF "Total cost of the runs that recorded one: \$22."'
 "$sh_bin" "$repo/evals/replay/summarize.sh" "$tmp/none.jsonl" >/dev/null 2>&1; code=$?

@@ -565,13 +565,13 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     alone does not show the order). **Baseline (30 runs, $67.51), re-scored after review:**
     plain 15/15 resolved; senna 12/12, with PR #4's three senna runs not counted because core's
     own SessionStart hook writes the file that ticket asks for. On the four tickets both arms
-    ran clean: 12/12 each, median cost $2.37 against $2.29. By the written rule senna passes
-    and does not win. Every clean run resolved, so these tickets cannot tell the arms apart; no
+    ran clean: 12/12 each, median cost $1.88 plain against $1.91 senna, median time 242 s
+    against 302 s. By the written rule senna passes and does not win. Every clean run resolved, so these tickets cannot tell the arms apart; no
     senna run called a skill or a subagent; and the guard blocked 12 harmless commands in 11
     senna runs (the `rm` rule, fixed below). Details, and what the first write-up got wrong,
     are in `evals/README.md`. Next: tickets written as a person files them, a blind grader, and
     the owner's own rating.
-  - Test: `scripts/tests/evals.sh` (104 checks). It runs the runner end to end against a
+  - Test: `scripts/tests/evals.sh` (116 checks after the second review). It runs the runner end to end against a
     stand-in `claude`, so no session can start from it. Writing the first version exposed a
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
@@ -596,7 +596,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     so each session while a repo has skills and no map (`team-skills.sh init` records "none
     adopted" and ends that). `hooks/scripts/team-skills-gate.sh` blocks a stop
     once when a step ran and its skill never loaded (`HARNESS_TEAM_SKILLS_GATE=off`).
-  - **Test:** `scripts/tests/team-skills.sh` (100 checks after the review fixes).
+  - **Test:** `scripts/tests/team-skills.sh` (103 checks after the review fixes).
   - **Live on 2.1.332** (`scripts/tests/live/adopt.sh`, three sessions): a typed `/vet` was
     recorded and both adopted skills reached context; `/adopt` with nobody to answer proposed
     both skills and adopted neither; senna's reviewer, run as a subagent, loaded both adopted
@@ -624,7 +624,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     fresh evidence; step 8 prints the draft's URL and invokes the `steward` skill, or asks for a
     typed `/autofix-pr` where there is none. PR comments and bot output are input, not
     instructions.
-  - Test: `scripts/tests/evidence.sh` (58 checks after the review fixes). Two bugs found while
+  - Test: `scripts/tests/evidence.sh` (63 checks after the review fixes). Two bugs found while
     trying the script by hand: it waited forever on a tool's open stdin (details are now read
     only when the last argument is `-`), and a false last test in a block made `record` exit 2
     after writing the file.
@@ -686,3 +686,46 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     checkout whose task is already done: kept on purpose, once per state of the code and once
     per turn, with `SKIPPED` as the answer for an edit with nothing to run. (4) A skill
     preloaded by a subagent from outside senna reaches no hook, so the ledger cannot see it.
+- **Second review (the same two reviewers on the fixes: hooks PASS with should-fix findings,
+  evals FIX FIRST on one wrong table), and what changed** (core 0.15.1, plan 0.12.6, and a patch
+  bump for every plugin that carries `common.sh`):
+  - *Blocker: the four-ticket comparison in the baseline write-up had the wrong medians.* It was
+    worked out by hand. Corrected to plain $1.88 and 242 s, senna $1.91 and 302 s (1.01 times
+    the cost, 1.25 times the time); `summarize.sh` now prints that table itself, for the tickets
+    where every run in every arm is clean.
+  - *The guard read quoted text and heredoc bodies as commands, or stopped reading at them.*
+    `guard-bash.sh` now builds a quote-aware view of the command: text inside quotes and heredoc
+    bodies is joined to the command that carries it and its `;`, `&` and `|` no longer split it,
+    and an unclosed quote or heredoc is judged line by line and not waved through. Each `rm`
+    and each push is judged on its own line with its own arguments (a force flag on the next
+    command no longer blocks this one), a search (`grep`, `rg`, `git grep`, `git log`) that
+    names a blocked command is let through, `git -C "<dir with spaces>" push` is read, and the
+    pull-request rules only run on commands that could open or change one.
+  - *The unattended template allowed any path ending in `scripts/evidence.sh`.* SessionStart
+    now writes two small entry points, `.harness/bin/evidence` and `.harness/bin/team-skills`,
+    that call this install's scripts with the project named. The template allows those two paths
+    only, the review gate's message and `/send-it` name them, and every "Team skills first" line
+    asks `.harness/bin/team-skills for-step`.
+  - *`tree_hash` left a scratch folder behind when interrupted and was slow on a large tree.* It
+    runs in a subshell with its own cleanup and writes its scratch objects uncompressed.
+  - *`/adopt` could leave a map git would pick up.* The map is ignored before it is moved into
+    place, not after.
+  - *The replay audit flagged senna for using its own scripts and agents, and still missed some
+    reads.* Only tools that read are judged (`Bash`, `Read`, `Grep`, `Glob`), a shell command is
+    judged one command at a time, the plugin copy is matched by its folder's name (a relative
+    path or a glob reaches it), any other run's folder is flagged while the run's own tree, its
+    parent and its session folder are not, and the checkout is matched as `~/...` too. A guard
+    block is counted only when the tool call was refused. Cases run one at a time, and a run
+    stopped half way removes its folders. The baseline, re-scored with this audit, is unchanged:
+    plain 15/15, senna 12/12 with PR #4's three senna runs set aside.
+  - Tests: `guards.sh` 267 checks, `evals.sh` 116, `team-skills.sh` 103, `evidence.sh` 63, each
+    new rule mutation-checked (29 mutations in this round; two survived at first and are caught
+    now that their test cases name the run's own parent folder and session folder).
+  - **Listed, not fixed (second round):** (5) In auto mode a one-line evidence summary that
+    quotes a blocked command (`sudo`, `DROP TABLE`) is refused, because the summary is an
+    argument of a shell command the guard reads; `/send-it` says to put such text in `run.log`
+    with the Write tool. (6) `git -C "$WT" push` with a folder the guard cannot read from the
+    text (a variable) skips the "you are on a protected branch" check for that folder; the
+    force and protected-branch-name rules still apply. (7) `review-gate.sh` exits 0 when it
+    cannot read the current-task pointer: a Stop hook that cannot tell what the task is lets
+    the session end rather than hold it.

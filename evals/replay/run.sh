@@ -178,12 +178,24 @@ done
 mkdir -p "$out/runs" || exit 1
 out="$(cd "$out" && pwd)"
 # These cases are senna's own PRs, so this checkout, and the plugins the senna arm loads, hold
-# the answers. Every run gets its own temp folder with nothing beside it, the plugin copy sits in
-# another, and audit.sh checks each transcript for a tool call that names the checkout, reads the
-# plugin copy, or names another run's folder. A case whose answer senna's own hooks produce in
+# the answers. Every run gets a temp folder of its own, the plugin copy sits in another, the cases
+# run one at a time, and audit.sh checks each transcript for a reading tool call that names the
+# checkout, reads the plugin copy, or names another run's folder. A case whose answer senna's own hooks produce in
 # the work tree carries SENNA_TAINT in its case.env: its senna runs are reported and not counted.
 plug="$(mktemp -d "${TMPDIR:-/tmp}/replay-plugins.XXXXXX")" || exit 1
-trap '[ -n "${KEEP:-}" ] || rm -rf "$plug"' EXIT
+# Every temp folder this run makes is listed, and removed when the run ends, however it ends.
+: > "$out/.temp-folders"
+cleanup() {
+  # Runs still going are stopped first, so none makes a folder after the list is read.
+  # shellcheck disable=SC2046  # one word per job id
+  kill $(jobs -p) 2>/dev/null
+  [ -n "${KEEP:-}" ] && return 0
+  rm -rf "$plug"
+  while IFS= read -r d; do case "$d" in */replay-run.*) rm -rf "$d" ;; esac; done < "$out/.temp-folders" 2>/dev/null
+  rm -f "$out/.temp-folders"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
 for p in $plugins; do cp -R "$root/plugins/$p" "$plug/$p" || exit 1; done
 # Installed copies of senna's plugins are switched off in both arms, so "plain" is plain and
 # "senna" is this checkout.
@@ -196,6 +208,7 @@ run_one() {
   local id="$1" arm="$2" n="$3" parent work rd t0 t1 rc res p aud taint=""
   local added deleted files checks=false retried=false resolved=false
   parent="$(mktemp -d "${TMPDIR:-/tmp}/replay-run.XXXXXX")" || { echo "replay: no temp folder for $id $arm $n" >&2; return 1; }
+  printf '%s\n' "$parent" >> "$out/.temp-folders"
   work="$parent/repo"; rd="$out/runs/$id-$arm-$n"; mkdir -p "$rd"
   tree_at "$(cfg "$id" BASE)" "$work" || { echo "replay: could not build $work" >&2; return 1; }
   set -- -p --output-format stream-json --verbose --max-turns "$max_turns" --permission-mode acceptEdits \
@@ -258,8 +271,11 @@ for id in $ids; do for a in $(printf '%s' "$arms" | tr ',' ' '); do
     if [ "$active" -ge "$jobs" ]; then wait; active=0; fi
     i=$((i + 1))
   done
-done; done
-wait
+done
+  # One case at a time: the cases chain (one PR's merge is the next one's base), so a tree of the
+  # next case would hold this case's answer while this case's runs are still going.
+  wait; active=0
+done
 first="$(find "$out/runs" -name transcript.jsonl | LC_ALL=C sort | head -n 1)"
 [ -n "$first" ] && echo "model served: $(jq -Rr 'fromjson? | select(.type == "system" and .subtype == "init") | .model' "$first" 2>/dev/null | head -n 1)" >> "$out/meta.txt"
 : > "$out/runs.jsonl"

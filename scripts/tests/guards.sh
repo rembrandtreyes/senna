@@ -240,6 +240,52 @@ EOF" "$mode"
   blocked "$mode: a non-draft PR through GraphQL" "gh api graphql -f query='mutation { createPullRequest(input: {title: \"x\"}) { clientMutationId } }'" "$mode"
   allowed "$mode: a draft PR through GraphQL" "gh api graphql -f query='mutation { createPullRequest(input: {title: \"x\", draft: true}) { clientMutationId } }'" "$mode"
 done
+# Text that looks like the start of a heredoc, or a quote that never closes, must not swallow
+# the commands after it.
+blocked "auto: a << inside a quoted message, then a non-draft PR on a later line" 'git commit -m "fix: print with std::cout << value"
+git push -u origin HEAD
+gh pr create --title "x" --body "y"' auto
+blocked "auto: a heredoc whose delimiter has dashes, then a merge" "cat > notes.md <<'END-OF-NOTES'
+some notes
+END-OF-NOTES
+gh pr merge 12" auto
+allowed "auto: notes that name the command, in a heredoc whose delimiter has dashes" "cat > notes.md <<'END-OF-NOTES'
+run gh pr merge when the checks are green
+END-OF-NOTES
+git status" auto
+blocked "auto: a search for <<EOF, then a merge" 'grep -n "<<EOF" scripts/*.sh
+gh pr merge 12' auto
+blocked "auto: a heredoc that never closes, then a merge" 'cat <<EOF
+text
+gh pr merge 12' auto
+blocked "auto: a quote that never closes, then a merge" 'echo "oops
+gh pr merge 12' auto
+# Quoted text is one piece, over several lines too.
+allowed "auto: a commit message over several lines that names the command" 'git commit -m "fix(core): guard
+
+the guard now blocks gh pr merge in auto mode"' auto
+allowed "auto: a draft whose body, over several lines, names the command" 'gh pr create --draft --title x --body "notes
+- do not run gh pr merge by hand"' auto
+allowed "auto: a quoted && before the name" 'git commit -m "a && gh pr merge b"' auto
+allowed "auto: a command substitution in single quotes is text" "echo 'run \$(gh pr merge 12) later'" auto
+blocked "auto: a merge after a multi-line quoted message" 'git commit -m "one
+two" && gh pr merge 12' auto
+# A push or an rm is judged by its own line and its own arguments.
+allowed "auto: a push, then a draft PR that names main as its base" 'git push -u origin HEAD
+gh pr create --draft --base main --title x --body-file .harness/pr-body.md' auto
+allowed "a push, then an rm -f on the next line" 'git push origin HEAD
+rm -f /tmp/x'
+allowed "searching for rm -rf" 'grep -rn "rm -rf" .'
+allowed "searching for a force push" 'grep -rn "git push --force" docs/'
+allowed "find with -exec rm -rf" "find . -name '*.tmp' -exec rm -rf {} +"
+blocked "rm -rf / piped to a shell through echo" "echo rm -rf / | sh"
+blocked "git -C with a quoted path that has a space: force push" 'git -C "/Users/me/My Projects/app" push --force origin feat/x'
+blocked "git -C with a quoted path that has a space: push to main, auto" "git -C '/Users/me/My Projects/app' push origin main" auto
+# The hook has ten seconds and fails closed, so a long script must not run it out of time.
+long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"
+t0="$(date +%s)"; bash_guard "$long" auto; t1="$(date +%s)"
+ok "auto: a 300-line script is judged well inside the hook's timeout" '[ "$code" -eq 0 ] && [ $((t1 - t0)) -le 6 ]'
+
 bash_guard "gh pr create --fill" auto
 ok "the block says how to do it right" 'printf "%s" "$err" | grep -q "gh pr create --draft"'
 allowed "interactive: a ready PR is the user's call" 'gh pr create --title "x"'
@@ -284,7 +330,11 @@ denied "gh pr create --draft --draft=false --fill"
 denied "git push --mirror origin"
 denied "git push origin --all"
 runs 'gh pr create --draft --title "ci: block pr merge on red" --body-file .harness/pr-body.md'
-runs "/home/u/.claude/plugins/cache/senna/core/scripts/evidence.sh record PASS ran-it"
+runs ".harness/bin/evidence record PASS ran-it"
+runs "./.harness/bin/team-skills for-step ship"
+asks "rm -rf ./build x/scripts/evidence.sh y"
+asks "/home/u/.claude/plugins/cache/senna/core/scripts/evidence.sh record PASS ran-it"
+ok "template: no allow rule starts with a wildcard" '! jq -r ".permissions.allow[]" "$T" | grep -q "^Bash(\*"'
 runs "git push -u origin HEAD"
 runs "git push origin HEAD"
 runs "gh pr create --draft --title x --body-file /tmp/b.md"

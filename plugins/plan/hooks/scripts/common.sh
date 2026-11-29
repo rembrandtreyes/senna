@@ -245,24 +245,28 @@ gate_once() {
 # Built in a scratch index with a scratch object store: the real index is not touched and
 # nothing is written into .git. The scratch index starts as a copy of the real one, so files
 # that did not change are not read again. Prints nothing when the tree cannot be hashed.
-tree_hash() {
-  local r t top pre idx obj h; r="$(project_dir)"
-  top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || return 1
+tree_hash() (
+  r="$(project_dir)"
+  top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || exit 1
   pre="$(git -C "$r" rev-parse --show-prefix 2>/dev/null)"
-  t="$(mktemp -d "${TMPDIR:-/tmp}/harness-tree.XXXXXX" 2>/dev/null)" || return 1
+  t="$(mktemp -d "${TMPDIR:-/tmp}/harness-tree.XXXXXX" 2>/dev/null)" || exit 1
+  # This runs in its own subshell, so the trap is its own: a hook killed at its timeout must not
+  # leave the scratch copy behind.
+  trap 'rm -rf "$t"' EXIT INT TERM HUP
   idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"; case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
   obj="$(git -C "$r" rev-parse --git-path objects 2>/dev/null)"; case "$obj" in /*) ;; *) obj="$r/$obj" ;; esac
   [ -f "$idx" ] && cp "$idx" "$t/index" 2>/dev/null
   mkdir -p "$t/objects"
+  # core.looseCompression=0: the blobs are thrown away, so compressing a large untracked file
+  # would only spend the hook's time.
   h="$(cd "$top" 2>/dev/null && export GIT_INDEX_FILE="$t/index" GIT_OBJECT_DIRECTORY="$t/objects" \
       GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
-    && git add -A >/dev/null 2>&1 \
+    && git -c core.looseCompression=0 add -A >/dev/null 2>&1 \
     && git rm -r -q --cached --ignore-unmatch -- "${pre}.harness" >/dev/null 2>&1 \
     && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "${pre}$1" >/dev/null 2>&1; } \
     && git write-tree 2>/dev/null)"
-  rm -rf "$t"
   printf '%s' "$h"
-}
+)
 
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
 #   fresh    a run was filed for this tree and it passed, or was recorded as nothing to run

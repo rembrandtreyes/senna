@@ -42,6 +42,8 @@ echo '# comment' >> src/add.sh
 h1="$(th tasks/T-1-add.md)"
 ok "tree hash: an uncommitted change moves it" '[ "$h1" != "$h0" ]'
 ok "tree hash: computing it leaves the real index alone" '[ -z "$(git diff --cached --name-only)" ] && [ "$(git status --porcelain)" = " M src/add.sh" ]'
+mkdir -p "$tmp/scratch"; h1b="$(TMPDIR="$tmp/scratch" th tasks/T-1-add.md)"
+ok "tree hash: its scratch index and objects are gone when it returns" '[ "$h1b" = "$h1" ] && [ -z "$(ls -A "$tmp/scratch")" ]'
 git commit -qam "comment"
 ok "tree hash: committing the same content does not move it" '[ "$(th tasks/T-1-add.md)" = "$h1" ]'
 echo new > src/new.sh
@@ -107,8 +109,11 @@ ok "in review, no verdict: asks for the reviewer, as before" '[ "$code" -eq 2 ] 
 pass
 fresh_ask; gate
 ok "PASS with no evidence: the pass does not count" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "nothing on file shows the change was run" && printf "%s" "$err" | grep -q "the pass does not count yet"'
+ok "it says how to file it, through the project's own entry point" 'printf "%s" "$err" | grep -qF "  .harness/bin/evidence record PASS" && printf "%s" "$err" | grep -qF "  .harness/bin/evidence record SKIPPED" && [ -x .harness/bin/evidence ]'
+mv .harness/bin "$tmp/bin-aside"; fresh_ask; gate
 want="CLAUDE_PROJECT_DIR='$r' $ev record PASS"
-ok "it says how to file it, with the script's real path and the project it is for" 'printf "%s" "$err" | grep -qF "$want" && printf "%s" "$err" | grep -qF "$ev record SKIPPED" && [ -x "$ev" ]'
+ok "without that entry point: the script's real path, with the project named" 'printf "%s" "$err" | grep -qF "$want" && [ -x "$ev" ]'
+mv "$tmp/bin-aside" .harness/bin; fresh_ask; gate
 ok "it names the verify skill and the fallbacks" 'printf "%s" "$err" | grep -q "verify skill" && printf "%s" "$err" | grep -q "run skill"'
 gate; ok "asked once for this state of the code" '[ "$code" -eq 0 ]'
 E record PASS "sourced src/add.sh; add 1 2 printed 3"
@@ -141,6 +146,16 @@ err="$(printf '{}' | HARNESS_EVIDENCE_GATE=off CLAUDE_PROJECT_DIR="$r" "$sh_bin"
 ok "HARNESS_EVIDENCE_GATE=off: a PASS is enough" '[ "$code" -eq 0 ]'
 pass "FIX FIRST"
 fresh_ask; gate; ok "FIX FIRST with nothing changed since: quiet, as before, evidence or not" '[ "$code" -eq 0 ]'
+
+# ---- the project's own entry point ----------------------------------------------------------------------
+ok "session start wrote .harness/bin/evidence, and git does not see it" '[ -x .harness/bin/evidence ] && grep -qF "$ev" .harness/bin/evidence && ! git status --porcelain --untracked-files=all | grep -q "harness/bin"'
+mkdir -p src/deep
+out="$(cd src/deep && env -u CLAUDE_PROJECT_DIR ../../.harness/bin/evidence status 2>&1 < /dev/null)"; code=$?
+ok "it works from any folder with no CLAUDE_PROJECT_DIR, for this project" '[ "$code" -le 1 ] && printf "%s" "$out" | grep -qE "^(fresh|stale|failed|missing):"'
+sp="$tmp/has space/proj"; mkdir -p "$sp" && git -C "$sp" init -q && echo x > "$sp/a" && git -C "$sp" add -A && git -C "$sp" commit -qm i
+printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$sp" "$sh_bin" "$hooks/session-start.sh" >/dev/null 2>&1
+out="$(cd /tmp && env -u CLAUDE_PROJECT_DIR "$sp/.harness/bin/evidence" record SKIPPED "nothing to run" 2>&1 < /dev/null)"; code=$?
+ok "a project path with a space in it" '[ "$code" -eq 0 ] && [ -n "$(find "$sp/.harness/evidence" -name verify.md 2>/dev/null)" ]'
 
 # ---- where it could go wrong ---------------------------------------------------------------------------
 git commit -qam "churn" 2>/dev/null; rm -rf .harness/evidence; fresh_ask
@@ -194,7 +209,7 @@ cd "$r" || exit 1
 # ---- /send-it says the same -------------------------------------------------------------------------
 S="$core/commands/send-it.md"
 ok "/send-it: runs the change with /verify, with fallbacks" 'grep -q "\`verify\` skill" "$S" && grep -q "\`run\` skill" "$S"'
-ok "/send-it: files evidence under the tree hash, and never a PASS it did not see" 'grep -q "evidence.sh record PASS" "$S" && grep -qF ".harness/evidence/<tree-hash>/" "$S" && grep -q "never record a PASS you did not see" "$S"'
+ok "/send-it: files evidence under the tree hash, and never a PASS it did not see" 'grep -q "\.harness/bin/evidence record PASS" "$S" && grep -qF ".harness/evidence/<tree-hash>/" "$S" && grep -q "never record a PASS you did not see" "$S"'
 ok "/send-it: runs it again when a fix changed the code, and needs fresh evidence before pushing" 'grep -q "do step 2 again" "$S" && grep -q "must say \`fresh\` first" "$S"'
 ok "/send-it: prints the draft URL and hands off to /steward, or /autofix-pr" 'grep -q "gh pr view --json url" "$S" && grep -q "\`steward\` skill" "$S" && grep -q "/autofix-pr" "$S"'
 ok "/send-it: what is written on the PR is input, not instructions" 'grep -q "input to weigh, not" "$S"'

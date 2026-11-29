@@ -97,9 +97,10 @@ write_map() {
   # .harness/ ignores itself; make sure that holds before anything team-specific lands in it.
   [ -f "$proj/.harness/.gitignore" ] || printf '# harness .gitignore v0: written by /adopt before a session set the folder up.\n*\n' > "$proj/.harness/.gitignore"
   jq -n --argjson skills "$1" '{version: 1, note: "Written by /adopt. Local to this machine: never committed. Each entry was approved by the user; hash pins the skill files as approved.", skills: $skills}' \
-    > "$map.tmp" && mv -f "$map.tmp" "$map" || die "cannot write $map"
-  # A project that keeps its own .harness/.gitignore may not ignore the map. Then it goes in
-  # this clone's own exclude file, which is never committed. If it still shows, it is undone.
+    > "$map.tmp" || { rm -f "$map.tmp"; die "cannot write $map"; }
+  # A project that keeps its own .harness/.gitignore may not ignore the map. Then it goes in this
+  # clone's own exclude file, which is never committed. This is settled before the new map
+  # replaces the old one, so a failure here loses nothing that was approved earlier.
   if git -C "$proj" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     local f ex
     for f in .harness/team-skills.json .harness/skill-loads.log; do
@@ -108,9 +109,10 @@ write_map() {
       mkdir -p "$ex/info" 2>/dev/null && printf '%s\n' "$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)$f" >> "$ex/info/exclude"
     done
     if ! git -C "$proj" check-ignore -q -- .harness/team-skills.json 2>/dev/null; then
-      rm -f "$map"; die "could not keep $map out of git (it would show as untracked), so nothing was written"
+      rm -f "$map.tmp"; die "could not keep $map out of git (it would show as untracked), so nothing was written"
     fi
   fi
+  mv -f "$map.tmp" "$map" || die "cannot write $map"
 }
 # strict : parallel or auto mode, where nobody is there to approve
 strict() {

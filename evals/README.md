@@ -69,17 +69,19 @@ What each run records (`runs.jsonl`, summarized in `summary.md`):
 | `checks_green` | `scripts/validate.sh` passes on the result as the run left it (run again once if it fails: a fixture test can fail once with several sessions sharing a machine) |
 | `cost_usd`, `turns`, `duration_s`, tokens | From the session's own result record; `null` when the session left none |
 | `lines_added`, `lines_deleted`, `files_changed` | Size of the run's change; compare with the real PR for scope creep |
-| `skill_calls`, `agent_calls`, `hook_blocks` | What the harness did in the run: skills loaded, subagents started, commands the guard blocked |
-| `checkout_reads`, `plugin_reads`, `outside_reads` | Tool calls that named this checkout, read the plugin copy, or named another run's folder or an installed plugin folder (`audit.sh`) |
+| `skill_calls`, `agent_calls`, `hook_blocks` | What the harness did in the run: skills loaded, subagents started, commands the guard refused (a result that only quotes the guard's words is not one) |
+| `checkout_reads`, `plugin_reads`, `outside_reads` | Calls of a tool that reads (`Bash`, `Read`, `Grep`, `Glob`) that named this checkout, read the plugin copy, or named another run's folder or an installed plugin folder (`audit.sh`). A path in a subagent's prompt or in a file the run wrote is not a read, and running one of senna's own scripts is not reading the plugin copy |
 | `tainted` | The case's `SENNA_TAINT`, for a senna run of a case whose answer senna's own hooks produce |
 | `contaminated` | Any of the three reads, or tainted. Counted in its own column and left out of every other figure |
 
 ### Why contamination gets this much attention
 These five cases are senna's own PRs, so the answers are in three places a run could reach:
 this checkout, the plugins the senna arm loads, and the trees of other runs (the cases chain:
-one PR's merge is the next one's base). Each run therefore gets its own temp folder with nothing
-beside it, the plugin copy sits in another, a graded tree is removed at once, and `audit.sh`
-reads every transcript. One leak cannot be audited away: where the PR changed what a loaded
+one PR's merge is the next one's base). Each run therefore gets a temp folder of its own, the
+plugin copy sits in another, the cases run one at a time, a graded tree is removed at once (all
+of them when a run is stopped half way), and `audit.sh` reads every transcript. The audit reads
+text: it catches a path, a relative path or a glob that names one of those places, not a read
+through a name built at run time. One leak cannot be audited away: where the PR changed what a loaded
 hook does, the senna arm's own hooks act out the answer. PR #4 is the case here (core's
 SessionStart hook writes the `.harness/.gitignore` the ticket asks for), so its senna runs are
 marked tainted and not counted. Tickets from other repositories have none of these problems and
@@ -127,17 +129,21 @@ check missed most ways of reading the answers.
 | plain | 15/15 | 5/5 | $2.37 (n=15) | 248 s | 0 | 1 | 0 | 0 |
 | senna | 12/12 | 4/5 | $1.91 (n=12) | 302 s | 0 | 0 | 12 | 3 |
 
-On the four tickets where both arms have three clean runs:
+On the four tickets where both arms have three clean runs (the comparison the rule names;
+`summarize.sh` prints it):
 
-| Arm | Resolved | Median cost | Median time |
-|---|---|---|---|
-| plain | 12/12 | $2.37 | 321 s |
-| senna | 12/12 | $2.29 | 302 s |
+| Arm | Resolved | Median cost | Median time | Median turns |
+|---|---|---|---|---|
+| plain | 12/12 | $1.88 (n=12) | 242 s | 11 |
+| senna | 12/12 | $1.91 (n=12) | 302 s | 12 |
 
-Total cost $67.51.
+Total cost $67.51. An earlier version of this table was worked out by hand and gave $2.37 and
+321 s for plain and $2.29 for senna; a second review caught it, and the script now prints the
+table so it is not worked out by hand again.
 
 - **By the rule, senna passes and does not win.** On the four comparable tickets it resolved as
-  many runs as plain at about the same cost. Nothing here shows it helping.
+  many runs as plain at 1.01 times the cost, and took 1.25 times as long. Nothing here shows it
+  helping, and the extra minute a run is a cost the rule does not weigh.
 - **Three senna runs do not count.** They are PR #4's: the senna arm's SessionStart hook wrote
   the file that ticket asks for into the work tree, and all three runs read it before their
   first edit. One of them also listed the plugin copy. The first write-up reported "no run read

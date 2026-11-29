@@ -36,8 +36,10 @@
       "Bash(cargo build:*)",
       "Bash(ls:*)",
       "Bash(mkdir:*)",
-      "Bash(*/scripts/evidence.sh *)",
-      "Bash(*/scripts/team-skills.sh *)"
+      "Bash(.harness/bin/evidence:*)",
+      "Bash(./.harness/bin/evidence:*)",
+      "Bash(.harness/bin/team-skills:*)",
+      "Bash(./.harness/bin/team-skills:*)"
     ],
     "deny": [
       "Read(./.env)",

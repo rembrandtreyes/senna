@@ -7,10 +7,10 @@ argument-hint: <what you want to build or change | spec slug>
 Break this work into tasks: $ARGUMENTS
 
 **Team skills first.** If nothing above this line has already given you a "Team skills for this
-step" block, and `.harness/team-skills.json` exists, run `team-skills.sh for-step plan` (the
-script is in the session context's "Harness scripts dir") and load each skill it lists before
-you begin. It leaves out any whose files changed since they were approved; never load a skill
-straight from the map file. Where a team skill and senna differ on a convention, the team's
+step" block, and `.harness/team-skills.json` exists, run `.harness/bin/team-skills for-step plan`
+(without that file, `team-skills.sh` in the session context's "Harness scripts dir") and load each
+skill it lists before you begin. It leaves out any whose files changed since they were approved;
+never load a skill straight from the map file. Where a team skill and senna differ on a convention, the team's
 wins; senna's guards, review gate and asking before outward actions stay on.
 
 **From a spec:** if the argument names a spec (a slug under `specs/`, or a `spec.md` path), the

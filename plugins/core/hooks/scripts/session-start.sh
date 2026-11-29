@@ -12,6 +12,19 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
 echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, team-skills.sh)"
+# Fixed entry points to two of those scripts, rewritten each session: .harness/bin/evidence and
+# .harness/bin/team-skills. A command file, a permission rule and a tool's shell (which has no
+# CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
+proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
+if [ -d "$H" ] && [ -n "$proot" ] && mkdir -p "$H/bin" 2>/dev/null; then
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh"; do
+    if [ -f "$proot/${pair#*:}" ]; then
+      printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
+        "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
+    fi
+  done
+  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map)"
+fi
 
 # Stack detection (shallow, skips heavy dirs)
 stacks=""

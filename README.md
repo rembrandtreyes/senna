@@ -191,7 +191,8 @@ each verdict in `.harness/verdicts/` with a hash of what was reviewed. Stop hook
 `approved` with no critic PASS for its current content (plan), or a task marked `review` or `done`
 with no reviewer verdict (core). For a task, a reviewer's PASS counts only with **evidence**:
 `/send-it` runs the change (Claude Code's `/verify` or `/run`, or by hand) and files what it saw
-with `evidence.sh record` under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
+with `.harness/bin/evidence record` (an entry point to `evidence.sh` that SessionStart writes for
+the project) under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
 content without the task file, so a commit keeps evidence fresh and a code change makes it
 stale; with none, or only stale evidence, the gate treats the pass as no verdict and asks for
 the run (`record SKIPPED "<why>"` where there is nothing to run). Turn them off with

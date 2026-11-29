@@ -8,7 +8,7 @@ model {
 
       // Hooks
       sessionStart = component 'session-start.sh' {
-        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, and learnings as context'
+        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points .harness/bin/evidence and .harness/bin/team-skills'
         technology 'SessionStart hook'
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }

@@ -41,8 +41,10 @@ if [ -f "$v" ]; then
     esac
     gate_once "evidence-$(printf '%s' "$task" | sed 's|/|__|g')" "$est $tree" || exit 0
     stop_may_block evidence || exit 0
-    # A tool's shell has no CLAUDE_PROJECT_DIR, so the command carries it.
-    ev="CLAUDE_PROJECT_DIR='$root' $(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/evidence.sh"
+    # The project's own entry point when session start wrote one; else the script, with the
+    # project named, since a tool's shell has no CLAUDE_PROJECT_DIR.
+    if [ -x "$root/.harness/bin/evidence" ]; then ev=".harness/bin/evidence"
+    else ev="CLAUDE_PROJECT_DIR='$root' $(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/evidence.sh"; fi
     cat >&2 <<MSG
 Harness review gate: $task is marked "$status" and the reviewer passed it, but $ewhy, so the pass does not count yet.
 Run the change and watch it work: invoke the verify skill, or the run skill, or where neither is

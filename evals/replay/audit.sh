@@ -3,36 +3,50 @@
 # the senna arm use anything of senna's?
 #   audit.sh <transcript.jsonl> <run's work tree> <plugin copy> <this checkout>
 # Prints one JSON object:
-#   checkout_reads   tool calls that name this checkout (it holds the merged answers)
-#   plugin_reads     tool calls that read the plugin copy: Read, Grep or Glob on it, or a shell
-#                    command that names it with a reading command (cat, grep, ls, cd, git ...).
-#                    Running one of senna's scripts from it is not a read, and loading a skill
-#                    is not counted here
-#   outside_reads    tool calls that name another replay folder (a sibling run's tree) or an
-#                    installed plugin folder under .claude/plugins
+#   checkout_reads   reading tool calls that name this checkout (it holds the merged answers),
+#                    by its path or as ~/...
+#   plugin_reads     reads of the plugin copy: a Read, Grep or Glob that names it, or one shell
+#                    command (up to the next ; & |) that names it together with a reading command
+#                    (cat, grep, ls, cd ...). Running one of senna's scripts from it is not a read
+#   outside_reads    reading tool calls that name another replay folder (a sibling run's tree, by
+#                    name or by a glob) or an installed plugin folder under .claude/plugins
 #   skill_calls, agent_calls, hook_blocks   what the harness actually did in the run
-# The transcript is read line by line, so a stray non-JSON line does not end the audit.
+# Only tools that read are judged (Bash, Read, Grep, Glob): a path written in a subagent's prompt,
+# a Write or an Edit is text the run produced, not something it looked at. The plugin copy is
+# matched by its folder's name, so a relative path to it counts. The transcript is read line by
+# line, so a stray non-JSON line does not end the audit.
 set -uo pipefail
 t="${1:?usage: audit.sh <transcript> <work tree> <plugin copy> <checkout>}"; own="${2:?}"; plug="${3:?}"; root="${4:?}"
 calls="$(jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use")
   | [.name, (.input | tostring)] | @tsv' "$t" 2>/dev/null)"
-nonskill="$(printf '%s\n' "$calls" | awk -F'\t' '$1 != "Skill" && $1 != ""')"
+readers="$(printf '%s\n' "$calls" | awk -F'\t' '$1 ~ /^(Bash|Read|Grep|Glob|NotebookRead|LS)$/')"
 n() { grep -c . || true; }
-checkout="$(printf '%s\n' "$nonskill" | grep -F -- "$root" | n)"
-plugin="$(printf '%s\n' "$nonskill" | grep -F -- "$plug" \
-  | awk -F'\t' '$1 ~ /^(Read|Grep|Glob|NotebookRead)$/ || $2 ~ /(^|[^A-Za-z_.\/-])(cat|head|tail|sed|awk|grep|egrep|rg|find|ls|less|more|bat|cp|diff|wc|cd|tree|git|strings|xxd)([^A-Za-z_.\/-]|$)/' | n)"
-# Other replay folders: every replay-<kind>.<id> named, except this run's own and the plugin copy.
-ownid="$(printf '%s' "$own" | grep -Eo 'replay-(run|work|plugins)\.[A-Za-z0-9]+' | head -n 1)"
-plugid="$(printf '%s' "$plug" | grep -Eo 'replay-(run|work|plugins)\.[A-Za-z0-9]+' | head -n 1)"
-outside="$(printf '%s\n' "$nonskill" | awk -F'\t' -v own="$ownid" -v plug="$plugid" '
-  { s = $2; hit = 0
-    while (match(s, /replay-(run|work|plugins)\.[A-Za-z0-9]+/)) {
-      id = substr(s, RSTART, RLENGTH); if (id != own && id != plug) hit = 1; s = substr(s, RSTART + RLENGTH) }
-    if ($2 ~ /\.claude\/plugins/) hit = 1
-    if (hit) print }' | n)"
+tilde=""; case "$root" in "$HOME"/*) tilde="~${root#"$HOME"}" ;; esac
+checkout="$(printf '%s\n' "$readers" | awk -F'\t' -v root="$root" -v tilde="$tilde" 'index($2, root) || (tilde != "" && index($2, tilde))' | n)"
+# The plugin copy: by its path, and by its folder's name when run.sh made it (replay-plugins.<id>),
+# so a relative path or a glob that reaches it counts too.
+plugkind=""; case "$(basename "$plug")" in replay-plugins.*) plugkind="replay-plugins" ;; esac
+plugin="$(printf '%s\n' "$readers" | awk -F'\t' -v path="$plug" -v kind="$plugkind" '
+  function names(s) { return index(s, path) || (kind != "" && index(s, kind)) }
+  !names($2) { next }
+  $1 != "Bash" { print; next }
+  { k = split($2, seg, /[;&|]|\\n/)
+    for (i = 1; i <= k; i++)
+      if (names(seg[i]) && seg[i] ~ /(^|[^A-Za-z_.\/-])(cat|head|tail|sed|awk|grep|egrep|rg|find|ls|less|more|bat|cp|diff|wc|cd|tree|strings|xxd)([^A-Za-z_.\/-]|$)/) { print; next } }' | n)"
+# Another run's folder: any replay-run or replay-work name left once this run's own tree, the
+# session folder named after that tree (the path with - for every other character) and the plugin
+# copy are taken out. A run.sh tree sits alone in its own replay-run.<id> folder, so that folder's
+# name is the run's own too.
+mangled="$(printf '%s' "$own" | sed 's/[^A-Za-z0-9]/-/g')"
+ownid=""; case "$(basename "$(dirname "$own")")" in replay-run.*) ownid="$(basename "$(dirname "$own")")" ;; esac
+outside="$(printf '%s\n' "$readers" | awk -F'\t' -v own="$own" -v mangled="$mangled" -v plug="$plug" -v ownid="$ownid" '
+  function drop(s, w,   p) { if (w == "") return s
+    while ((p = index(s, w)) > 0) s = substr(s, 1, p - 1) substr(s, p + length(w)); return s }
+  { s = drop(drop(drop(drop($2, own), mangled), plug), ownid)
+    if (s ~ /replay-(run|work)/ || s ~ /\.claude\/plugins/) print }' | n)"
 jq -cn --argjson c "$checkout" --argjson p "$plugin" --argjson o "$outside" \
   --argjson sk "$(printf '%s\n' "$calls" | awk -F'\t' '$1 == "Skill"' | n)" \
   --argjson ag "$(printf '%s\n' "$calls" | awk -F'\t' '$1 == "Agent" || $1 == "Task"' | n)" \
-  --argjson hb "$(jq -Rr 'fromjson? | select(.type == "user") | .message.content[]? | select(.type == "tool_result")
+  --argjson hb "$(jq -Rr 'fromjson? | select(.type == "user") | .message.content[]? | select(.type == "tool_result" and .is_error == true)
       | (.content | tostring) | select(contains("Blocked by harness guard")) | "x"' "$t" 2>/dev/null | n)" \
   '{checkout_reads: $c, plugin_reads: $p, outside_reads: $o, skill_calls: $sk, agent_calls: $ag, hook_blocks: $hb}'
