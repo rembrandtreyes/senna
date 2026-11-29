@@ -248,6 +248,7 @@ ok "a project with no map: the gate passes" '[ "$code" -eq 0 ] && [ -z "$out" ]'
 
 # ---- what counts as approved ---------------------------------------------------------------------------
 T add .claude/skills/pr-review review
+ok "add in interactive mode prints nothing but its result (no stray error when .harness/mode is absent)" '[ "$code" -eq 0 ] && [ "$(printf "%s\n" "$out" | grep -c .)" -eq 1 ]'
 out="$(HARNESS_MODE=auto "$sh_bin" "$ts" --project "$r" add .claude/skills/web-forms build 2>&1)"; code=$?
 ok "add in auto mode: refused, the map unchanged" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "needs the user.s yes" && [ -z "$(entry web-forms .name)" ]'
 echo parallel > .harness/mode

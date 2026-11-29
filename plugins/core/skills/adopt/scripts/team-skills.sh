@@ -115,7 +115,7 @@ write_map() {
 # strict : parallel or auto mode, where nobody is there to approve
 strict() {
   local m="${HARNESS_MODE:-}"
-  [ -n "$m" ] || m="$(tr -d '[:space:]' < "$proj/.harness/mode" 2>/dev/null)"
+  if [ -z "$m" ] && [ -f "$proj/.harness/mode" ]; then m="$(tr -d '[:space:]' < "$proj/.harness/mode")"; fi
   case "$m" in parallel|auto) return 0 ;; *) return 1 ;; esac
 }
 # state <entry json> : ok | changed | missing

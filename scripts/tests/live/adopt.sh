@@ -50,11 +50,11 @@ wait
 check "typed /vet: the hook recorded the command and started the review step" 'ledger wired skill | grep -qxE "(core:)?vet" && ledger wired step | grep -qx review' wired
 check "typed /vet: the adopted skills reached Claude's context" 'grep -q "pr-checklist" "$tmp/wired/reply.txt" && grep -q "house-style" "$tmp/wired/reply.txt"' wired
 # The prompt forbade loading a skill, so the step ran with none loaded: the gate has to ask.
-check "typed /vet, nothing loaded: the gate asked at the end of the turn" '[ -f "$tmp/wired/.harness/.gate-team-skills" ]' wired
+check "typed /vet, nothing loaded: the gate asked at the end of the turn" 'ls "$tmp"/wired/.harness/.gate-team-skills-* >/dev/null 2>&1' wired
 check "reviewer subagent: the review step started for it" 'ledger sub step | grep -qx review' sub
 check "reviewer subagent: it loaded both adopted skills (it has no Skill tool, so by path)" 'ledger sub skill | grep -qx "pr-checklist" && ledger sub skill | grep -qx "house-style"' sub
 check "reviewer subagent: the team's convention is in its report" 'grep -q "TEAM-CHECKLIST-APPLIED" "$tmp/sub/reply.txt"' sub
-check "reviewer subagent: with both loaded, the gate had nothing to ask" '[ ! -f "$tmp/sub/.harness/.gate-team-skills" ]' sub
+check "reviewer subagent: with both loaded, the gate had nothing to ask" '! ls "$tmp"/sub/.harness/.gate-team-skills-* >/dev/null 2>&1' sub
 check "/adopt with nobody to approve: it proposed both skills" 'grep -q "pr-checklist" "$tmp/fresh/reply.txt" && grep -q "house-style" "$tmp/fresh/reply.txt"' fresh
 check "/adopt with nobody to approve: nothing was adopted" '[ ! -e "$tmp/fresh/.harness/team-skills.json" ] || [ "$(jq -r ".skills | length" "$tmp/fresh/.harness/team-skills.json")" -eq 0 ]' fresh
 check "nothing of the map or ledger shows in git" '[ -z "$(git -C "$tmp/wired" status --porcelain --untracked-files=all | grep -v reply.txt)" ]' wired
