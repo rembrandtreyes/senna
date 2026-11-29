@@ -468,7 +468,7 @@ Notes above this section written before 2026-11-29 called the command `/ship`; t
 - [x] 5. CI: a GitHub Action runs `scripts/validate.sh` and shellcheck on every push and PR.
 - [x] 6. Evals: `evals/` with `claude plugin eval` cases for core and plan, and a two-arm replay
   runner (plain Claude Code, senna) seeded with 5 of this repo's merged PRs.
-- [ ] 7. `/adopt`: finds a team's skills, shows their scripts, proposes a step for each, writes
+- [x] 7. `/adopt`: finds a team's skills, shows their scripts, proposes a step for each, writes
   the hash-pinned team-skills map after approval; step commands read it, SessionStart lists it
   and flags a changed hash, a hook records `Skill` loads, a gate blocks once on a mapped skill
   that never loaded.
@@ -566,3 +566,32 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
     and `evals.sh`, and the checks they hid now run (one mutation that had survived is caught).
+- **7 (`/adopt`; core 0.13.0, plan 0.12.4):**
+  - **The three experiments ran first** (21 headless sessions, results in
+    `plugins/core/skills/adopt/references/experiments.md`). A bare name in a subagent's `skills:`
+    list picks the project's skill, even from a plugin's own agent, and falls back to a plugin's;
+    `plugin:skill` is exact. A hook's `if: "Skill(name)"` never fired, so a hook can't filter on
+    one skill: it matches `Skill` and reads `tool_input.skill`; a typed `/name` reaches only
+    `UserPromptExpansion`; a subagent's preloaded skills reach no hook at all. Context injected at
+    `SubagentStart` was followed 5 of 5 times, the same as a preloaded skill (control 0 of 5).
+  - **Built:** `skills/adopt/SKILL.md` (find, propose with what each skill would run, approve one
+    by one, never on the user's behalf) and `skills/adopt/scripts/team-skills.sh`, which owns the
+    map `.harness/team-skills.json` (`scan`, `add`, `remove`, `list`, `check`, `for-step`). The
+    hash covers every file in the skill, so a changed script unpins it. `hooks/scripts/skill-ledger.sh`
+    records loads (Skill tool, typed command, a read of the skill's file by `Read` or in a shell
+    command) and, when a senna command or agent starts a step, injects that step's adopted skills
+    as `additionalContext`; the build step starts at a session's first edit. Every step command
+    also carries a "Team skills first" line, so the map is read where hooks don't run.
+    `session-start.sh` lists the adopted skills and flags a changed or missing one, and says so
+    once when a repo has skills and no map. `hooks/scripts/team-skills-gate.sh` blocks a stop
+    once when a step ran and its skill never loaded (`HARNESS_TEAM_SKILLS_GATE=off`).
+  - **Test:** `scripts/tests/team-skills.sh` (76 checks, 21 mutations caught).
+  - **Live on 2.1.332** (`scripts/tests/live/adopt.sh`, three sessions): a typed `/vet` was
+    recorded and both adopted skills reached context; `/adopt` with nobody to answer proposed
+    both skills and adopted neither; senna's reviewer, run as a subagent, loaded both adopted
+    skills and ended its report with the team skill's required line. The first live run found
+    that the reviewer read both skills with `cat` inside one batched shell command, which the
+    ledger did not count, so the gate asked although the convention had been applied; shell
+    reads of an adopted `SKILL.md` now count.
+  - **Not covered:** a skill preloaded by someone else's subagent (no hook sees it), and whether
+    adoption improves results: that is for the replay eval on a team's own tickets.

@@ -8,6 +8,13 @@ argument-hint: <slug>
 
 Input: $ARGUMENTS (a slug under `specs/`; if missing, use the only one, or ask).
 
+**Team skills first.** If nothing above this line has already given you a "Team skills for this
+step" block, and `.harness/team-skills.json` exists, read it and load every skill whose `step` is
+`plan` or `all` before you begin: with the Skill tool under its `invoke` name, or by reading
+`<path>/SKILL.md` when `invoke` is null. Skip any the session context marks as changed or missing.
+Where a team skill and senna differ on a convention, the team's wins; senna's guards, review gate
+and asking before outward actions stay on.
+
 Files in this skill's directory: `template.md` (the spec), `adr-template.md`, and
 `model-template.c4`. Output goes to `specs/<slug>/spec.md`, `specs/<slug>/adr/NNN-<decision>.md`,
 and `specs/<slug>/model/` (the proposal as LikeC4). If `spec.md` already exists,

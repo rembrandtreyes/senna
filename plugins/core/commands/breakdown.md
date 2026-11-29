@@ -6,6 +6,13 @@ argument-hint: <what you want to build or change | spec slug>
 
 Break this work into tasks: $ARGUMENTS
 
+**Team skills first.** If nothing above this line has already given you a "Team skills for this
+step" block, and `.harness/team-skills.json` exists, read it and load every skill whose `step` is
+`plan` or `all` before you begin: with the Skill tool under its `invoke` name, or by reading
+`<path>/SKILL.md` when `invoke` is null. Skip any the session context marks as changed or missing.
+Where a team skill and senna differ on a convention, the team's wins; senna's guards, review gate
+and asking before outward actions stay on.
+
 **From a spec:** if the argument names a spec (a slug under `specs/`, or a `spec.md` path), the
 spec is the plan. Don't re-plan it:
 - If spec.md's Status isn't `approved`, say so (the review hasn't signed off) and ask whether to
