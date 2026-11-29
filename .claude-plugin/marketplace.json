@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.15.6"
+      "version": "0.15.7"
     },
     {
       "name": "lang-ts",
@@ -34,8 +34,8 @@
     {
       "name": "ops",
       "source": "./plugins/ops",
-      "description": "Security audit agent, Sentry triage, cross-language API contracts.",
-      "version": "0.2.3"
+      "description": "Security audit agent, Sentry triage through a read-only reader agent, cross-language API contracts.",
+      "version": "0.3.0"
     },
     {
       "name": "plan",

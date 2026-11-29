@@ -89,7 +89,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
-| `ops` | services | security-auditor agent, `/triage` via Sentry MCP, API contracts skill |
+| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent), API contracts skill |
 | `pr-story` | pull requests (opt-in) | PR descriptions and reviews told as a story, with evidence for every claim; author and reviewer modes, per-change checklists, and a facts script for size, tags, and refs |
 | `decision-log` | any branch (opt-in) | each decision in its own file as it's settled, reloaded every session and after compaction; a check at each stop for one that wasn't logged (about 3s); `/decide` |
 | `lang-template` | other stacks | copy it to add Python, Java, Kotlin, Swift... (not listed in the marketplace) |
@@ -222,6 +222,29 @@ hold that:
 
 Both layers stop the commands an agent writes. Neither is a wall against a command hidden on
 purpose, such as a script written to disk and run later.
+
+**The sandbox is the third layer, and the one that does hold against a hidden command.** The
+template turns Claude Code's Bash sandbox on. A command an unattended run starts can write only
+inside the project and its temp folder, cannot read `~/.ssh`, `~/.aws` or the other credential
+folders the template lists, and reaches no network host you have not allowed.
+- It fails closed. `failIfUnavailable` stops the session at startup when the sandbox cannot
+  start, and `allowUnsandboxedCommands: false` removes the retry outside it. macOS has what it
+  needs; Linux and WSL2 need `bubblewrap` and `socat`; native Windows has no sandbox, so the
+  template will not start a session there.
+- Two command families run outside it, because they can fail inside it on macOS: `git push *`
+  and `gh *`. The permission rules above already pin those to a push of the current branch, a
+  draft PR and two reads, and `scripts/tests/isolation.sh` fails if either list drifts.
+- Tests and builds get no network by default. If yours fetch dependencies, add the registry
+  under `sandbox.network.allowedDomains` (for example `registry.npmjs.org`); keep the list
+  short, since every host on it is a way out for data.
+- In a Claude Code cloud session the sandbox does not start: the container is the isolation, and
+  Claude Code says so at startup.
+
+Agents that read text written outside the project get nothing to act with. `/triage` hands the
+Sentry issue to the `error-reader` agent, which has `Read`, `Grep`, `Glob` and the Sentry read
+tools and nothing else, and reports the facts for the debugger; the agent that syncs a team's
+decision records has no shell. The rule is checked for every agent that ships: one that is
+given a connector's tools is not given a shell or file writes.
 
 Claude Code's auto permission mode drops allow rules for package-manager run commands
 (`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`

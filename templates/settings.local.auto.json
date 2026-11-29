@@ -2,6 +2,27 @@
   "env": {
     "HARNESS_MODE": "auto"
   },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "git push *",
+      "gh *"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.gnupg",
+        "~/.kube",
+        "~/.config/gcloud",
+        "~/.config/gh",
+        "~/.netrc",
+        "~/.docker/config.json"
+      ]
+    }
+  },
   "permissions": {
     "allow": [
       "Read",

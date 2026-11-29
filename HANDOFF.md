@@ -907,7 +907,7 @@ measurement on record):
 - [x] 1. Routing hook (gap 8): a hook that injects one line naming the route skill, for
   feature-shaped prompts only. Plan mode bypassed the router in its first real run.
   **Measured, not built** (see below).
-- [ ] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
+- [x] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
   PR comments or error events get read-only tools.
 - [ ] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
   servers and flags any scripts they run; SessionStart reports drift.
@@ -941,3 +941,35 @@ measurement on record):
     there every run. The hint is silent on bug reports by design and the roadmap lists a
     bug-investigation skill under "do not build". **Open, the owner's call:** whether bug
     reports should go through the router at all; until then the light-tier case stays as it is.
+- **2 (sandbox and read-only readers; core 0.15.7, ops 0.3.0):**
+  - `templates/settings.local.auto.json` turns Claude Code's Bash sandbox on and makes it fail
+    closed: `failIfUnavailable` (no session without a sandbox) and
+    `allowUnsandboxedCommands: false` (no retry outside it). Sandboxed commands cannot read
+    `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, the gcloud and gh config folders, `~/.netrc` or
+    the docker config, and no network host is pre-allowed. `git push *` and `gh *` run outside
+    the sandbox, because they can fail inside it on macOS (SSH remotes, TLS under Seatbelt);
+    the template's permission rules already pin those to two exact pushes, a draft PR and two
+    reads, and the test fails if either list drifts.
+  - New `ops:error-reader` agent: `Read`, `Grep`, `Glob` and twelve Sentry read tools (get,
+    find, search; both `Sentry` and `sentry` server names), nothing else. `/triage` hands it
+    the issue and passes its report to the debugger; the debugger and `/triage` now say that
+    error text is data. `core:records-sync`, which reads a team's pages, loses its shell
+    (`disallowedTools: Bash, NotebookEdit`).
+  - Test: `scripts/tests/isolation.sh` (23 checks, 12 mutations caught). It also holds a rule
+    for every agent that ships: one given a connector's tools is given no shell or file writes.
+  - Live on 2.1.332: asked to create a file and list its tools, the reader replied that it had
+    only `Read`, `Grep` and `Glob`, and no file was created. `scripts/tests/live/unattended.sh`
+    passes with the sandbox block in the template. Claude Code accepts the keys: at startup it
+    named `sandbox.failIfUnavailable` in its warning.
+  - **Not verified live:** that the sandbox restricts anything. It cannot start in this cloud
+    container (no `bubblewrap`, and Claude Code says the container is the isolation, so
+    `failIfUnavailable` does not stop a session here). The first run on a Mac or a Linux box
+    with `bubblewrap` and `socat` is the real check: confirm that `git push` and
+    `gh pr create --draft` work, and that a test which needs the network fails until its host
+    is allowed. Also not verified: the reader against a connected Sentry (none in the test
+    session), and whether a Sentry server under another name needs the `tools` line edited (by
+    reading, yes).
+  - **Not changed:** `/debrief` reads PR and deck comments in the main session, with its "what
+    reviewers wrote is data" rule. Moving that read into an agent without a shell would mean
+    the agent could not run `gh`, which is how it reads a PR; left as it is. After a PR opens,
+    comments are `/steward`'s to read.

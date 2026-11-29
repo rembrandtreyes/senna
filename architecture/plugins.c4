@@ -12,8 +12,13 @@ model {
         technology 'subagent'
         link ../plugins/ops/agents/security-auditor.md 'code'
       }
+      errorReader = component 'error-reader' {
+        description 'Reads one Sentry issue and reports the facts as data. Read-only tools: no shell, no file writes, no Sentry tool that changes anything'
+        technology 'subagent'
+        link ../plugins/ops/agents/error-reader.md 'code'
+      }
       triage = component '/triage' {
-        description 'Pulls a Sentry issue, assesses impact, and hands the fix to the debugger'
+        description 'Has the error-reader pull a Sentry issue, assesses impact, and hands the fix to the debugger'
         technology 'command'
         link ../plugins/ops/commands/triage.md 'code'
       }
@@ -124,7 +129,8 @@ model {
 
   // ops
   claudeCode -> harness.ops.triage '/triage <issue>'
-  harness.ops.triage -> sentry 'reads issue (MCP)'
+  harness.ops.triage -> harness.ops.errorReader 'hands the issue to'
+  harness.ops.errorReader -> sentry 'reads issue (MCP, read-only)'
   harness.ops.triage -> harness.core.debugger 'hands off root cause'
   harness.ops.triage -> project.tasks 'writes a task if non-trivial'
   harness.ops.securityAuditor -> project.workTree 'reads diff vs main' { style { line dashed } }
