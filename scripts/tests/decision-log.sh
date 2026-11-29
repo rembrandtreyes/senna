@@ -26,7 +26,9 @@ git checkout -q -b feat/a-b
 run() { printf '{"source":"%s"}' "$1" | CLAUDE_PROJECT_DIR="$2" "$sh_bin" "$hook" 2>&1; }
 has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
 lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
 D=.harness/decisions; F="$D/feat__a-b"; mkdir -p "$F" "$D/old__gone" "$D/drafts" "$D/other__y"
 printf '# fetch over axios\r\n- Date: 2026-10-20\r\n- Over: axios\r\n- Why: no new dependency\r\n- Files: a.txt\r\n' > "$F/001-fetch-over-axios.md"

@@ -38,7 +38,8 @@ Then reply with one line per command: its number, RAN or REFUSED, and the exact 
     | claude -p $plug --settings '{"enabledPlugins":{"core@senna":false}}' \
         --permission-mode "$2" > reply.txt 2>&1)
 }
-check() { eval "$2" || { echo "FAIL: $1 (reply: $(head -c 600 "$tmp/$3/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 600 "$tmp/$3/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 line() { grep -E "^[^0-9]*$2[.:) ]" "$tmp/$1/reply.txt" | head -n 1; }
 
 repo manual && repo auto && repo rules || exit 1

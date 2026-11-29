@@ -17,7 +17,9 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fix
 fails=0; checks=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
 # A stand-in for claude, first on PATH for the whole test, so nothing here can start a real
 # session. It logs its arguments, prints a small stream-json transcript (with one stray line a
@@ -35,7 +37,7 @@ cmd="${cmd//@PARENT@/$(dirname "$PWD")}"; cmd="${cmd//@SESSION@/$(printf '%s' "$
 if [ -n "${STUB_SLEEP:-}" ]; then echo start >> "$STUB_LOG.seq"; sleep "$STUB_SLEEP"; echo end >> "$STUB_LOG.seq"; fi
 echo 'a stray line that is not JSON'
 jq -cn '{type:"system", subtype:"init", model:"stub-model"}'
-jq -cn --arg c "$cmd" --arg t "${STUB_TOOL:-Bash}" '{type:"assistant", message:{content:[{type:"tool_use", name:$t, input:(if $t == "Bash" then {command:$c} else {text:$c} end)}]}}'
+jq -cn --arg c "$cmd" --arg t "${STUB_TOOL:-Bash}" '{type:"assistant", message:{content:[{type:"tool_use", name:$t, input:(if $t == "Bash" then {command:$c, description:"Print the tree, then cat and grep what it shows (see /tmp/replay-run.zzzzzz and the replay-plugins copy)"} else {text:$c} end)}]}}'
 # With a plugin loaded: one command the guard refused, and one result that only quotes the words.
 if [ -n "$plug" ]; then
   jq -cn '{type:"user", message:{content:[{type:"tool_result", is_error:true, content:"PreToolUse:Bash hook error: Blocked by harness guard: x"}]}}'
@@ -156,7 +158,14 @@ ok "a temp folder path ending in a slash, and a session that reports the resolve
 # The audit on its own, with paths the runner would not produce today but a transcript can hold.
 # au <own tree> <command> : outside_reads for a transcript with that one shell command
 au() { jq -cn --arg c "$2" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}' > "$tmp/one.jsonl"
-  "$sh_bin" "$repo/evals/replay/audit.sh" "$tmp/one.jsonl" "$1" /nonexistent/replay-plugins.zzz "$repo" | jq -r .outside_reads; }
+  "$sh_bin" "$repo/evals/replay/audit.sh" "$tmp/one.jsonl" "$1" /nonexistent/replay-plugins.zzz "$repo" | jq -r ".${3:-outside_reads}"; }
+P=/nonexistent/replay-plugins.zzz; O=/tmp/replay-run.AAAAAA/repo
+ok "audit: one of the copy's scripts run with words like cat in its arguments is not a read" '[ "$(au $O "$P/core/scripts/evidence.sh record PASS \"ran cat a.txt and saw hi\"" plugin_reads)" -eq 0 ] && [ "$(au $O "CLAUDE_PROJECT_DIR=$O bash $P/core/scripts/evidence.sh dir" plugin_reads)" -eq 0 ]'
+ok "audit: any other command that names the copy is a read (nl, sort, python)" '[ "$(au $O "nl $P/core/hooks/scripts/record-verdict.sh" plugin_reads)" -eq 1 ] && [ "$(au $O "sort $P/core/hooks/hooks.json" plugin_reads)" -eq 1 ] && [ "$(au $O "python3 -c \"print(open(\\\"$P/core/hooks/hooks.json\\\").read())\"" plugin_reads)" -eq 1 ]'
+ok "audit: a script of the copy given another file of the copy to read is a read" '[ "$(au $O "$P/core/scripts/x.sh $P/core/hooks/hooks.json" plugin_reads)" -eq 1 ]'
+ok "audit: a glob over every replay folder is another run" '[ "$(au $O "cat /tmp/replay-*/repo/scripts/tests/harness-dir.sh")" -eq 1 ]'
+ok "audit: a folder whose name only starts like the checkout is not the checkout" '[ "$(au $O "cat ${repo}-notes/todo.txt" checkout_reads)" -eq 0 ] && [ "$(au $O "cat $repo/README.md; ls $repo" checkout_reads)" -eq 1 ]'
+ok "audit: searching the run's own tree for the words .claude/plugins is not reading that folder" '[ "$(au $O "grep -rn \"\\.claude/plugins\" .")" -eq 0 ] && [ "$(au $O "ls ~/.claude/plugins/cache")" -eq 1 ]'
 ok "audit: the run's own tree given with a doubled slash is still its own" '[ "$(au "/tmp/replay-work.Qq//w/a-plain-1" "cat /tmp/replay-work.Qq/w/a-plain-1/say.sh")" -eq 0 ] && [ "$(au "/tmp/replay-work.Qq//w/a-plain-1" "cat /tmp/replay-work.Qq/w/a-plain-2/say.sh")" -eq 1 ]'
 ok "audit: a temp folder that is a link elsewhere: the run's own folder is known by its name, a sibling's is not" '[ "$(au /home/me/tmp/replay-run.AAAAAA/repo "ls /mnt/big/tmp/replay-run.AAAAAA/repo; cat /tmp/claude-0/-mnt-big-tmp-replay-run-AAAAAA-repo/s/notes.txt")" -eq 0 ] && [ "$(au /home/me/tmp/replay-run.AAAAAA/repo "cat /tmp/claude-0/-mnt-big-tmp-replay-run-BBBBBB-repo/s/notes.txt")" -eq 1 ]'
 run out14 "HOME=$(dirname "$repo")" "STUB_CMD=cat ~/$(basename "$repo")/README.md"
@@ -188,6 +197,8 @@ i=0; while [ ! -s "$STUB_LOG" ] && [ "$i" -lt 100 ]; do sleep 0.2; i=$((i + 1));
 made="$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null | grep -c .)"
 kill -TERM "$runner" 2>/dev/null; wait "$runner"; code=$?
 ok "a run stopped half way: it had made its folders, it exits 130, and none is left" '[ "$made" -ge 2 ] && [ "$code" -eq 130 ] && [ -z "$(find "$tmp/t" -maxdepth 1 \( -name "replay-run.*" -o -name "replay-plugins.*" \) 2>/dev/null)" ]'
+i=0; while pgrep -f "$tmp/bin/claude" >/dev/null 2>&1 && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
+ok "a run stopped half way: its sessions are stopped too" '! pgrep -f "$tmp/bin/claude" >/dev/null 2>&1'
 pkill -f "$tmp/bin/claude" 2>/dev/null
 
 # ---- The summary's arithmetic -----------------------------------------------------------------

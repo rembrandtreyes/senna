@@ -18,7 +18,9 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fix
 fails=0; checks=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 
 r="$tmp/repo"; mkdir -p "$r/tasks" "$r/src" "$HOME" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/feat/x
@@ -156,6 +158,13 @@ sp="$tmp/has space/proj"; mkdir -p "$sp" && git -C "$sp" init -q && echo x > "$s
 printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$sp" "$sh_bin" "$hooks/session-start.sh" >/dev/null 2>&1
 out="$(cd /tmp && env -u CLAUDE_PROJECT_DIR "$sp/.harness/bin/evidence" record SKIPPED "nothing to run" 2>&1 < /dev/null)"; code=$?
 ok "a project path with a space in it" '[ "$code" -eq 0 ] && [ -n "$(find "$sp/.harness/evidence" -name verify.md 2>/dev/null)" ]'
+# A repository can ship .harness/bin, or a file in it, as a link to something of the user's.
+lk="$tmp/linked"; mkdir -p "$lk/.harness/bin" && git -C "$lk" init -q && echo "keep me" > "$lk/precious.txt" && ln -s ../../precious.txt "$lk/.harness/bin/evidence"
+printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$lk" "$sh_bin" "$hooks/session-start.sh" >/dev/null 2>&1
+ok "an entry point that is a link: the link is replaced, and what it pointed at is untouched" '[ "$(cat "$lk/precious.txt")" = "keep me" ] && [ ! -x "$lk/precious.txt" ] && [ ! -L "$lk/.harness/bin/evidence" ] && [ -x "$lk/.harness/bin/evidence" ]'
+lk2="$tmp/linked-dir"; mkdir -p "$lk2/.harness" "$lk2/mine" && git -C "$lk2" init -q && echo "keep me" > "$lk2/mine/evidence" && ln -s ../mine "$lk2/.harness/bin"
+out="$(printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$lk2" "$sh_bin" "$hooks/session-start.sh" 2>&1)"
+ok "a .harness/bin that is a link: nothing is written through it, and no entry point is announced" '[ "$(cat "$lk2/mine/evidence")" = "keep me" ] && [ ! -e "$lk2/mine/team-skills" ] && ! printf "%s" "$out" | grep -q "Harness commands for this project"'
 
 # ---- where it could go wrong ---------------------------------------------------------------------------
 git commit -qam "churn" 2>/dev/null; rm -rf .harness/evidence; fresh_ask

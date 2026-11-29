@@ -41,7 +41,9 @@ echo 'export const a = 1;' > apps/a/src/a.ts
 echo 'export const b = 1;' > apps/b/src/b.ts
 git add -A && git commit -qm init
 
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 # run : the hook as an interactive Stop; sets code and err, and calls (the fake tsc's log)
 run() {
   rm -f "$TSC_LOG"

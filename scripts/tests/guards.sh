@@ -20,7 +20,9 @@ r="$tmp/repo"; mkdir -p "$r" "$HOME" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main && echo x > a.txt && git add -A && git commit -qm init
 git checkout -q -b feat/x
 
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 # bash_guard <command> [mode] : guard-bash.sh as PreToolUse(Bash); sets code and err
 bash_guard() {
   err="$(jq -cn --arg c "$1" '{hook_event_name:"PreToolUse", tool_name:"Bash", tool_input:{command:$c}}' \
@@ -281,10 +283,50 @@ allowed "find with -exec rm -rf" "find . -name '*.tmp' -exec rm -rf {} +"
 blocked "rm -rf / piped to a shell through echo" "echo rm -rf / | sh"
 blocked "git -C with a quoted path that has a space: force push" 'git -C "/Users/me/My Projects/app" push --force origin feat/x'
 blocked "git -C with a quoted path that has a space: push to main, auto" "git -C '/Users/me/My Projects/app' push origin main" auto
+# Comments. An apostrophe in one is not a quote, and a # inside quoted text does not end the
+# command: both hid the commands that followed from the pull-request rules.
+blocked "auto: comments with apostrophes around a non-draft create" $'# Let\'s push the branch and open the PR\ngit push -u origin HEAD\ngh pr create --title "feat: x" --body "y"\n# Let\'s check it\ngh pr view' auto
+blocked "auto: a merge between two comments with apostrophes" $'# don\'t mark it ready yet\ngh pr merge 12\n# that\'s all' auto
+blocked "auto: trailing comments with apostrophes, a non-draft create between" $'git push -u origin HEAD   # don\'t force\ngh pr create --fill\ngh pr view --web   # it\'s a draft, right?' auto
+blocked "auto: a # inside a quoted script, then a merge" 'bash -c "echo issue #5; gh pr merge 12"' auto
+blocked "auto: a comment inside a single-quoted script, the merge on the next line" $'bash -c \'\nset -e\n# merge when green\ngh pr merge 12\n\'' auto
+blocked "auto: a # in a quoted script, ready on the next line" $'docker compose exec app sh -c "cd /app # repo\ngh pr ready 12"' auto
+blocked "auto: a script fed to bash by heredoc, with a comment" $'bash <<\'EOF\'\n# merge it\ngh pr merge 12\nEOF' auto
+allowed "auto: a comment with an apostrophe, then harmless commands" $'# Let\'s see what\'s there\ngit status\ngh pr view 12' auto
+allowed "auto: a comment that names the command" $'# gh pr merge happens later, by the owner\ngh pr view 12' auto
+allowed "auto: a draft with a trailing comment that names ready" "gh pr create --draft --fill # don't run gh pr ready" auto
+blocked "auto: a merge after a comment and a separator on one line" 'echo hi # note; gh pr merge 12' auto
+allowed "auto: \$# and \${#x} are not comments" 'echo $# ${#HOME} a#b && gh pr view 12' auto
+# Command substitutions run, wherever they sit; the text around one belongs to the outer command.
+blocked "auto: a merge inside a substitution in a quoted echo" 'echo "$(gh pr merge 12)"' auto
+blocked "auto: a merge after a substitution, in a script given to bash -c" 'bash -c "cd $(echo x) && gh pr merge 12"' auto
+allowed "auto: a commit message with a substitution that then names the command" 'git commit -m "$(date) merged via gh pr merge earlier"' auto
+blocked "auto: quotes nested in a substitution, then a merge" 'git commit -m "$(echo "a # b")"; gh pr merge 12' auto
+blocked "auto: a merge on its own line inside a substitution" $'x="$(\n  echo a\n  gh pr merge 12\n)"' auto
+blocked "auto: a merge in backticks inside double quotes" 'echo "status: `gh pr merge 12`"' auto
+allowed "auto: backticks in single quotes are text" "git commit -m 'use \`gh pr merge\` by hand'" auto
+blocked "auto: a substitution in a heredoc whose delimiter is not quoted" $'cat <<EOF\n$(gh pr merge 12)\nEOF' auto
+allowed "auto: the same text under a quoted delimiter is text" $'cat > notes.md <<\'EOF\'\n$(gh pr merge 12)\nEOF' auto
+allowed "auto: a commit body in a heredoc inside a substitution, with an odd quote and parentheses" $'git commit -m "$(cat <<\'EOF\'\nthe 27" display note (see docs) and why gh pr merge is refused\nEOF\n)"' auto
+allowed "auto: arithmetic is not a substitution" 'echo $((1 + 2)) && gh pr view 12' auto
+blocked "auto: a substitution that never closes is judged line by line" $'echo "$(date\ngh pr merge 12' auto
+blocked "auto: an unclosed quote inside an unclosed substitution" $'x=$(echo "a\ngh pr merge 12' auto
+blocked "auto: two commands in backticks inside double quotes" 'x="`echo a; gh pr merge 12`"' auto
+# The -C rewrite must not pair a closing quote with the next opening one.
+blocked "a force push after a quoted string that ends in -C" 'echo "use -C " && git push --force origin "x"'
+blocked "a force push from a quoted folder with a space" 'git -C "my repo" push --force'
+# rm straight after a parenthesis; git rm is not rm.
+blocked "rm -rf ~ in a subshell" '(rm -rf ~; echo done)'
+allowed "git rm -r --cached ." 'git rm -r --cached .'
+blocked "git rm, then a real rm -rf of the folder" 'git rm -r --cached . && rm -rf .'
 # The hook has ten seconds and fails closed, so a long script must not run it out of time.
 long="$(i=0; while [ $i -lt 300 ]; do echo "echo step $i; ls -la src/$i"; i=$((i + 1)); done)"
 t0="$(date +%s)"; bash_guard "$long" auto; t1="$(date +%s)"
 ok "auto: a 300-line script is judged well inside the hook's timeout" '[ "$code" -eq 0 ] && [ $((t1 - t0)) -le 6 ]'
+# Lines that do name gh, and so get past the first cheap test, but open or change nothing.
+big="$(i=1; while [ "$i" -le 200 ]; do echo "gh pr view $i --json state,title"; i=$((i + 1)); done)"
+t0="$(date +%s)"; bash_guard "$big" auto; t1="$(date +%s)"
+ok "auto: 200 commands that read pull requests are judged well inside the hook's timeout" '[ "$code" -eq 0 ] && [ $((t1 - t0)) -le 6 ]'
 
 bash_guard "gh pr create --fill" auto
 ok "the block says how to do it right" 'printf "%s" "$err" | grep -q "gh pr create --draft"'

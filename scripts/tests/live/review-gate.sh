@@ -31,7 +31,8 @@ session() {
     --settings '{"enabledPlugins":{"core@senna":false}}' \
     --allowedTools "Read,Grep,Glob,Agent,Task,Bash(git:*),Bash(ls:*),Bash(cat:*)" > reply.txt 2>&1)
 }
-check() { eval "$2" || { echo "FAIL: $1 (reply: $(head -c 300 "$tmp/$3/reply.txt"))"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 300 "$tmp/$3/reply.txt"))"; fails=$((fails + 1)); }; }
 records() {
   local f; for f in "$tmp/$1/.harness/.record-verdict.prev.log" "$tmp/$1/.harness/.record-verdict.log"; do
     [ -f "$f" ] && cat "$f"; done; return 0

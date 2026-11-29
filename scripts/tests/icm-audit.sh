@@ -13,8 +13,10 @@ fails=0; checks=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 LANG=en_US.UTF-8
 
 run() { out="$("$sh_bin" "$script" "$@" 2>&1)"; code=$?; }
-has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
-lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
+# grep reads all of its input here (no -q): under pipefail, grep -q leaving at the first match can
+# fail the pipe on a busy machine.
+has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
+lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
 code_is() { checks=$((checks + 1)); [ "$code" -eq "$2" ] || { echo "FAIL: $1: exit $code, expected $2"; fails=$((fails + 1)); }; }
 newrepo() { mkdir -p "$1" && cd "$1" && git init -q && git config user.email t@example.com && git config user.name t; }
 lines() { i=0; while [ "$i" -lt "$1" ]; do echo "$2 $i"; i=$((i + 1)); done; }
@@ -104,7 +106,7 @@ has "duplicate text" "[consider] dup-text"
 has "duplicate text names both files" "AGENTS.md, apps/web/AGENTS.md"
 has "twin drift" "[consider] twin-drift apps/web/.claude/rules/wrong-base.md: mirrors .cursor/rules/web-wrong.mdc"
 # This check has failed on one machine only (a CI runner), so say what was seen when it does.
-printf '%s\n' "$out" | grep -qF "twin-drift apps/web/.claude/rules/wrong-base.md" \
+printf '%s\n' "$out" | grep -F "twin-drift apps/web/.claude/rules/wrong-base.md" >/dev/null \
   || { echo "  twin lines in the report:"; printf '%s\n' "$out" | grep -iE 'twin|mirror' | head -n 6 | sed 's/^/    /'; }
 lacks "twin differing only in links" "twin-drift apps/web/.claude/rules/right.md"
 has "exact twins counted" "1 mirror a Claude rule exactly"

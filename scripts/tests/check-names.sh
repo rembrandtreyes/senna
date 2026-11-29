@@ -11,7 +11,9 @@ sh_bin=bash; [ -x /bin/bash ] && sh_bin=/bin/bash
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/check-names-test.XXXXXX")" || exit 1
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-ok() { checks=$((checks + 1)); eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
+# and leaves before printf has written its last line, which happens on a busy machine.
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 # run <plugins-dir> [known-file] : sets out and code
 run() { out="$("$sh_bin" "$check" "$1" "$tmp/builtins.txt" "${2:-$tmp/none.txt}" 2>&1)"; code=$?; }
 skill() { mkdir -p "$1" && printf -- '---\nname: %s\ndescription: x\n---\nbody\n' "$2" > "$1/SKILL.md"; }

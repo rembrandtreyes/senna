@@ -32,60 +32,93 @@ block() {
 #   c    one line. The rules that look anywhere in the command use this.
 #   cl   lines kept apart (a newline becomes ;). The rm and push rules use this, so a command is
 #        not judged by words on another line.
-#   clj  quote-aware: text inside quotes stays one piece (its newlines and ; & | become spaces;
-#        in single quotes $( and backticks too, since nothing runs there), and a heredoc body is
-#        joined to the line that opens it the same way. So a commit message, a PR body or a file
-#        being written belongs to its command. The pull-request rules use this. A quote or a
-#        heredoc that never closes is not trusted: the lines it would have swallowed are also
-#        printed one by one, so they are judged as commands.
+#   clj  parsed: one line per command the shell would run. Text inside quotes stays with its
+#        command (its newlines and ; & | become spaces), and so does a heredoc body. A command
+#        substitution, $( ) or backticks, is a command of its own and comes out on its own line,
+#        with its own quotes, so `echo "$(gh pr merge 1)"` is judged and a commit message that
+#        only names the command is not. A # comment is cut off as text of its own; what follows
+#        it on the line is still split at ; & |, so nothing after a separator hides behind one.
+#        A quote, substitution or heredoc that never closes is not trusted: the lines it would
+#        have swallowed are also printed one by one, so they are judged as commands.
+#        The pull-request rules use this view.
 bsnl="\\"$'\n'
 flat="${cmd//"$bsnl"/ }"
-# A quoted directory after -C may hold spaces; it becomes one word before the quotes go.
-strip() { sed -E -e 's/-C[[:space:]]+"[^"]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^']*'/-C QUOTED_DIR/g" | tr -d "\"'" | tr -s ' '; }
+# A quoted directory after -C may hold spaces; it becomes one word before the quotes go. A
+# "directory" with ; & | in it is two quoted strings with a command between them, and is left.
+dirq() { sed -E -e 's/-C[[:space:]]+"[^";&|]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^';&|]*'/-C QUOTED_DIR/g"; }
+strip() { dirq | tr -d "\"'" | tr -s ' '; }
 c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip) "
 cl=" $(printf '%s' "$flat" | strip | tr '\n' ';') "
-clj=" $(printf '%s\n' "$flat" | sed -E -e 's/-C[[:space:]]+"[^"]*"/-C QUOTED_DIR/g' -e "s/-C[[:space:]]+'[^']*'/-C QUOTED_DIR/g" | awk '
-  function flush() { if (have) print out; out = ""; have = 0 }
+clj=" $(printf '%s\n' "$flat" | dirq | awk '
+  function emit(s) { if (s ~ /[^ \t;]/) print s }
+  function push(t) { b[d] = b[d] " "; d++; q[d] = 0; b[d] = ""; pc[d] = 0; ty[d] = t }
   { L[NR] = $0 }
   END {
-    inq = 0; hd = ""; hdnext = ""; out = ""; have = 0; start = 1; hdstart = 1
+    # d: how deep in command substitutions. Per level: q quote state (0 none, 1 double, 2
+    # single), b the command text so far, pc open plain parentheses, ty what opened the level.
+    d = 0; q[0] = 0; b[0] = ""; pc[0] = 0; ty[0] = ""
+    hd = ""; hdq = 0; hdnext = ""; start = 1; hdstart = 1
     for (n = 1; n <= NR; n++) {
       line = L[n]
       if (hd != "") {
         t = line; gsub(/^[ \t]+|[ \t]+$/, "", t)
         if (t == hd) { hd = ""; continue }
-        gsub(/\$\(/, " ", line); gsub(/[;&|`]/, " ", line); out = out " " line; continue
+        # A heredoc body is text. Where its delimiter is not quoted the shell still runs the
+        # substitutions in it, so each starts a piece that is judged.
+        gsub(/[;&|]/, " ", line)
+        if (hdq) gsub(/\$\(|`/, " ", line); else gsub(/\$\(|`/, ";", line)
+        b[d] = b[d] " " line; continue
       }
-      if (inq == 0) { flush(); start = n } else out = out " "
-      have = 1; len = length(line)
+      if (d == 0 && q[0] == 0) { emit(b[0]); b[0] = ""; start = n }
+      else if (q[d] == 0) b[d] = b[d] ";"
+      else b[d] = b[d] " "
+      len = length(line)
       for (i = 1; i <= len; i++) {
         ch = substr(line, i, 1)
-        if (inq == 0) {
-          if (ch == "\\") { out = out ch substr(line, i + 1, 1); i++; continue }
-          if (ch == "\"") { inq = 1; continue }
-          if (ch == "\047") { inq = 2; continue }
-          if (ch == "<" && substr(line, i, 3) == "<<<") { out = out "<<<"; i += 2; continue }
+        if (q[d] == 0) {
+          if (ch == "\\") { b[d] = b[d] ch substr(line, i + 1, 1); i++; continue }
+          if (ch == "\"") { q[d] = 1; continue }
+          if (ch == "\047") { q[d] = 2; continue }
+          if (ch == "#" && (i == 1 || index(" \t;&|(", substr(line, i - 1, 1)) > 0)) { b[d] = b[d] ";" substr(line, i); break }
+          if (ch == "$" && substr(line, i + 1, 1) == "(") {
+            if (substr(line, i + 2, 1) == "(") { b[d] = b[d] "$(("; pc[d] += 2; i += 2; continue }
+            push("p"); i++; continue
+          }
+          if (ch == "`") { if (ty[d] == "b") { emit(b[d]); d-- } else push("b"); continue }
+          if (ch == "(") { pc[d]++; b[d] = b[d] ch; continue }
+          if (ch == ")") {
+            if (pc[d] > 0) { pc[d]--; b[d] = b[d] ch; continue }
+            if (d > 0 && ty[d] == "p") { emit(b[d]); d--; continue }
+            b[d] = b[d] ch; continue
+          }
+          if (ch == "<" && substr(line, i, 3) == "<<<") { b[d] = b[d] "<<<"; i += 2; continue }
           if (ch == "<" && substr(line, i, 2) == "<<" && hdnext == "") {
             rest = substr(line, i + 2)
-            if (match(rest, /^-?[ \t]*["\047]?[A-Za-z0-9_.-]+/)) { w = substr(rest, 1, RLENGTH); sub(/^-?[ \t]*["\047]?/, "", w); hdnext = w }
+            if (match(rest, /^-?[ \t]*["\047\\]?[A-Za-z0-9_.-]+/)) {
+              w = substr(rest, 1, RLENGTH); hdq = (w ~ /["\047\\]/) ? 1 : 0
+              sub(/^-?[ \t]*["\047\\]?/, "", w); hdnext = w
+            }
           }
-          out = out ch
-        } else if (inq == 1) {
-          if (ch == "\\") { out = out " "; i++; continue }
-          if (ch == "\"") { inq = 0; continue }
-          if (ch == ";" || ch == "&" || ch == "|") { out = out " "; continue }
-          out = out ch
+          b[d] = b[d] ch
+        } else if (q[d] == 1) {
+          if (ch == "\\") { b[d] = b[d] " "; i++; continue }
+          if (ch == "\"") { q[d] = 0; continue }
+          if (ch == "$" && substr(line, i + 1, 1) == "(" && substr(line, i + 2, 1) != "(") { push("p"); i++; continue }
+          if (ch == "`") { push("b"); continue }
+          if (ch == ";" || ch == "&" || ch == "|") { b[d] = b[d] " "; continue }
+          b[d] = b[d] ch
         } else {
-          if (ch == "\047") { inq = 0; continue }
-          if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { out = out " "; continue }
-          if (ch == "$" && substr(line, i + 1, 1) == "(") { out = out " "; continue }
-          out = out ch
+          if (ch == "\047") { q[d] = 0; continue }
+          if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { b[d] = b[d] " "; continue }
+          if (ch == "$" && substr(line, i + 1, 1) == "(") { b[d] = b[d] " "; continue }
+          b[d] = b[d] ch
         }
       }
-      if (hdnext != "") { if (inq == 0) { hd = hdnext; hdstart = n }; hdnext = "" }
+      if (hdnext != "") { if (q[d] == 0) { hd = hdnext; hdstart = n }; hdnext = "" }
     }
-    flush()
-    if (hd != "" || inq != 0) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
+    open = (hd != "" || d > 0 || q[0] != 0)
+    for (; d >= 0; d--) emit(b[d])
+    if (open) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
   }' | tr '\n' ';' | tr -d "\"'" | tr -s ' ') "
 
 # grep exits 0 on a match and 1 on none; anything else means the rule could not be evaluated, and
@@ -105,10 +138,11 @@ OPT='([[:space:]]+-[^[:space:];&|]+([[:space:]]+[^-[:space:];&|][^[:space:];&|]*
 GIT="git${OPT}[[:space:]]+"
 GHPR="gh${OPT}[[:space:]]+pr${OPT}[[:space:]]+"
 
-# lead <segment> : the segment without a trailing comment, leading assignments, shell keywords
-# and wrappers, so its first word is the command
+# lead <segment> : the segment without leading assignments, shell keywords and wrappers, so its
+# first word is the command. Nothing is cut from its end: a # further on may be inside text that
+# was joined from a quote, with a command on the line after it.
 lead() {
-  printf '%s' "$1" | sed -E -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]+//' -e ':a' \
+  printf '%s' "$1" | sed -E -e 's/^[[:space:]]+//' -e ':a' \
     -e 's/^([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+|(then|do|else|elif|if|while|until|!|time|command|builtin|exec|env|nohup|nice|xargs|timeout[[:space:]]+[^[:space:]]+)[[:space:]]+|[({][[:space:]]*)//' -e 'ta'
 }
 # segments <view> : one command per line (split at ; & | $( and backticks)
@@ -120,13 +154,14 @@ prot="${HARNESS_PROTECTED_BRANCHES:-main master production release}"
 while IFS= read -r seg; do
   case "$seg" in *rm*|*push*) ;; *) continue ;; esac
   has_re " $(lead "$seg")" "^ (${GIT}(grep|log)|grep|egrep|fgrep|rg|ag)([[:space:]]|$)" && continue
-  seg=" $seg "
+  seg=" ${seg//[(\{]/ } "
   # Recursive delete aimed at root, home, parent, or current dirs, or a bare wildcard, with or
   # without a trailing /*: rm -rf ~/*, $HOME, ${HOME}/*, ../*, ./*, ., /, *. Only rm's own
   # arguments count, so `find . -exec rm -rf {} +` is not judged by find's dot.
+  # `git rm` takes files out of the index and the work tree, where git can bring them back.
   case "$seg" in *" rm "*)
     rp=" ${seg#* rm }"
-    if has_re "$rp" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
+    if ! has_re "$seg" "[[:space:]]${GIT}rm[[:space:]]" && has_re "$rp" '[[:space:]](-[^[:space:]-]*[rR][^[:space:]]*|--recursive)([[:space:]]|$)' \
        && has_re "$rp" '[[:space:]]((~|\$HOME|\$\{HOME\}|\.\.|\.)(/\*?)?|/\*?|\*)([[:space:]]|$)'; then
       block "recursive delete of root/home/parent/current dir or a wildcard"
     fi ;;
@@ -189,9 +224,12 @@ if is_strict; then
   mode="$(harness_mode)"
   while IFS= read -r seg; do
     # Most commands have nothing to do with pull requests; skip those before starting a process.
-    case "$seg" in *gh*|*curl*|*graphql*|*PullRequest*) ;; *) continue ;; esac
+    case "$seg" in *gh*|*curl*|*graphql*) ;; *) continue ;; esac
+    case "$seg" in *create*|*new*|*ready*|*merge*|*PullRequest*|*pulls*) ;; *) continue ;; esac
     s="$(lead "$seg")"
     [ -n "$s" ] || continue
+    # A comment, as far as the next separator.
+    case "$s" in '#'*) continue ;; esac
     has_re " $s" "^ (${GIT}(commit|log|grep|show|diff|tag|notes|blame|add|status|branch)|grep|egrep|fgrep|rg|ag|echo|printf|cat|sed|awk|jq|head|tail|wc|ls|tee)([[:space:]]|$)" && continue
     s=" $s "
     ss() { has_re "$s" "$1"; }

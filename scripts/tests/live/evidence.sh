@@ -35,7 +35,8 @@ grep -q '^PASS ' .harness/verdicts/tasks__T-1-greet.md || { echo "live evidence:
   --settings '{"enabledPlugins":{"core@senna":false}}' \
   --allowedTools "Read,Grep,Glob,Skill,Bash" > "$tmp/reply.txt" 2>&1)
 
-check() { eval "$2" || { echo "FAIL: $1 (reply: $(head -c 500 "$tmp/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 500 "$tmp/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 tree="$(printf '{}' | CLAUDE_PROJECT_DIR="$r" bash -c '. "$1"; tree_hash tasks/T-1-greet.md' _ "$plugin/hooks/scripts/common.sh")"
 f="$r/.harness/evidence/$tree/verify.md"
 check "the gate asked for evidence" 'ls "$r"/.harness/.gate-evidence-* >/dev/null 2>&1'

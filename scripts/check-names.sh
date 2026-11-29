@@ -17,7 +17,8 @@ known="${3:-$root/scripts/known-name-collisions.txt}"
 fail=0
 
 is_builtin() { grep -qxF -- "$1" "$builtins"; }
-is_known() { [ -f "$known" ] && grep -v '^#' "$known" | cut -f1 | grep -qxF -- "$1"; }
+# Not grep -q at the end of a pipe: under pipefail it can leave before cut has finished writing.
+is_known() { [ -f "$known" ] && grep -v '^#' "$known" | cut -f1 | grep -xF -- "$1" >/dev/null; }
 seen=""
 # report <plugin> <name> <kind> <file>
 report() {

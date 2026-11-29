@@ -41,7 +41,8 @@ git add -A && git commit -qm "Mount the app"
 (cd "$r" && echo "/vet main" | claude -p --plugin-dir "$plugin" --permission-mode acceptEdits \
   --allowedTools 'Bash(git:*),Bash(mkdir:*),Read,Grep,Glob,Write,WebSearch,WebFetch,Agent,Task' > reply.txt 2>&1)
 
-check() { eval "$2" || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 says() { grep -qiE -- "$1" "$r/reply.txt"; }
 check "the diff was written for the research agent" '[ -s "$r/.harness/vet/feat__mount.diff" ]'
 check "the broken decision record is named" 'says "ADR-001" && says "App\.jsx"'

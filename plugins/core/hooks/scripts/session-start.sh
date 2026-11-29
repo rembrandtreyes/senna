@@ -15,10 +15,13 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # Fixed entry points to two of those scripts, rewritten each session: .harness/bin/evidence and
 # .harness/bin/team-skills. A command file, a permission rule and a tool's shell (which has no
 # CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
+# Nothing is written through a link: a repository could ship .harness/bin, or a file in it, as a
+# link to something of the user's, so a linked folder is left alone and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
-if [ -d "$H" ] && [ -n "$proot" ] && mkdir -p "$H/bin" 2>/dev/null; then
+if [ -d "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
   for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
+      rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi

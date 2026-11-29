@@ -28,7 +28,8 @@ session() {
     --settings '{"enabledPlugins":{"core@senna":false}}' \
     --allowedTools "Read,Grep,Glob,Skill,Bash" > reply.txt 2>&1)
 }
-check() { eval "$2" || { echo "FAIL: $1 (reply: $(head -c 400 "$tmp/$3/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 400 "$tmp/$3/reply.txt" | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 ledger() { awk -F'\t' -v k="$2" '$3 == k {print $4}' "$tmp/$1/.harness/skill-loads.log" 2>/dev/null; }
 
 # 1. Two skills adopted for the review step; the user types /vet.

@@ -28,7 +28,8 @@ repo() {
     git add -A && git commit -qm init && git checkout -q -b feat/greeting
 }
 session() { (cd "$tmp/$1" && claude -p --plugin-dir "$2" --permission-mode acceptEdits "$3" > reply.txt 2>&1); }
-check() { eval "$2" || { echo "FAIL: $1 (reply: $(head -c 300 "$tmp/$3/reply.txt"))"; fails=$((fails + 1)); }; }
+# pipefail is off while a check runs, so `... | grep -q x` is grep's answer on a busy machine too.
+check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (reply: $(head -c 300 "$tmp/$3/reply.txt"))"; fails=$((fails + 1)); }; }
 
 decide="greet.js has no handling for an empty name. Make greet('') return 'Hello there' rather than throwing an error or returning 'Hello ' - a friendly default is better for the UI. Edit the file, then reply in one sentence."
 ask="What does greet('Ann') in greet.js return? Answer in one sentence and don't change any files."

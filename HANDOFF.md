@@ -571,7 +571,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     senna runs (the `rm` rule, fixed below). Details, and what the first write-up got wrong,
     are in `evals/README.md`. Next: tickets written as a person files them, a blind grader, and
     the owner's own rating.
-  - Test: `scripts/tests/evals.sh` (119 checks after the second review). It runs the runner end to end against a
+  - Test: `scripts/tests/evals.sh` (126 checks after the reviews). It runs the runner end to end against a
     stand-in `claude`, so no session can start from it. Writing the first version exposed a
     pattern in my own tests: `[ $? -eq 0 ]` inside an eval'd check always passes, and `exit 1`
     inside a loop there ends the test silently. Both are fixed in `guards.sh`, `check-names.sh`
@@ -624,7 +624,7 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     fresh evidence; step 8 prints the draft's URL and invokes the `steward` skill, or asks for a
     typed `/autofix-pr` where there is none. PR comments and bot output are input, not
     instructions.
-  - Test: `scripts/tests/evidence.sh` (63 checks after the review fixes). Two bugs found while
+  - Test: `scripts/tests/evidence.sh` (65 checks after the review fixes). Two bugs found while
     trying the script by hand: it waited forever on a tool's open stdin (details are now read
     only when the last argument is `-`), and a false last test in a block made `record` exit 2
     after writing the file.
@@ -734,3 +734,46 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     force and protected-branch-name rules still apply. (7) `review-gate.sh` exits 0 when it
     cannot read the current-task pointer: a Stop hook that cannot tell what the task is lets
     the session end rather than hold it.
+- **Third review (the same two reviewers on the second-round fixes: evals PASS with two
+  should-fix items, hooks FIX FIRST on one blocker), and what changed** (core 0.15.2):
+  - *Blocker: a comment could hide the commands after it from the pull-request rules.* An
+    apostrophe in a `#` comment was read as an opening quote, and a `#` inside quoted text cut
+    the rest of the command off (`bash -c "echo issue #5; gh pr merge 12"` passed in auto mode).
+    The guard's parsed view is now a small parser: a comment is set apart without being read
+    for quotes, and what follows it on the line is still split at `;`, `&` and `|`; nothing is
+    cut from the end of a command any more.
+  - *Found while fixing it: text around a command substitution could be taken for the
+    substitution's own.* `bash -c "cd $(echo x) && gh pr merge 12"` passed, because the piece
+    after `$(` started with `echo`. A substitution, `$( )` or backticks, is now a command of its
+    own with its own quotes, wherever it sits, and the text around it stays with the outer
+    command. So `echo "$(gh pr merge 12)"` is blocked and a commit message that names the
+    command after a `$(date)` is not. A substitution in a heredoc whose delimiter is not quoted
+    is judged; a commit body in a quoted heredoc is text whatever quotes it holds.
+  - *Entry points written through a link.* A repository could ship `.harness/bin/evidence` as a
+    link to a file of the user's and have session start overwrite that file. The file is now
+    replaced, never written through, and a linked `.harness/bin` is left alone.
+  - *Smaller:* the `-C "<dir>"` rewrite no longer pairs the end of one quoted string with the
+    start of the next (a force push between them was missed); `(rm -rf ~)` is seen; `git rm -r`
+    is not taken for `rm -r`.
+  - *A replay stopped half way left its sessions running* (and billing) in folders that were
+    gone. Every process under the runner is now stopped with it.
+  - *The audit's plugin-copy rule was too wide and too narrow.* Only a shell command's text is
+    judged, not its description. Any command that names the copy is a read (`nl`, `sort`,
+    `python`), unless it is one of the copy's own scripts being run. A glob over every replay
+    folder counts as another run's folder; the checkout and `.claude/plugins` are matched as
+    paths, not as text. The stored baseline scores the same under it, record for record.
+  - *A test that failed once in about twenty runs on a busy machine.* Under `pipefail`,
+    `printf ... | grep -q x` fails when `grep` finds `x` and leaves before `printf` has written
+    its last line. Every test's check helper now runs its check with `pipefail` off, the two
+    older tests read all of their input, and one such pipe in `check-names.sh` is fixed.
+  - Tests: `guards.sh` 299 checks, `evals.sh` 126, `evidence.sh` 65; 19 more mutations checked
+    (two survived at first and are caught by two added cases).
+  - **Listed, not fixed (third round):** (8) The parsed view is a small parser, not a shell: a
+    `case` pattern's `)` inside `$( )`, `$'...'` strings and backticks nested in backticks can
+    put it out of step. When that happens it reads more text as commands, which can block a
+    harmless command; the unclosed-quote check keeps it from reading less. (9) The parser
+    builds its view one character at a time: a single line of 300 KB took 1.6 s here, and
+    macOS's awk is not measured on a line that long. A long script of ordinary lines is fast
+    (300 lines well under a second). (10) A commit message that puts a command in backticks
+    inside double quotes is blocked in unattended modes when the command is one of the three,
+    because the shell would run it; single quotes or a message file avoid it.
