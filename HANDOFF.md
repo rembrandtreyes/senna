@@ -1254,9 +1254,11 @@ Listed, not fixed:
 - *Other writers under `.harness/` from phases 1 and 2* (the skill ledger's append, the
   team-skills map, the supply-chain lock, evidence) were not audited for links in this round.
 - *Speed with a very large untracked file:* the scratch index is built twice on a high-tier
-  PASS and each build hashes the file. Older than this phase; not changed.
+  PASS and each build hashes the file. The first fix round made this worse (a diff with
+  `--binary`); the second took that out again, and the double build remains.
 - 158 `harness-tree.*` folders from earlier in the day were in `/tmp`. A full validation run
-  now leaves none, so the cause is not in the code as it is; it was not found.
+  leaves none. The second reviewer found a likely cause: a hook killed with SIGKILL at its
+  timeout cannot clean up, whatever the script does.
 
 Versions with the fixes: core 0.20.0, plan 0.13.3, lang-ts 0.2.10, lang-go 0.2.8, lang-rust
 0.2.8, lang-template 0.2.7, decision-log 0.1.7 (each carries `common.sh`).
@@ -1269,6 +1271,65 @@ not run again: its code path changed by one field in the verdict line.
 Tests after the fixes: `baselines.sh` 151 checks, `risk-tier.sh` 159, `rules.sh` 92,
 `evidence.sh` 67. Mutation-checked: 235 mutations of the fixes, all caught after 15 checks were
 added; two showed lines that did nothing, which were removed.
+
+**Second fresh-context review, of the fix commit `db1a8ce` (2026-11-29).** Verdict FIX FIRST
+again: 3 blockers and 9 should-fix findings. The commit after it fixes all three blockers and
+eight of the nine; it has **not** had a reviewer of its own.
+
+Blockers, all fixed and re-run with the reviewer's script:
+1. *The swallowed ask was still open across sessions:* a set the retry budget let go was marked
+   "already there" by the next session start. And 3. *the blame was still wrong* when one of two
+   old suppressions was removed, or the session switched to an existing branch. Both came from
+   marking one branch's lines at session start. That marking is gone. Session start records
+   the time (`.harness/.session-start`), and the gate runs `baselines.sh check --since <time>`,
+   which leaves out what the commits authored up to that time already carry: on any branch,
+   after a merge of a teammate's commits, and after a rebase (author times survive one). When
+   the budget lets a set go, `.harness/.baselines-pending` keeps the next session's start from
+   moving past it, so it is asked about then.
+2. *A new false block:* in the middle of a merge the risk tier could not look, the review gate
+   read that as high, and every passed task was asked to be reviewed again. The tier now exits
+   3 for "nothing to measure just now" and the gate does not ask.
+
+Should fix, fixed:
+- A staging branch that merged this branch no longer counts as where it started (the base rule
+  was taking it at distance zero). The hooks now ask `baselines.sh base`, so there is one rule.
+- JUnit 4's `@Ignore` is counted again, in files that are tests by folder or name; xUnit
+  `Skip=`, PHPUnit `markTestSkipped` and `XCTSkip` are new.
+- The change id is a hash of the changed files' modes and content ids, not of a diff: seven
+  times faster than the diff with a 200 MB untracked file, and no locale-dependent `sed`.
+- The scripts clean their scratch folders when ended by a signal.
+- Files outside a sparse checkout are left out instead of read as deleted.
+- An untracked file under `.harness/checks/` written since the session started is part of the
+  change.
+- A shallow clone says why a branch's commits are not measured.
+- `rules.sh` no longer reads its state through a link, and what it writes is world-readable.
+- The gate tightens nothing (a stash in the middle of work cost an acceptance); the plain
+  check, which `/send-it` runs, does.
+
+Listed, not fixed, from this round:
+- *An amended old commit keeps its author time,* so a line a session adds by amending a commit
+  from before it started is taken as old. Rebases are far more common than that, and the
+  commit time would get rebases wrong.
+- *A fast-forward into a staging branch* cannot be told from a branch with no commits yet, so
+  after one the branch measures only what is uncommitted.
+- *`c.Skip(n)` in C#* would count as a Go skip; RSpec's `xit "..." do` is not counted.
+- Renaming a file with an accepted line asks again.
+- `.gate-baselines-<branch>` files are not cleaned up, and two branch names that agree in their
+  first 60 characters share one.
+- With no session start on record (the SessionStart hook did not run), committed lines are
+  never the session's, and an untracked check is always the user's own.
+- macOS was not available to either reviewer; CI's macOS job is the only check there.
+
+Versions with these fixes: core 0.21.0, plan 0.13.4, lang-ts 0.2.11, lang-go 0.2.9, lang-rust
+0.2.9, lang-template 0.2.8, decision-log 0.1.8.
+
+Tests now: `baselines.sh` 177 checks, `risk-tier.sh` 164, `rules.sh` 94, `evidence.sh` 67.
+Mutation-checked: 40 mutations of this round's logic, all caught after six checks were added
+(one more, the length git prints ids at, changes nothing a test can see and was dropped), and
+the first round's list of 58 on the script's logic re-run against the new code, all caught.
+The pattern, risk-tier and rules lists (175 mutations) were being re-run when this was
+committed; their result is not in this commit. Live on 2.1.332, re-run on this code:
+`scripts/tests/live/baselines.sh` passes.
 
 **The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
 built; it is the proposal the work list's last line asks for.

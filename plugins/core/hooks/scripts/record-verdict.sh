@@ -15,6 +15,8 @@
 # blocks.
 source "$(dirname "$0")/common.sh"
 
+# A .harness that is a link is not the harness's own folder: nothing is written into it.
+[ -L "$(project_dir)/.harness" ] && exit 0
 msg="$(jget '.last_assistant_message')"
 agent="$(jget '.agent_type')"
 transcript="$(jget '.agent_transcript_path')"

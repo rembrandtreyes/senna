@@ -79,6 +79,9 @@ enforcer_path() {
   case "$e" in '') return 1 ;; '~/'*) printf '%s/%s' "$HOME" "${e#\~/}" ;; /*) printf '%s' "$e" ;; *) printf '%s/%s' "$proj" "$e" ;; esac
 }
 regex_ok() { printf '' | grep -i -E -e "$1" >/dev/null 2>&1; [ $? -le 1 ]; }
+# state <name> : a state file's content, never read through a link (its text reaches the
+# session's context), and only the characters a model id is made of
+state() { [ -f "$H/$1" ] && [ ! -L "$H/$1" ] && tr -cd 'A-Za-z0-9._:@/\n-' < "$H/$1" | cut -c1-80; return 0; }
 # put <file> : write stdin to a file under .harness/, never through a link. The folders must not
 # be links, the data goes to a new file, and a rename puts it in place (which replaces a link,
 # not its target).
@@ -88,7 +91,7 @@ put() {
   [ ! -L "$d" ] || die "$d is a symbolic link; refusing to write through it"
   mkdir -p "$d" 2>/dev/null || die "cannot create $d"
   t="$(mktemp "$d/.tmp.XXXXXX" 2>/dev/null)" || die "cannot write in $d"
-  if cat > "$t" && mv -f "$t" "$1"; then return 0; fi
+  if cat > "$t" && chmod 644 "$t" && mv -f "$t" "$1"; then return 0; fi
   rm -f "$t"; die "cannot write $1"
 }
 # set_line <file> <Key> <whole line> : replace the first "Key:" line, or add the line after the
@@ -161,7 +164,7 @@ LIST
     printf 'RULE-%03d\n' $(( ${max:-0} + 1 ))
     ;;
   due)
-    model="${1:-}"
+    model="$(printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9._:@/-' | cut -c1-80)"
     [ -n "$model" ] || exit 0
     n=0
     while IFS= read -r f; do
@@ -173,13 +176,13 @@ LIST
     [ "$n" -gt 0 ] || exit 0
     [ ! -L "$H" ] || exit 0
     # the model sessions here run now: what replay runs its cases on
-    [ "$(cat "$H/.rules-seen" 2>/dev/null)" = "$model" ] || printf '%s\n' "$model" | put "$H/.rules-seen"
-    seen="$(cat "$H/.rules-model" 2>/dev/null)"
+    [ "$(state .rules-seen)" = "$model" ] || printf '%s\n' "$model" | put "$H/.rules-seen"
+    seen="$(state .rules-model | head -n 1)"
     if [ -z "$seen" ]; then printf '%s\n' "$model" | put "$H/.rules-model"; exit 0; fi
     [ "$seen" = "$model" ] && exit 0
     # every model already announced since the last replay, one per line
-    if [ -f "$H/.rules-notified" ] && grep -qxF -- "$model" "$H/.rules-notified" 2>/dev/null; then exit 0; fi
-    { cat "$H/.rules-notified" 2>/dev/null; printf '%s\n' "$model"; } | put "$H/.rules-notified"
+    if state .rules-notified | grep -qxF -- "$model"; then exit 0; fi
+    { state .rules-notified; printf '%s\n' "$model"; } | put "$H/.rules-notified"
     echo "This project's rules were last checked against $seen, and sessions here now run $model. $n rule(s) have a case. Tell the user once, in one line: \`/retro replay\` runs each case without its rule (a few cents a run, at most $((n * 2)) runs) and proposes deleting the rules $model follows unprompted. Nothing is deleted without their yes."
     ;;
   retire)
@@ -207,9 +210,10 @@ LIST
     command -v jq >/dev/null || die "jq is required"
     # The model sessions here run, as session start last saw it: a run with the user's settings
     # left out would otherwise use whatever the default is.
-    [ -n "$usemodel" ] || usemodel="$(cat "$H/.rules-seen" 2>/dev/null)"
+    [ -n "$usemodel" ] || usemodel="$(state .rules-seen | head -n 1)"
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/rules-replay.XXXXXX")" || exit 2
     trap 'rm -rf "$tmp"' EXIT
+    trap 'exit 143' TERM INT HUP
     mkdir -p "$tmp/empty"
     # ask <rule text or ""> : one run of $prompt; sets reply (empty on an error) and adds to cost
     cost=0; model=""; errors=0

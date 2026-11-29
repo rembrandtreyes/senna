@@ -12,8 +12,9 @@
 # With no arguments the change is the one baselines.sh measures: the work tree against the
 # commit where the branch left its mainline branch, anywhere in the repository, deleted files
 # included. With <base> <head> it is the diff between two commits (a PR that is not checked
-# out). Paths are from the repository root. Exit 0 with an answer; 2 when it could not look,
-# which callers read as "high".
+# out). Paths are from the repository root. Exit 0 with an answer; 3 when there is nothing to
+# measure just now (a merge, rebase or cherry-pick stopped half way, or no commit yet); 2 when
+# it could not look, which callers read as "high".
 #
 # The list, as case-insensitive extended regular expressions on the path:
 #   auth        authentication, sign-in, passwords, sessions, tokens, secrets, permissions
@@ -31,8 +32,10 @@
 # it is at the base of the change (committed, on the branch this one left): a line that takes
 # paths off the list is itself a change to what gets reviewed, so it cannot arrive in the
 # change it would exempt. A line that is not a usable pattern makes the answer "high", with
-# the line named. A change to a tracked file under .harness/checks/, or to
-# .harness/blocked-commands.txt, is always high, whatever a "not:" line says.
+# the line named. A change to a file under .harness/checks/, or to
+# .harness/blocked-commands.txt, is always high, whatever a "not:" line says: a tracked one
+# that differs from the base, or an untracked one written since the session started (one that
+# was there before is the user's own setup, not part of the change).
 # Portable: bash 3.2 and BSD tools.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -52,6 +55,7 @@ top="$(git -C "$proj" rev-parse --show-toplevel 2>/dev/null)" || { echo "risk-ti
 pre="$(git -C "$proj" rev-parse --show-prefix 2>/dev/null)"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/risk-tier.XXXXXX")" || exit 2
 trap 'rm -rf "$tmp"' EXIT
+trap 'exit 143' TERM INT HUP
 
 # The default list. "auth" is not the start of author or authoring, and is the start of
 # authorize, authorization, authority; "stripe" is not the start of striped.
@@ -105,10 +109,24 @@ if [ $# -eq 2 ]; then
   if ! cmp -s "$tmp/list.base" "$tmp/list.head" 2>/dev/null; then parse "$tmp/list.head" " (as the change has it)" 0; fi
 else
   bash "$here/baselines.sh" --project "$proj" files all > "$tmp/files" 2>/dev/null
-  [ $? -eq 0 ] || { echo "risk-tier: could not list the change (not a git repository, or no commit yet)" >&2; exit 2; }
+  case $? in
+    0) ;;
+    3) echo "risk-tier: nothing to measure just now (a merge, rebase or cherry-pick is in progress, or there is no commit yet)" >&2; exit 3 ;;
+    *) echo "risk-tier: could not list the change" >&2; exit 2 ;;
+  esac
   base="$(bash "$here/baselines.sh" --project "$proj" base 2>/dev/null)"
-  # baselines.sh leaves .harness/ out; the tracked checks in it are read here
+  # baselines.sh leaves .harness/ out; the checks in it are read here: tracked ones that differ
+  # from the base, and untracked ones written since the session started
   git -C "$top" -c core.quotePath=false diff --no-color --no-ext-diff --name-only --no-renames "$base" -- "${pre}.harness/checks" "${pre}.harness/blocked-commands.txt" 2>/dev/null > "$tmp/all"
+  if [ -f "$proj/.harness/.session-start" ] && [ ! -L "$proj/.harness/.session-start" ]; then
+    for f in "$proj/.harness/checks" "$proj/.harness/blocked-commands.txt"; do
+      [ -e "$f" ] && [ ! -L "$f" ] || continue
+      find "$f" -type f -newer "$proj/.harness/.session-start" 2>/dev/null
+    done | while IFS= read -r f; do
+      rel="${pre}${f#"$proj"/}"
+      git -C "$top" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 || printf '%s\n' "$rel"
+    done >> "$tmp/all"
+  fi
   at "$base" "${pre}.harness/checks/risk-paths.txt" "$tmp/list.base"
   parse "$tmp/list.base" "" 1
   if ! cmp -s "$tmp/list.base" "$proj/.harness/checks/risk-paths.txt" 2>/dev/null; then parse "$proj/.harness/checks/risk-paths.txt" " (as the change has it)" 0; fi

@@ -259,14 +259,19 @@ one `<category>: <regex>` or `not: <regex>` per line (case-insensitive):
 - a `not:` line counts only once the list is committed on the branch the change left, so a
   change cannot exempt itself (the answer says when one is not in force yet);
 - a line it cannot read makes the answer high;
-- a change to a tracked file under `.harness/checks/`, or to `.harness/blocked-commands.txt`,
-  is always high.
+- a change to a file under `.harness/checks/`, or to `.harness/blocked-commands.txt`, is
+  always high: a tracked one that differs from the base, or an untracked one written since the
+  session started (one that was there before is your own setup).
+
+In the middle of a merge or rebase it has nothing to measure and says so (exit 3); the review
+gate does not ask then.
 
 `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
 and the security-auditor on the high one (`/vet full` forces it).
-The verdict recorder stores an id of the change with each verdict on code: the diff from where
-the branch left its mainline branch, without line numbers, as `git patch-id` does, but with
-whitespace kept, because an indentation-only edit changes what Python and YAML do. The review
+The verdict recorder stores an id of the change with each verdict on code: a hash of which
+files the change touches, from where the branch left its mainline branch, and what each now
+holds. Like `git patch-id` it does not move when the change is committed, amended or squashed;
+unlike it, it moves on an indentation-only edit, which changes what Python and YAML do. The review
 gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is not
 read as "the code has changed since", and a PASS on a high-tier change that was edited
 afterwards is asked to be reviewed again, once per version. A PASS on a standard change still
@@ -284,22 +289,28 @@ so the cost follows the size of the change: about 0.15 s for an ordinary one, un
 for a few thousand files. The other side is read from git, not stored: the commit where the
 branch left its nearest mainline branch (the remote's default branch, `origin/main`,
 `origin/master`, `origin/develop`, `main`, `master` or `develop`, whichever fork point is
-closest; `HARNESS_BASELINE_REF` names another). So a pull or a rebase is not read as the
-session's doing, and what is merged is the floor. Three things keep it from blaming a session
-for what it did not do: what the branch already carried when the session started is marked at
-session start and not asked about; nothing is measured while a merge, rebase or cherry-pick is
-stopped half way; and on a mainline branch with nothing unpushed only uncommitted changes
-count. A branch stacked on someone else's, or continued after a squash merge without a rebase,
-is still measured from where it left the mainline; name the base with `HARNESS_BASELINE_REF`.
+closest; `HARNESS_BASELINE_REF` names another). A branch that merely merged this one, as a
+staging branch does, is not where it started. What is merged is the floor.
+The gate asks a session only about what the session added. Session start records the time,
+and what the commits authored before it already carry is left out, on whatever branch they
+sit and however they arrived: a branch switched to, a teammate's commits merged in, a rebase
+(which keeps author times). Session start lists those lines so Claude knows they were there.
+Nothing is measured while a merge, rebase or cherry-pick is stopped half way, and on a
+mainline branch with nothing unpushed only uncommitted changes count. `/send-it` runs the
+plain check, which looks at the whole change. A branch stacked on someone else's, or continued
+after a squash merge without a rebase, is still measured from where it left the mainline; name
+the base with `HARNESS_BASELINE_REF`.
 When a count is worse, the gate blocks once per branch and set of lines and says which files;
-Claude fixes the cause or tells you why a line should stay.
+Claude fixes the cause or tells you why a line should stay. A set the retry budget let through
+in one turn is asked about at the next stop, in the same session or the one after.
 `.harness/bin/baselines accept "<why>"` records your yes in `.harness/baselines.json`, per
 branch and per file: a yes for one file's line does not cover a line in another, the accepted
 counts shrink as the change improves, and they grow only through another accept. It is refused
 in parallel and auto modes, where a line left as it is goes in the final message and the PR
 description instead. The store is yours: one that git tracks is not read.
 `.harness/bin/baselines status` shows the base and each count. Docs, lock files, snapshots,
-`node_modules/`, `vendor/`, `dist/` and links are not counted. A count is by pattern, at the
+`node_modules/`, `vendor/`, `dist/`, links and files outside a sparse checkout are not
+counted. A count is by pattern, at the
 start of a statement for tests, so a suppression with a good reason still counts, and one in a
 form the list does not know is missed. `HARNESS_BASELINES=off` turns the gate off.
 

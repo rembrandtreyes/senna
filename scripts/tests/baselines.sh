@@ -213,10 +213,16 @@ printf 'import pytest\n@pytest.mark.skip\n@pytest.mark.xfail\n@unittest.skip("x"
 printf 'package x\nfunc TestS(t *testing.T) { t.Skip("x") }\nfunc TestT(t *testing.T) { t.Skipf("x") }\nfunc TestU(t *testing.T) { t.SkipNow() }\nfunc (s *Suite) TestV() { s.T().Skip("x") }\nfunc BenchmarkW(b *testing.B) { b.Skip() }\n' > "$r/skips_test.go"
 printf '#[test]\n#[ignore]\nfn a() {}\n#[test]\n#[ignore = "slow"]\nfn b() {}\n' > "$r/src/skips.rs"
 printf 'class S {\n  @Disabled @Test void a() {}\n}\n' > "$r/src/S.java"
+mkdir -p "$r/app/src/test/java" && printf 'class PayTest {\n  @Ignore @Test void a() {}\n  @Ignore("flaky")\n  @Test void b() {}\n  @Disabled @Test void c() {}\n}\n' > "$r/app/src/test/java/Pay.java"
+printf 'class OrderTest {\n  @Ignore\n  @Test fun a() {}\n}\n' > "$r/src/OrderTest.kt"
+printf '[Fact(Skip = "later")]\npublic void A() {}\n' > "$r/src/ATests.cs"; printf '<?php $this->markTestSkipped("x");\n' > "$r/src/b_test.php"; printf 'throw XCTSkip("x")\n' > "$r/src/CTests.swift"
 B check
-ok "skipped tests in five languages are counted" '[ "$code" -eq 1 ] && has "skipped_tests +23: "'
-ok "each language's share" 'has "src/skips.test.ts (+9)" && has "tests/test_skips.py (+6)" && has "skips_test.go (+5)" && has "src/skips.rs (+2)" && has "src/S.java (+1)"'
+ok "skipped tests in eight languages are counted" '[ "$code" -eq 1 ] && has "skipped_tests +30: "'
+ok "each language's share" 'has "src/skips.test.ts (+9)" && has "tests/test_skips.py (+6)" && has "skips_test.go (+5)" && has "src/skips.rs (+2)" && has "app/src/test/java/Pay.java (+3)" && has "and 2 more"'
 ok "a new skipped test is a skip, not a missing test: the case counts stay up" '! has "test_cases" && ! has "test_files"'
+rm -f "$r/src/ATests.cs" "$r/src/b_test.php" "$r/src/CTests.swift" "$r/src/S.java" "$r/src/skips.rs"
+B check
+ok "JUnit's @Ignore counts in a test file, found by its folder or by its name (Room's, in an entity, was not counted above)" 'has "app/src/test/java/Pay.java (+3)" && has "src/OrderTest.kt (+1)"'
 fresh
 printf 'it.only("a", () => {})\ndescribe.only("b", () => {})\ntest.only("c", () => {})\nfit("d", () => {})\nfdescribe("e", () => {})\ncontext.only("f", () => {})\ntest.describe.only("g", () => {})\n  it.only.each([1])("h", () => {})\n' > "$r/src/focus.test.ts"
 B check
@@ -475,7 +481,7 @@ out="$("$sh_bin" "$bl" --project "$tmp/broken" check 2>&1)"; code=$?
 ok "a base whose files cannot be read is an error, not a clean result" '[ "$code" -eq 2 ] && has "nothing was counted"'
 rm -f "$tmp/broken/src/a.ts"
 out="$("$sh_bin" "$bl" --project "$tmp/broken" check 2>&1)"; code=$?
-ok "the same when the file is gone from the work tree, so only the base has it" '[ "$code" -eq 2 ] && has "could not read src/a.ts as it was at the base"'
+ok "the same when the file is gone from the work tree, so only the base has it" '[ "$code" -eq 2 ] && has "could not read src/a.ts as it was at"'
 out="$(printf 'src/a.ts\ndocs/x.md\nnode_modules/p/i.js\npackage-lock.json\n.harness/x\nsrc/b.go\n' | "$sh_bin" "$bl" filter)"
 ok "filter: the paths that are never counted are dropped from a list" '[ "$out" = "src/a.ts
 src/b.go" ]'
@@ -498,6 +504,40 @@ G remote set-head origin -d; G checkout -q feature/x
 out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
 ok "and the same with no default branch recorded for the remote" '[ "$code" -eq 0 ] && has "where this branch left origin/develop"'
 
+# a staging branch that merged this branch is not where the branch started
+G checkout -q -b feature/y main 2>/dev/null; printf '// @ts-ignore\n' >> "$gf/a.ts"; G commit -q -a -m "mine, for main"
+G checkout -q develop; G merge -q --no-ff --no-edit feature/y >/dev/null 2>&1; G push -q origin develop 2>/dev/null; G checkout -q feature/y
+out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
+ok "a branch that a staging branch has merged is still measured from where it left main" '[ "$code" -eq 1 ] && line "suppressions +1: a.ts (+1)"'
+out="$("$sh_bin" "$bl" --project "$gf" status 2>&1)"
+ok "and status names main, not the branch that merged it" 'has "where this branch left origin/main"'
+G checkout -q -b fresh-off-develop develop
+out="$("$sh_bin" "$bl" --project "$gf" check 2>&1)"; code=$?
+ok "a new branch with no commits of its own measures only what is uncommitted" '[ "$code" -eq 0 ] && has "only uncommitted changes count"'
+# a shallow clone cannot see where the branch left its mainline, and says so
+G push -q origin feature/y 2>/dev/null; git clone -q --depth 1 --branch feature/y "file://$tmp/gitflow.git" "$tmp/shallow" 2>/dev/null; git -C "$tmp/shallow" fetch -q --depth 1 origin main:refs/remotes/origin/main 2>/dev/null
+out="$("$sh_bin" "$bl" --project "$tmp/shallow" status 2>&1)"
+ok "a shallow clone says why the branch's commits are not measured" 'has "shallow clone" && has "git fetch --unshallow"'
+# a sparse checkout: files outside it are not on disk, and are not read as deleted
+sp="$tmp/sparse"; mkdir -p "$sp/in" "$sp/out" && git -C "$sp" init -q && git -C "$sp" symbolic-ref HEAD refs/heads/main
+SP() { git -C "$sp" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false "$@"; }
+printf 'export const a = 1\n' > "$sp/in/a.ts"; printf 'it("x", () => {})\nit("y", () => {})\n' > "$sp/out/t.test.ts"; SP add -A; SP commit -q -m base
+SP checkout -q -b feat; printf 'it("z", () => {})\n' >> "$sp/out/t.test.ts"; SP commit -q -a -m "a test, outside what will be checked out"
+if SP sparse-checkout set in >/dev/null 2>&1 && [ ! -e "$sp/out/t.test.ts" ]; then
+  out="$("$sh_bin" "$bl" --project "$sp" check 2>&1)"; code=$?
+  ok "sparse checkout: a file the branch changed outside it is not read as deleted" '[ "$code" -eq 0 ]'
+  printf '// @ts-ignore\n' >> "$sp/in/a.ts"
+  out="$("$sh_bin" "$bl" --project "$sp" check 2>&1)"; code=$?
+  ok "sparse checkout: and does not offset a line added inside it" '[ "$code" -eq 1 ] && line "suppressions +1: in/a.ts (+1)"'
+else
+  echo "note: this git has no sparse-checkout command; two checks skipped"
+fi
+# killed in the middle, it leaves no copy of the base files behind
+printf '#!/bin/sh\nif [ ! -e "$SLOW_ONCE" ]; then : > "$SLOW_ONCE"; sleep 2; fi\nexec "%s" "$@"\n' "$(command -v jq)" > "$tmp/bin-slow-jq"; mkdir -p "$tmp/slowbin" "$tmp/killtmp" && mv "$tmp/bin-slow-jq" "$tmp/slowbin/jq" && chmod +x "$tmp/slowbin/jq"
+( SLOW_ONCE="$tmp/slow-once" TMPDIR="$tmp/killtmp" PATH="$tmp/slowbin:$PATH" "$sh_bin" "$bl" --project "$r" check >/dev/null 2>&1 & echo $! > "$tmp/kill.pid"; wait )  &
+sleep 1; kill -TERM "$(cat "$tmp/kill.pid")" 2>/dev/null; wait
+ok "ended by a signal in the middle of a count: its scratch folder is gone" '[ -e "$tmp/slow-once" ] && [ -z "$(ls -A "$tmp/killtmp")" ]'
+
 # ---- files: what the change touches ------------------------------------------------------------
 fresh
 printf 'export const z = 1\n' > "$r/src/z.ts"; printf 'x\n' >> "$r/src/a.test.ts"; printf 'k: v\n' > "$r/conf.yaml"; printf 'more\n' >> "$r/docs/r.md"; g rm -q src/T.java; printf 'def f(): pass\n' > "$r/src/sp ace.py"
@@ -509,8 +549,13 @@ B files source
 ok "files source: source code only, without tests" 'line "src/z.ts" && line "src/sp ace.py" && ! has "a.test.ts" && ! has "conf.yaml" && [ "$(printf "%s\n" "$out" | wc -l | tr -d " ")" = 2 ]'
 
 # ---- The Stop gate -----------------------------------------------------------------------------
-forget() { rm -f "$r"/.harness/.gate-baselines-* "$r"/.harness/.stop-attempts-baselines; }
+# The gate asks a session about what it added. "Before the session" is read from the commits'
+# author times, against the time session-start.sh recorded. began <epoch> sets that time by
+# hand: 1 makes every commit the session's own, and with no record every commit is older.
+forget() { rm -f "$r"/.harness/.gate-baselines-* "$r"/.harness/.stop-attempts-baselines "$r"/.harness/.baselines-pending; }
+began() { mkdir -p "$r/.harness" && echo "$1" > "$r/.harness/.session-start"; }
 start() { printf '{"source":"%s"}' "${1:-startup}" | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1; }
+commit_old() { GIT_AUTHOR_DATE="2020-01-01T00:00:00Z" commit "$1"; }   # a commit from long before any session here
 fresh
 gate
 ok "gate: nothing worse, nothing said" '[ "$code" -eq 0 ] && [ -z "$err" ]'
@@ -518,7 +563,7 @@ printf '// @ts-ignore\n' >> "$r/src/a.ts"
 gate
 ok "gate: a new suppression blocks the stop and names the line" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "  suppressions +1: src/a.ts (+1)"'
 ok "gate: it says to fix the cause first, and that accepting is the user's to decide" 'printf "%s" "$err" | grep -q "fix what it" && printf "%s" "$err" | grep -q "Accepting is the user.s decision, never yours"'
-ok "gate: a line that was there before the session is not the session's to fix, and it says so" 'printf "%s" "$err" | grep -q "already on this branch before this session is not yours to fix"'
+ok "gate: a line that was there before the session is not the session's to fix, and it says so" 'printf "%s" "$err" | grep -q "was there before this session and is not its doing, say so"'
 ok "gate: with no entry point written yet, the command names the script and the project, quoted for a path with a space" 'printf "%s" "$err" | grep -qF "CLAUDE_PROJECT_DIR=$(printf %q "$r") $(printf %q "$bl") accept"'
 gate
 ok "gate: asked once for the same set of lines" '[ "$code" -eq 0 ] && [ -z "$err" ]'
@@ -527,31 +572,93 @@ ok "gate: asked once for the same set of lines" '[ "$code" -eq 0 ] && [ -z "$err
 g checkout -q -- src/a.ts; grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"
 gate true
 ok "gate: within one turn it blocks no more often than the retry budget (one, when someone is there)" '[ "$code" -eq 0 ]'
+ok "gate: what it let go is on record as unanswered" '[ -s "$r/.harness/.baselines-pending" ]'
 gate
 ok "gate: what the budget let go is asked about at the next stop" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "test_cases -1: src/a.test.ts (-1)"'
+ok "gate: and once asked, it is no longer pending" '[ ! -e "$r/.harness/.baselines-pending" ]'
 gate
 ok "gate: and then once only" '[ "$code" -eq 0 ] && [ -z "$err" ]'
-# each branch has its own memory
-commit "on feat"; g checkout -q -b feat2 main; printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"; commit "on feat2"
+# with no record of when the session began, only uncommitted work is the session's
+g checkout -q -- src/a.test.ts; rm -f "$r/.harness/.session-start"; forget; printf '// @ts-ignore\n' >> "$r/src/sp ace.ts"; commit "committed, no session on record"
+gate
+ok "gate: with no session start on record, committed lines are not asked about" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+g reset -q --hard HEAD~1; grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"; gate
+# each branch has its own memory (the session made both commits: it began before them)
+began 1; commit "on feat"; g checkout -q -b feat2 main; printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"; commit "on feat2"
 gate; c1=$code; g checkout -q feat; gate; c2=$code; g checkout -q feat2; gate; c3=$code; g checkout -q feat; gate; c4=$code
 ok "gate: two branches that each carry a line are each asked once, however often they are switched" '[ "$c1 $c2 $c3 $c4" = "2 0 0 0" ]'
 g branch -q -D feat2
 
-# a session that starts on a branch which already carries a line is not asked about it
-forget; start
-ok "session start: says what the branch already carries" 'grep -q "^## Baselines: already on this branch" "$tmp/start.out" && grep -qF -- "- test_cases -1: src/a.test.ts (-1)" "$tmp/start.out"'
+# ---- What was there before the session is not the session's ---------------------------------------
+fresh; printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"; commit_old "two suppressions, long ago"
+start
+ok "session start records when the session began" 'grep -qE "^[0-9]{9,}$" "$r/.harness/.session-start"'
+ok "session start says what the branch already carries" 'grep -q "^## Baselines: already on this branch" "$tmp/start.out" && grep -qF -- "- suppressions +2: src/a.ts (+2)" "$tmp/start.out"'
 gate
-ok "gate: what was there when the session started is not asked about" '[ "$code" -eq 0 ] && [ -z "$err" ]'
-printf '// @ts-ignore\n' >> "$r/src/a.ts"
+ok "gate: what the commits made before the session carry is not asked about" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+sed -e '$d' "$r/src/a.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.ts"
 gate
-ok "gate: one more on top of it is" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "suppressions +1: src/a.ts (+1)"'
-forget; start compact
-ok "session start after a compaction marks nothing: it can come in the middle of a turn" '! ls "$r"/.harness/.gate-baselines-* >/dev/null 2>&1 && ! grep -q "## Baselines" "$tmp/start.out"'
+ok "gate: taking one of the two old ones out is not a reason to ask about the other" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+printf '// @ts-ignore\n// @ts-ignore\n' >> "$r/src/a.ts"
 gate
-ok "gate: so what the turn added is still asked about" '[ "$code" -eq 2 ]'
+ok "gate: one more than the branch carried is asked about, with what was already there said" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "suppressions +3 (+2 already there or accepted): src/a.ts (+3)"'
+B check --since 1
+ok "check --since: the same answer from the script, given a time before every commit" '[ "$code" -eq 1 ] && line "suppressions +3: src/a.ts (+3)"'
+B check --since soon; ok "check --since takes a number" '[ "$code" -eq 2 ]'
+B carried; ok "carried needs --since" '[ "$code" -eq 2 ]'
+g checkout -q -- src/a.ts
+# what the old commits carry is read from the commits, not from the work tree as it is now
+fresh; printf '// @ts-ignore\n' >> "$r/src/a.ts"; commit_old "one, long ago"; began 9000000000; printf '// @ts-ignore\n' >> "$r/src/a.ts"
+gate
+ok "gate: an uncommitted line on top of an old one is asked about, the first time the branch is looked at" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "suppressions +2 (+1 already there or accepted): src/a.ts (+2)"'
+g checkout -q -- src/a.ts
+# the session's own commit is the session's (it began five seconds ago)
+began "$(( $(date +%s) - 5 ))"; forget; printf '// @ts-ignore\n' >> "$r/src/sp ace.ts"; commit "the session's own"
+gate
+ok "gate: a commit the session made is asked about, the older ones are not" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "src/sp ace.ts (+1)" && ! printf "%s" "$err" | grep -qF "src/a.ts"'
+# a branch the session switches to, with last week's commit on it
+fresh; printf '// @ts-ignore\n' >> "$r/src/a.ts"; commit_old "last week"; g checkout -q main
+start; g checkout -q feat; printf 'a note\n' >> "$r/docs/r.md"; printf 'export const q = 1\n' >> "$r/src/a.ts"
+gate
+ok "gate: a branch the session switched to is not asked about what it already carried" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+g checkout -q -- src/a.ts docs/r.md
+# a teammate's commits merged into the branch during the session
+g checkout -q -b mate main; printf '// @ts-ignore\n' >> "$r/src/sp ace.ts"; commit_old "a teammate, last week"; g checkout -q feat
+gate; g -c user.email=t@example.com -c user.name=t merge -q --no-edit mate >/dev/null 2>&1
+gate
+ok "gate: a teammate's older commits merged in during the session are not the session's" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+g branch -q -D mate
+# a rebase keeps who wrote what, and when
+g checkout -q main; printf 'export const n = 1\n' > "$r/src/n.ts"; commit "main moves on"; g checkout -q feat
+g -c user.email=t@example.com -c user.name=t rebase -q main >/dev/null 2>&1
+gate
+ok "gate: rebased during the session, the old commits are still the old commits" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+# what the budget let go is not "already there" for the next session
+fresh; start; sleep 1; printf '// @ts-ignore\n' >> "$r/src/a.ts"
+gate
+g checkout -q -- src/a.ts; grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"; commit "delete the test instead"
+gate true; c1=$code; t1="$(cat "$r/.harness/.session-start")"
+sleep 1; start
+ok "the next session does not move its start past lines the gate let go unanswered" '[ "$c1" -eq 0 ] && [ "$(cat "$r/.harness/.session-start")" = "$t1" ] && ! grep -q "## Baselines" "$tmp/start.out"'
+gate
+ok "gate: so they are asked about, though a session has ended in between" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -qF "test_cases -1: src/a.test.ts (-1)"'
+sleep 1; start
+ok "once asked, the session after that takes them as there already" '[ "$(cat "$r/.harness/.session-start")" != "$t1" ] && grep -qF -- "- test_cases -1: src/a.test.ts (-1)" "$tmp/start.out"'
+t2="$(cat "$r/.harness/.session-start")"; sleep 1; start compact
+ok "a compaction does not move the session's start: it can come in the middle of a turn" '[ "$(cat "$r/.harness/.session-start")" = "$t2" ]'
 forget; printf '{"source":"startup"}' | HARNESS_BASELINES=off CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1
-ok "session start with HARNESS_BASELINES=off: nothing said, nothing marked" '! ls "$r"/.harness/.gate-baselines-* >/dev/null 2>&1 && ! grep -q "## Baselines" "$tmp/start.out"'
+ok "session start with HARNESS_BASELINES=off: nothing said about baselines" '! grep -q "## Baselines" "$tmp/start.out"'
+# an acceptance is not lost to a stash in the middle of work: the gate tightens nothing
+fresh; printf '// @ts-ignore\n' >> "$r/src/a.ts"; B accept "kept"; g stash -q
+gate
+ok "gate: with the work stashed it passes, and the acceptance is still there" '[ "$code" -eq 0 ] && jq -e ".branches.feat.files.suppressions" "$S" >/dev/null'
+g stash pop -q; gate
+ok "gate: and with the work back it still passes" '[ "$code" -eq 0 ]'
+B check
+ok "the plain check (at ship time) is the one that tightens" '[ "$code" -eq 0 ] && jq -e ".branches.feat.files.suppressions == {\"src/a.ts\": 1}" "$S" >/dev/null'
+
 # the entry point session start writes
+fresh; printf '// @ts-ignore\n' >> "$r/src/a.ts"; grep -v 'it("one"' "$r/src/a.test.ts" > "$tmp/t" && cp "$tmp/t" "$r/src/a.test.ts"; start
 ok "session start writes .harness/bin/baselines and .harness/bin/mutation, and names them" '[ -x "$r/.harness/bin/baselines" ] && [ -x "$r/.harness/bin/mutation" ] && grep -qF ".harness/bin/baselines" "$tmp/start.out" && grep -qF ".harness/bin/mutation" "$tmp/start.out"'
 out="$(cd "$r/src" && env -u CLAUDE_PROJECT_DIR ../.harness/bin/baselines status 2>&1)"; code=$?
 ok "the entry point works from any folder of the project" '[ "$code" -eq 0 ] && line "branch: feat" && line "suppressions: +1  WORSE" && line "test_cases: -1  WORSE"'

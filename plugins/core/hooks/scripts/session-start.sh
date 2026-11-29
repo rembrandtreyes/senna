@@ -185,19 +185,25 @@ if [ -n "$latest" ]; then
   head -n 60 "$latest"
 fi
 
-# Baselines: what is already worse on this branch than where it left its mainline branch was
-# not this session's doing. Say so, and mark it as asked, so the Stop gate asks only about what
-# the session adds. Not after a compaction: that can come in the middle of a turn, before the
-# gate has seen what the turn added. A fraction of a second on an ordinary branch.
+# When this session started. The baselines gate asks a session only about what it added: what
+# the commits authored before this time carry was there already (and risk-tier.sh reads an
+# untracked check written after it as part of the change). Not moved by a compaction, which
+# can come in the middle of a turn, and not while the gate has a set of lines it let go
+# unanswered (.baselines-pending): moving it would turn those into "already there".
+if git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ "$(jget '.source')" != compact ]; then
+  if [ ! -e "$H/.baselines-pending" ] || [ -L "$H/.baselines-pending" ] || [ ! -f "$H/.session-start" ]; then
+    harness_dir >/dev/null && hwrite "$H/.session-start" "$(date +%s)"
+  fi
+fi
+# Baselines: say what the branch already carries, so it is not taken for this session's work.
+# A fraction of a second on an ordinary branch.
 bl="$(dirname "$0")/../../scripts/baselines.sh"
-if [ "${HARNESS_BASELINES:-on}" != off ] && [ -f "$bl" ] && [ "$(jget '.source')" != compact ] \
-  && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  already="$(bash "$bl" --project "$root" check 2>/dev/null)"
-  if [ $? -eq 1 ] && [ -n "$already" ]; then
-    gate_mark "$(baselines_gate_key)" "$(printf '%s\n' "$already" | git hash-object --stdin 2>/dev/null)"
+if [ "${HARNESS_BASELINES:-on}" != off ] && [ -f "$bl" ] && git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  already="$(bash "$bl" --project "$root" carried --since "$(session_epoch)" 2>/dev/null)"
+  if [ -n "$already" ]; then
     echo
     echo "## Baselines: already on this branch"
-    echo "Compared with where this branch left its mainline branch, it already carries the lines below. They were here before this session, so the baselines gate will not ask about them; it asks when one is added."
+    echo "Compared with where this branch left its mainline branch, the commits made before this session already carry the lines below. The baselines gate will not ask about them; it asks about what this session adds."
     printf '%s\n' "$already" | head -n 6 | sed 's/^/- /'
   fi
 fi

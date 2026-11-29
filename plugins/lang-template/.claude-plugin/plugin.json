@@ -1,6 +1,6 @@
 {
   "name": "lang-LANG",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "TEMPLATE: copy to plugins/lang-<name>, rename, and add to marketplace.json.",
   "author": { "name": "Rembrandt Reyes" }
 }

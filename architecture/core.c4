@@ -33,7 +33,7 @@ model {
         link ../plugins/core/hooks/scripts/notify.sh 'code'
       }
       recordVerdict = component 'record-verdict.sh' {
-        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed and, for code, an id of the change (the diff without line numbers, whitespace kept)'
+        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed and, for code, an id of the change (which files it touches and what each now holds)'
         technology 'SubagentStop hook'
         link ../plugins/core/hooks/scripts/record-verdict.sh 'code'
       }
@@ -125,7 +125,7 @@ model {
         link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
       }
       baselineGate = component 'baseline-gate.sh' {
-        description 'Blocks the stop once per set of lines when the change adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files than the code it started from'
+        description 'Blocks the stop once per branch and set of lines when the session adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files; what commits from before the session carry is left out'
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
       }

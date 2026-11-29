@@ -128,6 +128,15 @@ change src/auth/login.ts; mkdir -p "$r/.harness/checks" && printf 'not: (^|/)aut
 T
 ok "a list git does not track: its not: lines are not in force either" 'line "tier: high" && line "auth: src/auth/login.ts"'
 rm -rf "$r/.harness"
+# an untracked check written during the session is part of the change; one from before is the user's
+change src/a.ts; mkdir -p "$r/.harness/checks"; printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/go-stop.sh"; touch -t 202001010000 "$r/.harness/checks/go-stop.sh"
+printf '1\n' > "$r/.harness/.session-start"; sleep 1
+T
+ok "an untracked check that was there before the session is the user's own setup" 'has "tier: standard"'
+printf '#!/bin/sh\nexit 0\n' > "$r/.harness/checks/ts-stop.sh"
+T
+ok "an untracked check written since the session started makes the change high" 'line "tier: high" && line "agents: .harness/checks/ts-stop.sh" && ! has go-stop'
+rm -rf "$r/.harness"
 # a project that is a folder inside the repository: the whole change is read, from the root
 change .github/workflows/deploy.yml services/api/a.ts services/api/.claude/settings.json
 out="$("$sh_bin" "$rt" --project "$r/services/api" 2>&1)"; code=$?
@@ -278,6 +287,23 @@ ok "and the id is the same with and without those settings" '[ "$(patch_of)" = "
 change src/a.ts; task; echo "the user's own file" > "$tmp/victim"; mkdir -p "$r/.harness/verdicts"; ln -s "$tmp/victim" "$V"
 record PASS
 ok "a verdict path that is a link: the link is replaced, and what it pointed at is untouched" '[ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$V" ] && grep -q "^PASS " "$V"'
+
+# a merge stopped on a conflict is no time to ask for a review
+change src/a.ts; task; record PASS; commit "mine"
+g checkout -q main; printf 'theirs\n' >> "$r/src/a.ts"; commit "main touches the same file"; g checkout -q feat
+g -c user.email=t@example.com -c user.name=t merge main >/dev/null 2>&1
+T; tcode=$code
+gate
+ok "in the middle of a merge the tier has nothing to measure (exit 3), and the gate does not ask" '[ "$tcode" -eq 3 ] && [ "$code" -eq 0 ] && [ -z "$err" ]'
+g merge --abort; g checkout -q main; g reset -q --hard HEAD~1
+# a change that only flips a file's mode is a change
+change src/a.ts; task; record PASS; p4="$(patch_of)"; chmod +x "$r/src/a.ts"; record PASS
+ok "a mode-only edit moves the id" '[ "$(patch_of)" != "$p4" ]'
+# a .harness that is a link is not written into
+change src/a.ts; rm -rf "$r/.harness"; mkdir -p "$tmp/elsewhere"; ln -s "$tmp/elsewhere" "$r/.harness"
+record PASS
+ok "a .harness that is a link: the recorder writes nothing into what it points at" '[ -z "$(ls -A "$tmp/elsewhere")" ]'
+rm -f "$r/.harness"
 
 # ---- The hooks and baselines.sh measure a change from the same commit ---------------------------------
 bl="$repo/plugins/core/scripts/baselines.sh"

@@ -133,10 +133,12 @@ for m in old new other new other new; do RS due "$m"; [ -z "$out" ] && said="$sa
 ok "due: two models used in turn are each announced once, not at every switch" '[ "$said" = "-NN---" ]'
 ok "due remembers the model sessions run now" '[ "$(cat "$r/.harness/.rules-seen")" = new ]'
 # the files it keeps are never written through a link
-echo "the user's own file" > "$tmp/victim"
+echo "SECRET-TOKEN-123" > "$tmp/victim"
 for f in .rules-model .rules-notified .rules-seen; do rm -f "$r/.harness/$f"; ln -s "$tmp/victim" "$r/.harness/$f"; done
-RS due model-x; RS due model-y
-ok "due: a state file shipped as a link is replaced, and what it pointed at is untouched" '[ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$r/.harness/.rules-seen" ]'
+RS due model-x; first="$out"; RS due model-y
+ok "due: a state file shipped as a link is not read into the notice either" '! has SECRET && ! printf "%s" "$first" | grep -q SECRET'
+ok "what it writes can be read by others (a rule file may be committed)" '[ "$(ls -l "$r/.harness/.rules-seen" | cut -c1-10)" = "-rw-r--r--" ]'
+ok "due: a state file shipped as a link is replaced, and what it pointed at is untouched" '[ "$(cat "$tmp/victim")" = "SECRET-TOKEN-123" ] && [ ! -L "$r/.harness/.rules-seen" ]'
 mv "$RD" "$tmp/rules.aside"; mkdir -p "$RD"; rule RULE-009 CLAUDE.md "none: nothing to ask" ""; rm -f "$r/.harness/.rules-model" "$r/.harness/.rules-notified"
 RS due model-a; RS due model-b
 ok "due: with no rule that has a case there is nothing to say, or to remember" '[ -z "$out" ] && [ ! -e "$r/.harness/.rules-model" ]'

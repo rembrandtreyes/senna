@@ -39,9 +39,15 @@ if [ -f "$v" ]; then
   # about. Empty means a verdict from before ids were stored, which is taken as it was.
   vpatch="$(tr ' ' '\n' < "$v" | sed -n 's/^patch://p' | head -n 1)"
   if [ "$verdict" = PASS ] && [ -n "$vpatch" ]; then
-    # risk-tier.sh says to read "could not look" (a non-zero exit) as high
-    tier="$(bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)" || tier="tier: high
-unknown: the risk list could not be read"
+    # risk-tier.sh: exit 3 is "nothing to measure now" (a merge or rebase stopped half way),
+    # which is no time to ask; any other failure is "could not look", read as high.
+    tier="$(bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)"
+    case $? in
+      0) ;;
+      3) tier="" ;;
+      *) tier="tier: high
+unknown: the risk list could not be read" ;;
+    esac
     case "$tier" in "tier: high"*)
       cur="$(change_id "$task")"
       if [ -n "$cur" ] && [ "$cur" != "$vpatch" ]; then

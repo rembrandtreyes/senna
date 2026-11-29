@@ -306,41 +306,27 @@ work_index() (
 # the same content is committed, so evidence gathered before a commit still counts after it.
 tree_hash() { work_index "${1:-}" git write-tree; }
 
-# change_base : the commit a change is measured from: where the branch left the nearest mainline
-# branch. The candidates are the remote's default branch (origin/HEAD), origin/main,
-# origin/master, origin/develop, main, master and develop, without the branch that is checked
-# out; the one whose fork point is closest to HEAD wins. HARNESS_BASELINE_REF names another.
-# With none it is HEAD. The same rule as scripts/baselines.sh (find_base), which does not source
-# this file; scripts/tests/risk-tier.sh holds the two to the same answer. Prints nothing when
-# there is no commit yet.
+# change_base : the commit a change is measured from, as core's scripts/baselines.sh finds it
+# (where the branch left its nearest mainline branch; see find_base there). The hooks ask that
+# script, so there is one rule. Only core's hooks call this. Prints nothing when there is no
+# commit yet or the script is not there.
 change_base() {
-  local r x cur mb n best="" bestn=0
-  r="$(git -C "$(project_dir)" rev-parse --show-toplevel 2>/dev/null)" || return 0
-  git -C "$r" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 || return 0
-  if [ -n "${HARNESS_BASELINE_REF:-}" ]; then
-    best="$(git -C "$r" merge-base HEAD "$HARNESS_BASELINE_REF" 2>/dev/null)"
-  else
-    cur="$(git -C "$r" symbolic-ref -q --short HEAD 2>/dev/null)"
-    for x in "$(git -C "$r" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)" origin/main origin/master origin/develop main master develop; do
-      [ -n "$x" ] && [ "$x" != "$cur" ] || continue
-      mb="$(git -C "$r" merge-base HEAD "$x" 2>/dev/null)" || continue
-      [ -n "$mb" ] || continue
-      n="$(git -C "$r" rev-list --count "$mb..HEAD" 2>/dev/null)" || continue
-      if [ -z "$best" ] || [ "$n" -lt "$bestn" ]; then best="$mb"; bestn="$n"; fi
-    done
-  fi
-  [ -n "$best" ] || best="$(git -C "$r" rev-parse HEAD 2>/dev/null)"
-  printf '%s' "$best"
+  local bl b
+  bl="$(dirname "${BASH_SOURCE[0]}")/../../scripts/baselines.sh"
+  [ -f "$bl" ] || return 0
+  b="$(bash "$bl" --project "$(project_dir)" base 2>/dev/null)" || return 0
+  case "$b" in *[!0-9a-f]*|'') return 0 ;; esac
+  printf '%s' "$b"
 }
 
 # change_id [path] : an id for the change as it is now, from change_base to the work tree
-# (untracked files included, .harness/ and the given path left out). It is the same before and
-# after the change is committed, amended or squashed, and after a rebase that leaves its lines
-# alone; it moves when the content of the change does. It is git's patch-id idea (the diff
-# without its line numbers and blob ids) with one difference: whitespace is kept, because an
-# indentation-only edit changes what Python and YAML do. A user's colour, external-diff and
-# textconv settings are kept out of it. Prints nothing when there is no change or it cannot be
-# read.
+# (untracked files included, .harness/ and the given path left out): a hash of which files the
+# change touches and what each now holds (its mode and the id of its content). It is the same
+# before and after the change is committed, amended or squashed, and after a rebase onto a base
+# that did not touch the same files; it moves when the content of the change does, whitespace
+# included, because an indentation-only edit changes what Python and YAML do. Nothing is
+# diffed line by line, so a large file costs no more here than it does to hash once. Prints
+# nothing when there is no change or it cannot be read.
 change_id() {
   local b; b="$(change_base)"
   [ -n "$b" ] || return 0
@@ -349,9 +335,19 @@ change_id() {
   # shellcheck disable=SC2016  # the variables are the inner shell's
   work_index "${1:-}" sh -c 'b="$1"; set -- . ":(exclude,literal)$WI_HARNESS"
     [ -z "$WI_SKIP" ] || set -- "$@" ":(exclude,literal)$WI_SKIP"
-    git diff --cached --no-renames --no-color --no-ext-diff --no-textconv --binary -p "$b" -- "$@" \
-      | sed -e "/^index [0-9a-f]/d" -e "s/^@@ -[0-9,]* +[0-9,]* @@.*/@@/" \
-      | { IFS= read -r first || exit 0; { printf "%s\n" "$first"; cat; } | git hash-object --stdin; }' sh "$b"
+    d="$(git -c core.quotePath=false diff --cached --no-renames --no-color --no-ext-diff --raw --no-abbrev "$b" -- "$@" \
+      | LC_ALL=C sed -e "s/^:[0-7]* \([0-7]*\) [0-9a-f]* /\1 /")"
+    [ -z "$d" ] || printf "%s\n" "$d" | git hash-object --stdin' sh "$b"
+}
+
+# session_epoch : when this session started, in seconds since 1970, as session-start.sh wrote it
+# (.harness/.session-start). With no such record every commit counts as earlier than the
+# session, so only uncommitted work is the session's to answer for.
+session_epoch() {
+  local f t=""; f="$(project_dir)/.harness/.session-start"
+  if [ -f "$f" ] && [ ! -L "$f" ]; then t="$(head -n 1 "$f" 2>/dev/null | tr -d '[:space:]')"; fi
+  case "$t" in ''|*[!0-9]*) t=9999999999 ;; esac
+  printf '%s' "$t"
 }
 
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
