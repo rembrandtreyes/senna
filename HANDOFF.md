@@ -915,7 +915,7 @@ measurement on record):
   deleted or skipped tests; counts in `.harness/baselines.json` may only fall; mutation runs on
   changed files at ship time. **Built with one change to the design** (the floor is read from
   git, not stored; see below).
-- [ ] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
+- [x] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
   `/vet` reruns; verdicts also store `git patch-id`; a path list (auth, payments, migrations, CI)
   picks the full `/vet`, other changes get one reviewer.
 - [ ] 6. Rule lifecycle (gap 10): `/retro` keeps each rule with its enforcer and an eval case,
@@ -1065,3 +1065,59 @@ measurement on record):
     session's permission layer, so the template says they were not run and exits 1 until a
     line is chosen. No real mutation tool has been run through `mutation.sh`; the fixture uses
     a stand-in script. Not measured by replay: the five tickets cannot tell the arms apart.
+- **5 (run-verified review and risk tiers; core 0.18.0):**
+  - **Blockers carry a command.** The reviewer gives each blocker about behaviour a `Repro:`
+    line: one command it ran and saw fail, that reads and runs and nothing else. What it could
+    not make fail goes under Should fix. Where nothing can be run (code not checked out, a
+    missing test, a broken decision record) it writes `Repro: none: <why>`.
+  - **`/vet` reruns them** (new step 5) when the code is checked out: a command that still
+    fails confirms the blocker; one that passes moves the finding to Should fix as unconfirmed;
+    one that would install, delete, push or reach the network is left for a person. The
+    verdict follows what still stands. `/send-it` runs a blocker's command before the fix and
+    after it, and says so instead of "fixing" one that already passes.
+  - **Risk tiers.** `plugins/core/scripts/risk-tier.sh` (entry point `.harness/bin/risk-tier`,
+    pre-allowed in the unattended template) answers `tier: high` with the category and paths,
+    or `tier: standard`. Defaults: auth, payments, migrations, CI, and **agents** (Claude
+    settings, `.mcp.json`, `hooks/hooks.json`, `.claude-plugin/`), which the roadmap did not
+    list and I added because a change to what an agent may run is the same kind of risk; drop
+    it with a `not:` line if it is noise. A project's `.harness/checks/risk-paths.txt` adds
+    categories or takes paths off; a line that cannot be read makes the answer high. Deleted
+    files count. `/vet` and `/send-it` send the reviewer alone on the standard tier and add
+    best-practices and the security-auditor on the high one; `/vet full`, a security focus, or
+    no answer from the script all mean high. Before this, `/send-it` always sent the
+    security-auditor, so an ordinary change now costs one subagent less.
+  - **Verdicts store the change's `git patch-id`** (fifth field of the verdict file,
+    `patch:<id>`, or `patch:-` with no change to measure; PRD and spec verdicts carry none).
+    New helpers in `shared/common.sh`: `work_index` (the scratch index `tree_hash` already
+    used, now shared), `change_base` (the same rule as `baselines.sh`) and `change_id`. The
+    task file and `.harness/` are left out of both sides. The review gate uses it twice:
+    - FIX FIRST followed by a commit, an amend or a rebase of the same change is no longer
+      "the code has changed since" (it used to ask for a re-review after every commit);
+    - a PASS on a **high-tier** change that was edited afterwards is asked to be reviewed
+      again, once per state. A PASS on a standard change still stands through later edits,
+      the phase 2 rule, and a verdict written before this version (no fifth field) is taken
+      as it was.
+  - Plugins that carry `common.sh` were bumped with it (plan 0.13.1, lang-ts 0.2.8, lang-go
+    0.2.6, lang-rust 0.2.6, lang-template 0.2.5, decision-log 0.1.5).
+  - Test: `scripts/tests/risk-tier.sh` (122 checks: every default pattern with a path of its
+    own, names that only look risky, the project list, base-and-head mode, the recorder and
+    the gate). Mutation-checked: 102 caught of 102 kept, after a first pass in which 12
+    survived. Those led to four new checks, three redundant lines removed, and one real fix
+    (a PASS recorded when there was no change used to cover a risky change made later). One
+    mutation is equivalent and was dropped (`git diff --cached` against a scratch index that
+    mirrors the work tree).
+  - Live on 2.1.332 (`scripts/tests/live/review-repro.sh`, one session with one subagent): on
+    a function with a planted off-by-one that its only test missed, the reviewer returned FIX
+    FIRST with two blockers, each with a `Repro:` command, and the recorder stored the
+    patch-id. Run by hand, both commands exit 1 on the code as it was and the first exits 0
+    after the fix. The script's own rerun was skipped in that run because its safety filter
+    read the `=>` in the command as a redirect; the filter is fixed and the session was not
+    paid for twice.
+  - **Not verified live:** `/vet` end to end with the tier and the reruns (three subagents and
+    the story; the costliest session in the repo), and `/send-it` picking reviewers by tier.
+    Both are instructions in a command file, checked here by text only.
+  - **Limits.** The risk list is by path, so risky code in a file with a plain name is
+    standard, and `auth` in a name is high whatever the file does. The patch-id moves when a
+    rebase changes the lines around the change, which asks for a review that was not strictly
+    needed. On the default branch with nothing unpushed there is no change to measure, so the
+    high-tier rule does not apply there.

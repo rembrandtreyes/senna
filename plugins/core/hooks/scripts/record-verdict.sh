@@ -4,6 +4,10 @@
 # these. Any subagent can take part by ending its output with these two lines:
 #   REVIEWED: <repo-relative path>   (specs/<slug>/prd.md, specs/<slug>/spec.md, or a task file)
 #   VERDICT: <PASS | FAIL | FIX FIRST>
+# A verdict on code (anything but a PRD or a spec) also carries the change's git patch-id, as a
+# fifth field "patch:<id>" ("patch:-" when there is no change to measure). It names the version
+# of the change that was reviewed, whatever commits it has been put in since: the review gate
+# uses it to tell a commit or a rebase from an edit.
 # The output is its final message or, for a subagent that ends by handing its report back, the
 # message of that SubagentHandback call. Each run by a critic or reviewer, or with either line,
 # leaves a short record of what the hook saw and did in .harness/.record-verdict.log (the run
@@ -99,6 +103,11 @@ note dest "$f"
 # On failure keep the reason (the text after the last ": "); dest above already names the path.
 harness_dir >/dev/null
 err="$(mkdir -p "$(dirname "$f")" 2>&1)" || finish "failed: mkdir: ${err##*: }"
-line="$(printf '%s %s %s %s' "$verdict" "$(subject_hash "$subject")" "$agent" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+case "$subject" in
+  */prd.md|*/spec.md) pid="" ;;
+  *) pid="$(change_id "$subject")" ;;
+esac
+note patch_id "${pid:-(none)}"
+line="$(printf '%s %s %s %s patch:%s' "$verdict" "$(subject_hash "$subject")" "$(printf '%s' "$agent" | tr -d '[:space:]')" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${pid:--}")"
 err="$( { printf '%s\n' "$line" > "$f"; } 2>&1 )" || finish "failed: write: ${err##*: }"
 finish "wrote: $line"

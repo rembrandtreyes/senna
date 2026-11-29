@@ -68,6 +68,11 @@ with you, so you never ship alone.
   decision records (read where the team keeps them, such as Notion, and listed at every session
   start), and whether the code follows what its dependencies' docs say today, for the versions
   it uses and the latest ones.
+- **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
+  behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
+  blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
+  settings (or a path your project lists) gets the full set of reviewers, and its PASS counts
+  only for the version that was reviewed; any other change gets one reviewer.
 - **`/adopt`** brings a team's own skills into senna's steps without copying them. It finds the
   skills a repo already has (`.claude/skills`, `.agents/skills`, a team plugin), shows what each
   would run, proposes a step for each (plan, build, verify, review, ship), and records only the
@@ -218,6 +223,23 @@ come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, 
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.
 
+**Risk tiers and proven blockers.** `.harness/bin/risk-tier` (core's `scripts/risk-tier.sh`)
+answers `tier: high`, with the category and paths, or `tier: standard`. The list is five sets
+of path patterns: auth, payments, migrations, CI, and agent settings (`.claude/settings*.json`,
+`.mcp.json`, `hooks/hooks.json`, `.claude-plugin/`). Your project adds to it or takes paths
+off it in `.harness/checks/risk-paths.txt`, one `<category>: <regex>` or `not: <regex>` per
+line (case-insensitive, on the path from the repo root); a line it cannot read makes the answer
+high. `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add
+best-practices and the security-auditor on the high one (`/vet full` forces it).
+The verdict recorder stores the change's `git patch-id` with each verdict on code. The review
+gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is no
+longer read as "the code has changed since", and a PASS on a high-tier change that was edited
+afterwards is asked to be reviewed again, once. A PASS on a standard change still stands
+through later edits, as before (only the evidence has to be fresh).
+The reviewer's `Repro:` commands only read and run. `/vet` reruns each when the code is
+checked out: a blocker whose command passes moves to Should fix as unconfirmed, and one that
+would install, delete, push or reach the network is left for you.
+
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test
 files. It reads only the files the change touches, on both sides, so it takes a fraction of a
@@ -294,6 +316,7 @@ replace a plugin's defaults for that project:
 | `go-edit.sh <file>` / `go-stop.sh` | lang-go hooks |
 | `rust-edit.sh <file>` / `rust-stop.sh` | lang-rust hooks |
 | `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
+| `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
 you. See `templates/harness-checks/ts-stop.sh` for an Nx example.

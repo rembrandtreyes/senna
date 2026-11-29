@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# baselines.sh [--project <dir>] check | status | accept "<why>" | files [source]
+# baselines.sh [--project <dir>] check | status | accept "<why>" | files [source|all]
 # Baselines that only tighten: a change may not switch off more checks, or leave fewer tests,
 # than the code it started from. Counted a line at a time in the files the change touches:
 #   suppressions    comments that silence a linter, a type checker or coverage (eslint-disable,
@@ -25,7 +25,8 @@
 #            branch with the reason. Refused in parallel and auto modes, where nobody is there
 #            to decide.
 #   files    the files the change touches that are there now, one per line; "files source"
-#            leaves out tests and keeps only source code (what mutation.sh hands a mutation tool)
+#            leaves out tests and keeps only source code (what mutation.sh hands a mutation
+#            tool); "files all" adds the files the change deleted (what risk-tier.sh reads)
 # Left out of the count: docs, lock files, snapshots, vendored and built code, .harness/, and
 # files whose names git has to quote. A count is a count: a suppression with a good reason
 # still counts, and the way to add one is to have the user accept it.
@@ -187,13 +188,17 @@ save() {
 }
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-case "$cmd" in check|status|accept|files) ;; *) echo "usage: baselines.sh [--project <dir>] check | status | accept \"<why>\" | files [source]" >&2; exit 2 ;; esac
+case "$cmd" in check|status|accept|files) ;; *) echo "usage: baselines.sh [--project <dir>] check | status | accept \"<why>\" | files [source|all]" >&2; exit 2 ;; esac
 in_git || { echo "baselines: nothing to measure against (not a git repository, or no commit yet)"; exit 3; }
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/baselines.XXXXXX")" || exit 2
 trap 'rm -rf "$tmp"' EXIT
 if [ "$cmd" = files ]; then
   lists
-  if [ "${1:-}" = source ]; then grep -E "$SOURCENAME" "$tmp/now.list" | grep -v -E "$TESTNAME"; else cat "$tmp/now.list"; fi
+  case "${1:-}" in
+    source) grep -E "$SOURCENAME" "$tmp/now.list" | grep -v -E "$TESTNAME" ;;
+    all) cut -f2 "$tmp/changed" ;;
+    *) cat "$tmp/now.list" ;;
+  esac
   exit 0
 fi
 if [ -f "$store" ] && jq -e '.branches | type == "object"' "$store" >/dev/null 2>&1; then cp "$store" "$tmp/store.json"; else echo '{}' > "$tmp/store.json"; fi

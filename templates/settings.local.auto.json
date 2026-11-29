@@ -62,7 +62,9 @@
       "Bash(.harness/bin/team-skills:*)",
       "Bash(./.harness/bin/team-skills:*)",
       "Bash(.harness/bin/baselines:*)",
-      "Bash(./.harness/bin/baselines:*)"
+      "Bash(./.harness/bin/baselines:*)",
+      "Bash(.harness/bin/risk-tier:*)",
+      "Bash(./.harness/bin/risk-tier:*)"
     ],
     "deny": [
       "Read(./.env)",

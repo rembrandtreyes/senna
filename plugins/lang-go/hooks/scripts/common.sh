@@ -238,14 +238,17 @@ gate_once() {
 # ---- Evidence: what was run and seen working, filed under the tree it was seen on ---------------
 # /send-it files it with core's scripts/evidence.sh; the review gate reads it.
 
-# tree_hash [path] : the git tree id of the repository's work tree as it is now, tracked changes
-# and untracked files included, without the project's .harness/ and without the given path (the
-# task file: its Status line changes after the review). Unlike work_hash it does not move when
-# the same content is committed, so evidence gathered before a commit still counts after it.
-# Built in a scratch index with a scratch object store: the real index is not touched and
-# nothing is written into .git. The scratch index starts as a copy of the real one, so files
-# that did not change are not read again. Prints nothing when the tree cannot be hashed.
-tree_hash() (
+# work_index <path> <cmd...> : run a git command against a scratch index that holds the
+# repository's work tree as it is now, tracked changes and untracked files included, without the
+# project's .harness/ and without the given path (the task file: its Status line changes after
+# the review; pass "" for none). Prints what the command prints. The scratch index has its own
+# object store: the real index is not touched and nothing is written into .git. It starts as a
+# copy of the real index, so files that did not change are not read again. Prints nothing when
+# the work tree cannot be read. The command runs at the top of the repository with WI_HARNESS
+# and WI_SKIP set to the two left-out paths from there (WI_SKIP empty for none), for a command
+# that compares the index with a commit and must leave them out on that side too.
+work_index() (
+  skip="$1"; shift
   r="$(project_dir)"
   top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || exit 1
   pre="$(git -C "$r" rev-parse --show-prefix 2>/dev/null)"
@@ -261,12 +264,56 @@ tree_hash() (
   # would only spend the hook's time.
   h="$(cd "$top" 2>/dev/null && export GIT_INDEX_FILE="$t/index" GIT_OBJECT_DIRECTORY="$t/objects" \
       GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+      WI_HARNESS="${pre}.harness" WI_SKIP="${skip:+${pre}$skip}" \
     && git -c core.looseCompression=0 add -A >/dev/null 2>&1 \
     && git rm -r -q --cached --ignore-unmatch -- "${pre}.harness" >/dev/null 2>&1 \
-    && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "${pre}$1" >/dev/null 2>&1; } \
-    && git write-tree 2>/dev/null)"
+    && { [ -z "$skip" ] || git rm -q --cached --ignore-unmatch -- "${pre}$skip" >/dev/null 2>&1; } \
+    && "$@" 2>/dev/null)"
   printf '%s' "$h"
 )
+
+# tree_hash [path] : the git tree id of that work tree. Unlike work_hash it does not move when
+# the same content is committed, so evidence gathered before a commit still counts after it.
+tree_hash() { work_index "${1:-}" git write-tree; }
+
+# change_base : the commit a change is measured from: where the branch left the default branch
+# (origin/HEAD, else origin/main, origin/master, main, master; HARNESS_BASELINE_REF names
+# another), or HEAD when there is none. The same rule as scripts/baselines.sh, which does not
+# source this file; keep the two in step. Prints nothing when there is no commit yet.
+change_base() {
+  local r ref="" x b=""
+  r="$(project_dir)"
+  git -C "$r" rev-parse -q --verify 'HEAD^{commit}' >/dev/null 2>&1 || return 0
+  if [ -n "${HARNESS_BASELINE_REF:-}" ]; then
+    ref="$HARNESS_BASELINE_REF"
+  else
+    ref="$(git -C "$r" symbolic-ref -q --short refs/remotes/origin/HEAD 2>/dev/null)"
+    if [ -z "$ref" ]; then
+      for x in origin/main origin/master main master; do
+        if git -C "$r" rev-parse -q --verify "$x^{commit}" >/dev/null 2>&1; then ref="$x"; break; fi
+      done
+    fi
+  fi
+  if [ -n "$ref" ]; then b="$(git -C "$r" merge-base HEAD "$ref" 2>/dev/null)"; fi
+  [ -n "$b" ] || b="$(git -C "$r" rev-parse HEAD 2>/dev/null)"
+  printf '%s' "$b"
+}
+
+# change_id [path] : git patch-id of the change as it is now, from change_base to the work tree
+# (untracked files included, .harness/ and the given path left out). It is the same before and
+# after the change is committed, amended or squashed, and after a rebase that leaves its lines
+# alone; it moves when the content of the change does. Prints nothing when there is no change
+# or it cannot be read.
+change_id() {
+  local b; b="$(change_base)"
+  [ -n "$b" ] || return 0
+  # The two left-out paths are left out of the commit's side as well: a task file that was
+  # already there at the base would otherwise read as deleted by the change.
+  # shellcheck disable=SC2016  # the variables are the inner shell's
+  work_index "${1:-}" sh -c 'b="$1"; set -- . ":(exclude,literal)$WI_HARNESS"
+    [ -z "$WI_SKIP" ] || set -- "$@" ":(exclude,literal)$WI_SKIP"
+    git diff --cached --no-renames -p "$b" -- "$@" | git patch-id --stable | cut -d" " -f1' sh "$b"
+}
 
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
 #   fresh    a run was filed for this tree and it passed, or was recorded as nothing to run

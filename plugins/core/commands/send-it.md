@@ -54,12 +54,21 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    two checks left (a count that is worse or was accepted, with the reason; mutants that
    survived), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
-5. Dispatch in parallel: the **reviewer** subagent (give it the harness scripts dir from the
+5. **Review, as much as the change needs.** Run `.harness/bin/risk-tier` (written at session
+   start; without it, `risk-tier.sh` in the "Harness scripts dir"). `tier: standard` gets one
+   reviewer: dispatch the **reviewer** subagent (give it the harness scripts dir from the
    session context, for `rid-check.sh`, and the description, whose claims it checks against the
-   code) and, if available, the **security-auditor** subagent. Fix every blocker: a claim the
-   code contradicts is corrected in the description, unless the task needs what it says. Re-run
+   code). `tier: high` (auth, payments, migrations, CI, agent settings, or a path the project
+   lists), or no answer, gets the full set in parallel: the reviewer, the **security-auditor**
+   subagent if available, and the **best-practices** subagent with the diff
+   (`git diff -U10 <merge-base>` written to `.harness/vet/<branch, / as __>.diff`). Fix every
+   blocker: a claim the code contradicts is corrected in the description, unless the task
+   needs what it says. A blocker with a `Repro:` command is fixed when that command, which
+   fails before the fix, passes after it: run it both times, and if it already passes before
+   you change anything, tell me instead of "fixing" it. Re-run
    the checks, commit the fixes, update the description, and send both back to the reviewer
-   until it reports no blockers. If a fix changed the code, do step 2 again: the evidence has to
+   until it reports no blockers. On the high tier the reviewer's PASS counts for the version
+   it read, so the last review comes after the last code edit. If a fix changed the code, do step 2 again: the evidence has to
    be for the code that goes out. Summarize "should fix" items and ask me whether to address
    them now; any I decline go in the description as not handled.
 6. Update the task file (tick the acceptance criteria, set `Status: review`, add a log line) and
