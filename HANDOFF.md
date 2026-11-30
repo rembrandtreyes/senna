@@ -1535,9 +1535,24 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   "unconfirmed: its command passed"; the verdict was FIX FIRST. The first run passed in
   substance but one check failed on the test's own parser (it also read the reviewer's raw list
   in the report's "Full reports"); fixed, rerun, all six checks pass.
-- [ ] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
+- [x] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
   real project), run through `mutation.sh` and `/send-it` step 1. Correct the template's Stryker
   line to what worked; other examples stay marked unverified unless their tool is installed.
+  *Done.* `scripts/tests/live/mutation-stryker.sh` builds a TypeScript project in a temp folder,
+  installs `@stryker-mutator/core` 9.6.1, the vitest runner and vitest 3.2.7 there, and uses the
+  template's Stryker line as its mutation command; a branch adds `clamp()` with one weak test.
+  The line worked as written with a `stryker.config.json` holding `thresholds.break: 100`. The
+  template now names that config and the versions, and says `npx --no-install`: where Stryker is
+  not installed, plain `npx stryker` reaches for an unrelated package, `stryker@1.0.1` (seen
+  here). cargo-mutants and mutmut are marked "not run here". **Verified live:** by hand,
+  `mutation.sh run` exited 1 on six survivors and one uncovered mutant and filed `mutation.log`
+  under the tree hash; then a headless `/send-it` told to do step 1 only ran tests, typecheck and
+  `.harness/bin/baselines check`, ran `.harness/bin/mutation run` twice (the limit), added five
+  tests (score 50% → 85.7%), left the code, the Stryker config and the mutation command
+  untouched, committed nothing, and named the two survivors as mutants that cannot change the
+  result (`n <= lo`, `n >= hi` at the bound). Two runs: the first ended "1 check(s) failed" and
+  its FAIL line was cut off in my terminal; every check rerun by hand on its kept project
+  passed. The second run passed all nine checks.
 - [x] 4. **C14 Supply-chain trust:** `supply-lock.sh scan` on a machine with marketplace plugins
   installed. Fix the `installed_plugins.json` lookup if it misses them, and add a fixture with
   the real file's shape (values replaced).
