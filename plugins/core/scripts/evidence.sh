@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Evidence that a change was run and seen working, filed under the tree it was seen on:
 # .harness/evidence/<tree-hash>/verify.md, plus any screenshots or logs put beside it. /send-it
-# files it after running the change (Claude Code's /verify or /run, or by hand); the review gate
+# files it after running the change (Claude Code's run skill, a /verify the user typed, or by hand); the review gate
 # treats missing or stale evidence as no verdict. The tree hash covers the work tree as it is,
 # without .harness/ and the current task file, so committing the same content keeps evidence
 # fresh and changing the code makes it stale.

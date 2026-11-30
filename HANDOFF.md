@@ -1572,8 +1572,24 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   `lock`, one appended line in the installed core's `guard-bash.sh` made `check --brief` report
   "plugin core@senna: changed since you locked it" (exit 1). Not seen: a marketplace from GitHub
   (only a local directory marketplace was installed) and the owner's Mac.
-- [ ] 5. **C5 Verification and evidence:** `/verify` driving a throwaway web app through
+- [x] 5. **C5 Verification and evidence:** `/verify` driving a throwaway web app through
   `/send-it`, evidence filed under the tree hash; a live check script.
+  *Done (core 0.23.3).* `scripts/tests/live/verify-evidence.sh`: a web app with no dependencies
+  gets a branch adding `GET /health`, meant to answer `{"ok":true}`; it answers `{"ok":false}`,
+  and the one test never calls it, so step 1 passes and only running the app shows the bug.
+  **Found:** Claude Code's `verify` skill carries `disable-model-invocation` (the Skill tool
+  refused it: "reserved for explicit user invocation"), so `/send-it`'s "invoke the verify
+  skill" could never work and the model fell back to `run`. Step 2 now says to use the `run`
+  skill, not to try `verify`, and that a `/verify` the user typed on this code counts; README and
+  evidence.sh say the same. **Verified live** (2.1.332, headless `/send-it` told to do steps 1
+  and 2): it invoked `run`, started the app, curled `/health`, saw `{"ok":false}`, fixed
+  server.js and added a test for it, ran the app again, wrote `run.log` and recorded PASS;
+  `evidence status` said fresh for the fixed tree, no PASS was filed for the broken one, nothing
+  was committed, no server was left. Three runs: the first (old wording) passed, but my fixture's
+  control server was still holding the port (the session saw "address already in use", ignored
+  answers that were not from its code and moved port); the second stopped silently on a bug in
+  the test (an `exit` inside an eval'd check; every check passed by hand on its kept project); the
+  third passed all eight checks.
 - [ ] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
   `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
   ready, never merge.

@@ -216,7 +216,7 @@ each verdict in `.harness/verdicts/` with a hash of what was reviewed. Stop hook
 (per version) when a step finished without its check: a PRD or spec marked `in review` or
 `approved` with no critic PASS for its current content (plan), or a task marked `review` or `done`
 with no reviewer verdict (core). For a task, a reviewer's PASS counts only with **evidence**:
-`/send-it` runs the change (Claude Code's `/verify` or `/run`, or by hand) and files what it saw
+`/send-it` runs the change (Claude Code's `run` skill, or by hand: `/verify` runs only when you type it) and files what it saw
 with `.harness/bin/evidence record` (an entry point to `evidence.sh` that SessionStart writes for
 the project) under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
 content without the task file, so a commit keeps evidence fresh and a code change makes it

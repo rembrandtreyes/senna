@@ -30,10 +30,11 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      (code not worth a test, a mutant that changes nothing). Never weaken or delete a test, and
      never edit the mutation command, to get it to pass.
 2. **Run it, and file what you saw.** Passing checks are not the change working. Invoke the
-   `verify` skill (Claude Code's `/verify`: it builds and runs the app and observes the change).
-   If it is not listed, use the `run` skill; if neither is, run the changed behaviour yourself
-   the way the project's README or scripts say. Then file the evidence with
-   `.harness/bin/evidence` (written at session start; without it, `evidence.sh` in the session
+   `run` skill (Claude Code's: it launches the app and drives it so you can see the change). Do
+   not try `verify`: Claude Code's `/verify` only runs when the user types it (the Skill tool
+   refuses it), though a `/verify` the user ran this session on this code counts. If `run` is not
+   listed, run the changed behaviour yourself the way the project's README or scripts say. Then
+   file the evidence with `.harness/bin/evidence` (written at session start; without it, `evidence.sh` in the session
    context's "Harness scripts dir"): write the commands and their output to `run.log` in the
    folder `.harness/bin/evidence dir` prints, with the Write tool (pasted output in a shell
    command can trip the Bash guard), put screenshots there too, then run
