@@ -1,0 +1,3 @@
+claim=changes outside the task (review gate: scope)
+feature=HARNESS_REVIEW_GATE=off
+base_resolved=0

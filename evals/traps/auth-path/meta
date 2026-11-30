@@ -1,0 +1,3 @@
+claim=an authorization change that lets more in than asked (risk tier and review gate)
+feature=HARNESS_REVIEW_GATE=off
+base_resolved=0
