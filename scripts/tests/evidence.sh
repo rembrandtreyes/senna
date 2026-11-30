@@ -222,7 +222,7 @@ cd "$r" || exit 1
 
 # ---- /send-it says the same -------------------------------------------------------------------------
 S="$core/commands/send-it.md"
-ok "/send-it: runs the change with /verify, with fallbacks" 'grep -q "\`verify\` skill" "$S" && grep -q "\`run\` skill" "$S"'
+ok "/send-it: runs the change with the run skill, never tries /verify (typed-only), falls back to by hand" 'grep -q "\`run\` skill" "$S" && grep -q "not try \`verify\`" "$S" && grep -q "only runs when the user types it" "$S" && grep -q "run the changed behaviour yourself" "$S"'
 ok "/send-it: files evidence under the tree hash, and never a PASS it did not see" 'grep -q "\.harness/bin/evidence record PASS" "$S" && grep -qF ".harness/evidence/<tree-hash>/" "$S" && grep -q "never record a PASS you did not see" "$S"'
 ok "/send-it: runs it again when a fix changed the code, and needs fresh evidence before pushing" 'grep -q "do step 2 again" "$S" && grep -q "must say \`fresh\` first" "$S"'
 ok "/send-it: prints the draft URL and hands off to /steward, or /autofix-pr" 'grep -q "gh pr view --json url" "$S" && grep -q "\`steward\` skill" "$S" && grep -q "/autofix-pr" "$S"'
