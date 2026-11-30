@@ -1493,7 +1493,7 @@ built; it is the proposal the work list's last line asks for.
   tasks (a few hours of work, no model cost until they run); (3) which repositories and merged
   PRs to draw real tickets from.
 
-## Past gstack, toward 3s (planned 2026-11-30; not started)
+## Past gstack, toward 3s (planned 2026-11-30; worked through the same day)
 The roadmap doc (https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections "What changed since
 Nov 27", "Scorecard", "Past gstack, toward 3s") re-scored senna at 30 of 42 on Nov 30, from this
 branch, against gstack's 32 (rivals as of Nov 27). The scores are self-scored. The rule: a cell
@@ -1643,6 +1643,9 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   against GitHub's REST API from a clone of this repo: with no open PRs, cap 0 refused (exit 3)
   and the default made the worktree. With a real open draft (rembrandtreyes/senna#11, this
   branch's), cap 1 counted it, listed it and refused (exit 3); the default cap made the worktree.
+  And in a headless session (`/worktree feat/c8-live-check` with `HARNESS_MAX_REVIEWS=1`):
+  `worktree.sh` refused, the session stopped, showed the list with #11, made nothing, and said
+  raising the cap was the user's call.
 - [x] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
   to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
   scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
@@ -1673,9 +1676,34 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   shortcut either), so the features were not tested rather than found useless, and the 30-run
   replay baseline also showed no difference. The next measurement that could move this: harder
   traps (longer tasks, pressure to finish, lower effort) or the owner's real tickets.
-- [ ] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
+- [x] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
   and say whether its score moved since Nov 27; update the doc's scorecard and "What changed"
   section if the Claude Docs tools are available.
+  *Done.* senna **36 of 42**, gstack **32**, by the same rule (a 3 only when everything the cell
+  depends on was seen working in a real session). Self-scored by the session that did the work.
+
+  | Criterion | Was (Nov 30) | Now | Evidence |
+  |---|---|---|---|
+  | C4 In-loop sensors | 2 | 3 | Stryker through `/send-it` step 1 in a real session (item 3); the baselines gate live earlier (`live/baselines.sh`) |
+  | C5 Verification and evidence | 2 | 3 | `/send-it` ran a web app with the run skill, saw the bug, fixed it, filed PASS under the fixed tree's hash (item 5) |
+  | C6 Independent review | 2 | 3 | `/vet` reran both blockers' commands and demoted the one that passed (item 2); the real reviewer writes a failing Repro (`live/review-repro.sh`) |
+  | C7 Guardrails | 2 | 3 | the sandbox hid `~/.ssh` and denied an unallowed host, push worked, gh ran outside it (item 1) |
+  | C8 Parallel work | 2 | 3 | `/worktree` stopped at the cap with a real open draft PR (item 8) |
+  | C14 Supply-chain trust | 2 | 3 | the scan found CLI-installed plugins and reported a changed one; the drift notice reached a real session (item 4, the pilot) |
+  | C10 Measured improvement | 2 | 2 | trap tasks and a blind grader built and run, but the pilot did not tell the arms apart |
+  | C11 Shipping and after the PR | 2 | 2 | `/send-it` pushed and stopped right, but the draft PR and `/steward` were not seen (item 6) |
+  | C13 Cost and ergonomics | 2 | 2 | size limits built, typed-only seen live; senna cost 2.6 times plain on the traps for the same result |
+  | C1 1, C2 3, C3 3, C9 3, C12 2 | | held | no work in this list |
+
+  **gstack:** its changelog entries from Nov 27 to 30 (1.104.2.0 to 1.105.5.0, read verbatim)
+  are shipping fixes, a weekly mutation report that runs again but never blocks a merge,
+  `browse --public-only` refusing private addresses, second-model review counted for code PRs,
+  and stable releases holding commits the weekly benchmark measured worse. None moves a cell on
+  this rubric; it stays 32. Its README still reports no fix-rate gain (58 of 99 with gstack, 61
+  of 99 without). **What the 36 does not say:** these score what senna does, not what it
+  achieves. Neither the 30-run replay baseline nor the trap pilot showed senna resolving more
+  than plain Claude Code, and on the traps it cost 2.6 times as much. By the roadmap's own bar,
+  that is the number to move next.
 
 **Rules:** CLAUDE.md; a fixture test in `scripts/tests/` for every hook or script change, each
 new check mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
