@@ -1521,9 +1521,20 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   container and `gh pr create` needs it. With `SCRATCH_REPO=loremllc/timbre` the command ran
   outside the sandbox (as `excludedCommands` says) and reached GitHub, which answered with that
   403; nothing was opened. Run it with `SCRATCH_REPO` on the owner's Mac to close this.
-- [ ] 2. **C6 Independent review:** `scripts/tests/live/vet-repro.sh`. `/vet` on a change with
+- [x] 2. **C6 Independent review:** `scripts/tests/live/vet-repro.sh`. `/vet` on a change with
   a planted bug and a decoy blocker: the reviewer's `Repro:` command is rerun, and the decoy
   whose command passes moves to Should fix as unconfirmed.
+  *Done.* The reviewer in this test is a stand-in (a copy of core whose `agents/reviewer.md`
+  returns a fixed report), so what is tested is `/vet`'s own step 5, not what a model happens to
+  find: one blocker for a planted off-by-one in `sum` whose `Repro:` fails, and a decoy saying
+  `average([])` is NaN whose `Repro:` passes. The script first checks the fixture is fair (the
+  bug's command fails, the decoy's passes). The real reviewer writing a failing `Repro:` for a
+  planted bug is `review-repro.sh`. **Verified live** (Claude Code 2.1.332, headless `/vet main`):
+  `/vet` ran both commands itself with the Bash tool; the sum blocker stood as
+  "confirmed (ran) ... → exit 1"; the decoy left Blockers and went under Should fix as
+  "unconfirmed: its command passed"; the verdict was FIX FIRST. The first run passed in
+  substance but one check failed on the test's own parser (it also read the reviewer's raw list
+  in the report's "Full reports"); fixed, rerun, all six checks pass.
 - [ ] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
   real project), run through `mutation.sh` and `/send-it` step 1. Correct the template's Stryker
   line to what worked; other examples stay marked unverified unless their tool is installed.
