@@ -997,7 +997,7 @@ M run
 ok "mutation: a log path that is a link is replaced, and what it pointed at is untouched" '[ "$code" -eq 0 ] && [ "$(cat "$tmp/victim")" = "the user'"'"'s own file" ] && [ ! -L "$tree/mutation.log" ]'
 T="$repo/templates/harness-checks/mutation.sh"
 ok "the template is executable, parses, and fails until a tool is chosen" '[ -x "$T" ] && bash -n "$T" && ! bash "$T" src/a.ts >/dev/null 2>&1'
-ok "the template says its example lines were not run" 'grep -q "None of them was run" "$T"'
+ok "the template says which example line was run and that the others were not" 'grep -q "The Stryker line was run on" "$T" && [ "$(grep -c "not run here" "$T")" -ge 2 ] && grep -q "^# npx --no-install stryker run --mutate" "$T"'
 
 # ---- /send-it and the unattended template ------------------------------------------------------
 SI="$repo/plugins/core/commands/send-it.md"
