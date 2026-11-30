@@ -1641,7 +1641,8 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   counted, raised, off, non-numeric, lower cap, gh failing, gh absent, none waiting);
   mutation-checked (comparison disabled: 6 fail; author filter removed: 4 fail). **Verified live**
   against GitHub's REST API from a clone of this repo: with no open PRs, cap 0 refused (exit 3)
-  and the default made the worktree. The count with real open PRs is checked under item 6.
+  and the default made the worktree. With a real open draft (rembrandtreyes/senna#11, this
+  branch's), cap 1 counted it, listed it and refused (exit 3); the default cap made the worktree.
 - [x] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
   to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
   scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
