@@ -11,6 +11,8 @@ changed="$(changed_files rs)"
 
 # Source changed with no test change: ask once (skipped if the project has no Rust tests yet).
 # A test change is a file under tests/, or a source file whose change adds a #[test].
+# (grep reads to the end: one that left at the first match would cut off what feeds it, and under
+# pipefail a file or diff longer than a pipe holds would read as having no test)
 src=""; tst=""
 while IFS= read -r f; do
   case "$f" in
@@ -19,7 +21,7 @@ while IFS= read -r f; do
 "; continue ;;
   esac
   if { git -C "$(project_dir)" diff HEAD -- "$f" 2>/dev/null | grep '^+' || cat "$f"; } \
-      | grep -qE '#\[(tokio::)?test'; then
+      | grep -E '#\[(tokio::)?test' >/dev/null; then
     tst="$tst$f
 "
   else
