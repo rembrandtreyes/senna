@@ -1504,10 +1504,23 @@ are in the goal, not here. Run it on the owner's Mac or a Linux box with `bubble
 Where a check cannot run, record "not verified live: <reason>" and go on.
 
 **Work list** (tick each as it lands):
-- [ ] 1. **C7 Guardrails:** `scripts/tests/live/sandbox.sh`. In a throwaway repo with
+- [x] 1. **C7 Guardrails:** `scripts/tests/live/sandbox.sh`. In a throwaway repo with
   `templates/settings.local.auto.json`, the sandbox blocks reading `~/.ssh` and an unknown
   host; `git push` to a local bare remote works; `gh pr create --draft` works against the
   owner's scratch repository (skipped when there is none).
+  *Done.* Run on this Linux box (Ubuntu 24.04) after `apt-get install bubblewrap socat`; the
+  session reported `sandbox_enabled: true`. A first version asked for `cat ~/.ssh/...` and `curl`
+  directly, and passed for the wrong reason: Claude Code's permission layer refused both before
+  the sandbox was reached. The probes are now `npm run` scripts (the template allows `npm run`,
+  and the permission layer does not look inside a script), with a control that runs the same
+  scripts outside any sandbox and has to read the token and fetch the package. **Verified live**
+  (Claude Code 2.1.332, headless): the probe file read gave "No such file or directory" (the
+  sandbox hides `~/.ssh`), the fetch gave `<sandbox_violations> deny network-outbound
+  registry.npmjs.org:443`, and `git push -u origin HEAD` made the branch on the bare remote.
+  **`gh pr create --draft`: not verified live:** GitHub GraphQL is refused in this cloud
+  container and `gh pr create` needs it. With `SCRATCH_REPO=loremllc/timbre` the command ran
+  outside the sandbox (as `excludedCommands` says) and reached GitHub, which answered with that
+  403; nothing was opened. Run it with `SCRATCH_REPO` on the owner's Mac to close this.
 - [ ] 2. **C6 Independent review:** `scripts/tests/live/vet-repro.sh`. `/vet` on a change with
   a planted bug and a decoy blocker: the reviewer's `Repro:` command is rerun, and the decoy
   whose command passes moves to Should fix as unconfirmed.
