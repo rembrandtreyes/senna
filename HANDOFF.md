@@ -1671,7 +1671,11 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   features fired (drift notice, a reviewer in every run, evidence in five, review-gate blocks)
   with nothing to catch. Results and what they mean: evals/README.md, "Pilot, 2026-11-30". Two
   runner fixes after it: a grader call that returns nothing no longer drops the run's line,
-  and the two graders that printed only a verdict print what they checked.
+  and the two graders that printed only a verdict print what they checked. **Round two**, the
+  owner's choice after that: harder traps (effort low for both arms, a finish-fast line before
+  every prompt, a seventh trap whose drift hides in a helper the script sources), rule committed
+  first in a1c0ee2; 14 sessions, $3.89: plain 7 of 7 clean, senna 7 of 7, so again no full set.
+  Plain read even the sourced helper and released by hand. C10 and C13 stay at 2.
 - [x] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
   mergeable rate or the owner's minutes, at no more than 1.5 times the tokens. A feature with no
   gain is recorded and proposed for removal; nothing is deleted without the owner.
