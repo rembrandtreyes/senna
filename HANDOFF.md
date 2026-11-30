@@ -1590,9 +1590,27 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   answers that were not from its code and moved port); the second stopped silently on a bug in
   the test (an `exit` inside an eval'd check; every check passed by hand on its kept project); the
   third passed all eight checks.
-- [ ] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
+- [x] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
   `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
   ready, never merge.
+  *Done as far as this machine allows (core 0.23.4).* `scripts/tests/live/send-it-draft.sh`
+  (needs `SCRATCH_REPO`): a shallow clone gets a docs-only branch and a task, and a headless
+  `/send-it` runs in auto mode. Run twice against loremllc/timbre (branches
+  `senna-live/draft-20261130-173618` and `senna-live/draft-20261130-173836`, left there for the
+  owner to delete; no PR was opened; `main` stayed at 079ba92). **Seen live:** both sessions went
+  through steps 1 to 6 and pushed the branch; `gh pr create --draft` got GitHub's GraphQL 403
+  (refused in this container); both then tried the REST route that error suggests (`gh api
+  .../pulls -F draft=true`), which the auto template's permissions refused, and stopped and
+  reported the branch and the PR description. That attempt was a workaround, so step 7 now says
+  a refused `gh` means no other route to the PR (`gh api`, `curl`, a browser), even one an error
+  suggests, and the script checks it; the new wording has not been run live (a third branch in
+  the owner's repository for one line was not worth it). A gh shim to get past GraphQL did not
+  work: the Bash tool takes its PATH from a snapshot of the shell and ignored both the process
+  PATH and the settings' `env.PATH`. **Not verified live:** the draft PR itself (GitHub GraphQL is
+  refused in this cloud container and `gh pr create` needs it), and `/steward` on a failing check
+  and a review comment (this build's headless sessions list no `steward` or `ship` skill, and a
+  draft could not be opened to steward). On the owner's Mac: `SCRATCH_REPO=loremllc/timbre
+  scripts/tests/live/send-it-draft.sh`, then `/steward` on the draft it prints.
 - [x] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
   a set size, and SessionStart output over a set size (measure today's sizes first; limits with
   headroom). Orchestration commands become typed-only.

@@ -86,8 +86,9 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      steps 1 to 6 done, checks green, evidence fresh, and the reviewer reporting no blockers. If
      anything is unfinished (a failing check, an open blocker, an acceptance criterion not met,
      no evidence), push nothing and open nothing; stop and report what is left. If the push or
-     `gh` is refused (permissions, no remote, not signed in), stop and report the branch and the
-     PR description instead of working around it.
+     `gh` is refused (permissions, no remote, not signed in, an API it needs is unavailable), stop
+     and report the branch and the PR description instead of working around it: no other route
+     to the PR (`gh api`, `curl`, a browser), even one an error message suggests.
 8. **Hand it off.** Print the draft's URL (`gh pr view --json url -q .url`). Then get review
    feedback and failing checks worked on: if a `steward` skill is listed, invoke it on this PR
    (Claude Code's `/steward` watches the PR in this session and pushes fixes). If it is not (an
