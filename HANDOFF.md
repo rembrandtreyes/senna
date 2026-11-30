@@ -1514,9 +1514,25 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
 - [ ] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
   real project), run through `mutation.sh` and `/send-it` step 1. Correct the template's Stryker
   line to what worked; other examples stay marked unverified unless their tool is installed.
-- [ ] 4. **C14 Supply-chain trust:** `supply-lock.sh scan` on a machine with marketplace plugins
+- [x] 4. **C14 Supply-chain trust:** `supply-lock.sh scan` on a machine with marketplace plugins
   installed. Fix the `installed_plugins.json` lookup if it misses them, and add a fixture with
   the real file's shape (values replaced).
+  *Done (core 0.23.2).* On this Linux box, `claude plugin marketplace add` and `claude plugin
+  install` (2.1.332) put core and pr-story in user scope and decision-log in project scope into a
+  Claude Code folder set with `CLAUDE_CONFIG_DIR`. The real `installed_plugins.json` is
+  `{"version": 2, "plugins": {"<id>": [{scope, installPath, version, installedAt, lastUpdated,
+  gitCommitSha[, projectPath]}]}}`. Two misses found and fixed: the script read only `~/.claude`
+  and `~/.claude.json`, so with `CLAUDE_CONFIG_DIR` set it saw no plugin, marketplace, user skill
+  or MCP server; and it took the last entry for an id, so with installs in two scopes it could
+  hash another project's version. Now the config folder is `CLAUDE_CONFIG_DIR` when set (with
+  `.claude.json` inside it), and the entry for this project (`projectPath`) wins, then the user's.
+  Test: 5 new checks in `scripts/tests/supply-lock.sh` with the real shape (values replaced):
+  project, other project, user fallback, the moved folder read and not read without the variable;
+  mutation-checked (old script: 4 fail; scope preference removed: 2 fail). **Verified live:** the
+  fixed scan listed the marketplace and all three plugins through `CLAUDE_CONFIG_DIR` alone; after
+  `lock`, one appended line in the installed core's `guard-bash.sh` made `check --brief` report
+  "plugin core@senna: changed since you locked it" (exit 1). Not seen: a marketplace from GitHub
+  (only a local directory marketplace was installed) and the owner's Mac.
 - [ ] 5. **C5 Verification and evidence:** `/verify` driving a throwaway web app through
   `/send-it`, evidence filed under the tree hash; a live check script.
 - [ ] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from

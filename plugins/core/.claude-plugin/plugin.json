@@ -1,6 +1,6 @@
 {
   "name": "core",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "engines": {
     "claude-code": ">=2.1.332"
   },

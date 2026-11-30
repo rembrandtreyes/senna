@@ -6,7 +6,8 @@
 # shellcheck disable=SC2034,SC2016  # out and code are read in eval'd checks; ${CLAUDE_PLUGIN_ROOT} is fixture text
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
-  GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE CLAUDE_PROJECT_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR
+  GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE CLAUDE_PROJECT_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR \
+  CLAUDE_CONFIG_DIR
 repo="$(cd "$(dirname "$0")/../.." && pwd)"
 sl="$repo/plugins/core/skills/icm/scripts/supply-lock.sh"
 start_hook="$repo/plugins/core/hooks/scripts/session-start.sh"
@@ -158,6 +159,47 @@ out="$(HOME="$tmp/no-home" "$sh_bin" "$sl" --project "$E" scan 2>&1)"; code=$?
 ok "nothing installed anywhere: scan says so, exit 0" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "Nothing found"'
 out="$("$sh_bin" "$sl" --project "$E" frobnicate 2>&1)"; code=$?
 ok "an unknown subcommand: usage, exit 2" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^usage:"'
+
+# ---- installed_plugins.json as Claude Code 2.1.332 writes it (values replaced): version 2, a list
+# per id, one entry per scope; a project-scope entry carries projectPath. And a Claude Code folder
+# moved with CLAUDE_CONFIG_DIR, where settings.json, plugins/, skills/ and .claude.json all live. --
+C="$tmp/cfg"; Q="$tmp/proj-q"; O="$tmp/proj-other"; N="$tmp/proj-none"
+for v in 1.0.0 2.0.0 3.0.0; do d="$C/plugins/cache/mkt/tool/$v"; mkdir -p "$d/.claude-plugin"
+  printf '{"name":"tool","version":"%s"}\n' "$v" > "$d/.claude-plugin/plugin.json"; done
+for d in "$Q" "$O" "$N"; do mkdir -p "$d/.claude" && git -C "$d" init -q; done
+cat > "$C/plugins/installed_plugins.json" <<JSON
+{
+  "version": 2,
+  "plugins": {
+    "tool@mkt": [
+      {"scope": "user", "installPath": "$C/plugins/cache/mkt/tool/1.0.0", "version": "1.0.0",
+       "installedAt": "2026-01-01T00:00:00.000Z", "lastUpdated": "2026-01-01T00:00:00.000Z",
+       "gitCommitSha": "0000000000000000000000000000000000000000"},
+      {"scope": "project", "installPath": "$C/plugins/cache/mkt/tool/3.0.0", "version": "3.0.0",
+       "installedAt": "2026-01-02T00:00:00.000Z", "lastUpdated": "2026-01-02T00:00:00.000Z",
+       "gitCommitSha": "1111111111111111111111111111111111111111", "projectPath": "$Q"},
+      {"scope": "project", "installPath": "$C/plugins/cache/mkt/tool/2.0.0", "version": "2.0.0",
+       "installedAt": "2026-01-03T00:00:00.000Z", "lastUpdated": "2026-01-03T00:00:00.000Z",
+       "gitCommitSha": "2222222222222222222222222222222222222222", "projectPath": "$O"}
+    ]
+  }
+}
+JSON
+echo '{"enabledPlugins": {"tool@mkt": true}, "extraKnownMarketplaces": {"mkt": {"source": {"source": "directory", "path": "/somewhere/mkt"}}}}' > "$C/settings.json"
+mkdir -p "$C/skills/cfgskill"; printf -- '---\nname: cfgskill\ndescription: d\n---\nb\n' > "$C/skills/cfgskill/SKILL.md"
+echo '{"mcpServers": {"fromcfg": {"command": "/opt/srv"}}}' > "$C/.claude.json"
+# A home folder that has none of it, so anything found came from CLAUDE_CONFIG_DIR.
+HN="$tmp/home-empty"; mkdir -p "$HN"
+CS() { out="$(HOME="$HN" CLAUDE_CONFIG_DIR="$C" "$sh_bin" "$sl" --project "$1" scan 2>&1)"; code=$?; }
+CS "$Q"
+ok "CLAUDE_CONFIG_DIR: its settings, marketplace, plugin, skill and .claude.json are read" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -F "**tool@mkt**" >/dev/null && printf "%s" "$out" | grep -F "**mkt**" >/dev/null && printf "%s" "$out" | grep -F "cfgskill" >/dev/null && printf "%s" "$out" | grep -F "fromcfg" >/dev/null'
+ok "version 2 index: this project's own install wins over the user's and another project's" 'printf "%s" "$out" | grep -F "**tool@mkt** (version 3.0.0," >/dev/null'
+CS "$O"
+ok "version 2 index: the other project gets its own install" 'printf "%s" "$out" | grep -F "**tool@mkt** (version 2.0.0," >/dev/null'
+CS "$N"
+ok "version 2 index: a project with none of its own gets the user's" 'printf "%s" "$out" | grep -F "**tool@mkt** (version 1.0.0," >/dev/null'
+out="$(HOME="$HN" "$sh_bin" "$sl" --project "$Q" scan 2>&1)"
+ok "without CLAUDE_CONFIG_DIR the moved folder is not read" '! printf "%s" "$out" | grep -F "tool@mkt" >/dev/null'
 
 # ---- the skill tells Claude how to use it --------------------------------------------------------
 K="$repo/plugins/core/skills/icm/SKILL.md"

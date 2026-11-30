@@ -35,7 +35,11 @@ fi
 proj="$(cd "$proj" 2>/dev/null && pwd)" || { echo "supply-lock: no such project folder" >&2; exit 2; }
 lock="$proj/.harness/supply-lock.json"
 home="${HOME:-/nonexistent}"
-pdir="$home/.claude/plugins"
+# Claude Code's own folder: CLAUDE_CONFIG_DIR when it is set (settings.json, plugins/, skills/ and
+# .claude.json are all inside it then), ~/.claude and ~/.claude.json otherwise.
+cfg="${CLAUDE_CONFIG_DIR:-$home/.claude}"; cfg="${cfg%/}"
+gjson="$home/.claude.json"; [ -n "${CLAUDE_CONFIG_DIR:-}" ] && gjson="$cfg/.claude.json"
+pdir="$cfg/plugins"
 cache="${CLAUDE_CODE_PLUGIN_CACHE_DIR:-$pdir/cache}"
 command -v jq >/dev/null || { echo "supply-lock: jq is required" >&2; exit 2; }
 die() { echo "supply-lock: $*" >&2; exit 2; }
@@ -55,7 +59,7 @@ valid() { [ -f "$1" ] && jq -e . "$1" >/dev/null 2>&1; }
 # settings files, lowest precedence first; only the ones that parse
 settings_files() {
   local f
-  for f in "$home/.claude/settings.json" "$proj/.claude/settings.json" "$proj/.claude/settings.local.json"; do
+  for f in "$cfg/settings.json" "$proj/.claude/settings.json" "$proj/.claude/settings.local.json"; do
     if valid "$f"; then printf '%s\n' "$f"; fi
   done
 }
@@ -123,9 +127,14 @@ servers() {
 plugin_path() {
   local p="" name="${1%@*}" market="${1##*@}"
   if valid "$pdir/installed_plugins.json"; then
-    # Whatever the index's exact shape: an object with an installPath, found under a key that is the id.
-    p="$(jq -r --arg id "$1" '[paths(type == "object" and has("installPath")) as $p
-      | select($p | map(tostring) | index($id) != null) | getpath($p).installPath] | last // empty' "$pdir/installed_plugins.json" 2>/dev/null)"
+    # Whatever the index's exact shape: objects with an installPath, found under a key that is the
+    # id. Version 2 keeps a list per id, one entry per scope it is installed in, so the entry for
+    # this project wins (projectPath), then the user's, then the last one.
+    p="$(jq -r --arg id "$1" --arg proj "$proj" --arg real "$(cd "$proj" && pwd -P)" '[paths(type == "object" and has("installPath")) as $p
+      | select($p | map(tostring) | index($id) != null) | getpath($p)] as $e
+      | ([$e[] | select((.projectPath // "") as $pp | $pp == $proj or $pp == $real)] | last)
+        // ([$e[] | select((.scope // "user") == "user")] | last) // ($e | last)
+      | .installPath // empty' "$pdir/installed_plugins.json" 2>/dev/null)"
   fi
   if [ -z "$p" ] || [ ! -d "$p" ]; then
     # shellcheck disable=SC2012  # newest version folder; names here hold no newlines
@@ -195,17 +204,16 @@ inventory() {
   fi
   # ---- MCP servers: the project's .mcp.json, and the ones added for this project or user ----
   if valid "$proj/.mcp.json"; then servers "project:" "$proj/.mcp.json" '(.mcpServers // {})' ".mcp.json"; fi
-  # shellcheck disable=SC2088  # ~ is text for the reader
-  if valid "$home/.claude.json"; then
-    servers "local:" "$home/.claude.json" '(.projects[$p].mcpServers // {})' "~/.claude.json, this project"
-    servers "user:" "$home/.claude.json" '(.mcpServers // {})' "~/.claude.json"
+  if valid "$gjson"; then
+    servers "local:" "$gjson" '(.projects[$p].mcpServers // {})' "$(where "$gjson"), this project"
+    servers "user:" "$gjson" '(.mcpServers // {})' "$(where "$gjson")"
   fi
   # ---- skills that are not part of a plugin ----
   { find "$proj/.claude/skills" "$proj/.agents/skills" -maxdepth 2 -name SKILL.md 2>/dev/null | sed 's/^/project /'
     # Only ~/.claude/skills/<name>/. The skills claude.ai syncs in sit deeper, under synced/,
     # and update on their own: pinning them would report drift nobody caused, so they are left
     # out, and the scan says so.
-    find "$home/.claude/skills" -maxdepth 2 -name SKILL.md 2>/dev/null | sed 's/^/user /'; } | LC_ALL=C sort > "$tmp/skills"
+    find "$cfg/skills" -maxdepth 2 -name SKILL.md 2>/dev/null | sed 's/^/user /'; } | LC_ALL=C sort > "$tmp/skills"
   while read -r s f; do
     [ -n "$f" ] || continue
     d="$(dirname "$f")"
