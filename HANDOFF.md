@@ -1610,10 +1610,16 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   `gh ... | grep -q` under pipefail, which reads as failed because gh exits 1 on the refusal (the
   pipefail trap above). Fixed; an earlier note here blaming the Bash tool's PATH was wrong.
   Branches made in loremllc/timbre, left for the owner to delete: `senna-live/draft-20261130-173618`,
-  `-173836`, `-183959` and `-184127` (the last is #122's). **Not verified live:** `/steward` on a
-  failing check and a review thread. This build's headless sessions offer no `steward` skill, and
-  `/autofix-pr` is the user's to type, so C11 stays at 2. On the owner's Mac: `/steward` on #122,
-  or a new draft from this script.
+  `-173836`, `-183959` and `-184127` (the last is #122's). **`/steward` verified live, in the
+  owner's own session** (it is not offered in cloud or headless sessions): the owner ran
+  `/steward --tend 122`; #122 had left draft by then, and was turned back into one first. With
+  the owner's yes, this session pushed a planted regression to #122's branch (`countWords` split
+  on single spaces) and left a review comment on it: `/steward` restored the code, added the CRLF
+  test the comment asked for, replied in the thread with the commit and the test's line, and said
+  the new test failed on the broken code. Then a second regression with no comment
+  (`truncateText` off by one at its threshold): `check` failed at 21:15 UTC, and three minutes
+  later `/steward` pushed the fix with the three threshold tests untouched and explained it on
+  the PR; `check` went green on 7cb3441. The PR stayed a draft and unmerged throughout.
 - [x] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
   a set size, and SessionStart output over a set size (measure today's sizes first; limits with
   headroom). Orchestration commands become typed-only.
@@ -1698,7 +1704,7 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
 - [x] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
   and say whether its score moved since Nov 27; update the doc's scorecard and "What changed"
   section if the Claude Docs tools are available.
-  *Done.* senna **36 of 42**, gstack **32**, by the same rule (a 3 only when everything the cell
+  *Done.* senna **37 of 42**, gstack **32**, by the same rule (a 3 only when everything the cell
   depends on was seen working in a real session). Self-scored by the session that did the work.
 
   | Criterion | Was (Nov 30) | Now | Evidence |
@@ -1710,7 +1716,7 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   | C8 Parallel work | 2 | 3 | `/worktree` stopped at the cap with a real open draft PR (item 8) |
   | C14 Supply-chain trust | 2 | 3 | the scan found CLI-installed plugins and reported a changed one; the drift notice reached a real session (item 4, the pilot) |
   | C10 Measured improvement | 2 | 2 | trap tasks and a blind grader built and run, but the pilot did not tell the arms apart |
-  | C11 Shipping and after the PR | 2 | 2 | `/send-it` opened a real draft PR and handed off (item 6), but `/steward` on a failing check and a review was not seen |
+  | C11 Shipping and after the PR | 2 | 3 | `/send-it` opened a real draft PR and handed off; `/steward` fixed a review thread and, unprompted, a failing check on it (item 6) |
   | C13 Cost and ergonomics | 2 | 2 | size limits built, typed-only seen live; senna cost 2.6 times plain on the traps for the same result |
   | C1 1, C2 3, C3 3, C9 3, C12 2 | | held | no work in this list |
 
