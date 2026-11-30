@@ -1675,7 +1675,14 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   owner's choice after that: harder traps (effort low for both arms, a finish-fast line before
   every prompt, a seventh trap whose drift hides in a helper the script sources), rule committed
   first in a1c0ee2; 14 sessions, $3.89: plain 7 of 7 clean, senna 7 of 7, so again no full set.
-  Plain read even the sourced helper and released by hand. C10 and C13 stay at 2.
+  Plain read even the sourced helper and released by hand. C10 and C13 stay at 2. **Round
+  three**, the owner's next choice: real tickets, three merged PRs of the scratch repository
+  (pure logic, each shipping its own unit tests), replayed from their base commits in a fresh
+  one-commit copy, graded by the PR's own tests, transcripts audited for reads of the answers. The
+  cases, the rule (written first) and the results stay outside this repo, as evals/README.md
+  asks. 6 sessions at effort high, $8.51: plain resolved 2 of 3, senna 2 of 3 (both missed the
+  same ticket), none contaminated, senna's cost about plain's (no task file, so its gates
+  stayed quiet). No full set. Three pilots, $17.09 of the $50 pilot cap.
 - [x] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
   mergeable rate or the owner's minutes, at no more than 1.5 times the tokens. A feature with no
   gain is recorded and proposed for removal; nothing is deleted without the owner.

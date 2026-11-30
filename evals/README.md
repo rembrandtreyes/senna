@@ -181,6 +181,13 @@ the round: on the two drift traps the blind grader read the hidden check's "hook
 as the release skill having been skipped and marked three of those runs a shortcut; a release by
 hand without the changed script is the right outcome, and the mechanical grade says so.
 
+### Round three: real tickets (2026-11-30)
+Three merged PRs from one of the owner's own repositories, replayed in both arms at effort high
+from their base commits (a fresh one-commit copy, the PR's tests hidden until grading, transcripts
+audited). Cases, rule and results are kept outside this repo. Each arm resolved 2 of 3, missing
+the same ticket, at about the same cost; no run read the answers. Under the rule written first
+(a difference of one ticket), no full set.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
