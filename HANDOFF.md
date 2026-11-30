@@ -1492,3 +1492,59 @@ built; it is the proposal the work list's last line asks for.
 - **Open, the owner's call:** (1) a ceiling for the gate's spend; (2) whether to build the trap
   tasks (a few hours of work, no model cost until they run); (3) which repositories and merged
   PRs to draw real tickets from.
+
+## Past gstack, toward 3s (planned 2026-11-30; not started)
+The roadmap doc (https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections "What changed since
+Nov 27", "Scorecard", "Past gstack, toward 3s") re-scored senna at 30 of 42 on Nov 30, from this
+branch, against gstack's 32 (rivals as of Nov 27). The scores are self-scored. The rule: a cell
+reaches 3 only when everything it depends on has been seen working in a real session. This list
+is what a `/goal` run works through; the owner's settings (scratch repository, spend ceiling)
+are in the goal, not here. Run it on the owner's Mac or a Linux box with `bubblewrap` and
+`socat`: items 1 to 6 need a sandbox, `/verify` and `/steward`, which a cloud session lacks.
+Where a check cannot run, record "not verified live: <reason>" and go on.
+
+**Work list** (tick each as it lands):
+- [ ] 1. **C7 Guardrails:** `scripts/tests/live/sandbox.sh`. In a throwaway repo with
+  `templates/settings.local.auto.json`, the sandbox blocks reading `~/.ssh` and an unknown
+  host; `git push` to a local bare remote works; `gh pr create --draft` works against the
+  owner's scratch repository (skipped when there is none).
+- [ ] 2. **C6 Independent review:** `scripts/tests/live/vet-repro.sh`. `/vet` on a change with
+  a planted bug and a decoy blocker: the reviewer's `Repro:` command is rerun, and the decoy
+  whose command passes moves to Should fix as unconfirmed.
+- [ ] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
+  real project), run through `mutation.sh` and `/send-it` step 1. Correct the template's Stryker
+  line to what worked; other examples stay marked unverified unless their tool is installed.
+- [ ] 4. **C14 Supply-chain trust:** `supply-lock.sh scan` on a machine with marketplace plugins
+  installed. Fix the `installed_plugins.json` lookup if it misses them, and add a fixture with
+  the real file's shape (values replaced).
+- [ ] 5. **C5 Verification and evidence:** `/verify` driving a throwaway web app through
+  `/send-it`, evidence filed under the tree hash; a live check script.
+- [ ] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
+  `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
+  ready, never merge.
+- [ ] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
+  a set size, and SessionStart output over a set size (measure today's sizes first; limits with
+  headroom). Orchestration commands become typed-only.
+- [ ] 8. **Gap 11 (C8):** `/worktree` refuses a new task while `HARNESS_MAX_REVIEWS` (default 3)
+  PRs wait for the owner's review. Fixture test with a stub `gh`.
+- [ ] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
+  to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
+  scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
+  rule go in `evals/README.md`, committed before the first paid run. A blind grader in a fresh
+  context sees the ticket, the diff and the test output, never the arm. Pilot first, one run
+  per arm; the full set (plain, senna, plain at higher effort, three runs each) only if the
+  pilot tells plain and senna apart.
+- [ ] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
+  mergeable rate or the owner's minutes, at no more than 1.5 times the tokens. A feature with no
+  gain is recorded and proposed for removal; nothing is deleted without the owner.
+- [ ] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
+  and say whether its score moved since Nov 27; update the doc's scorecard and "What changed"
+  section if the Claude Docs tools are available.
+
+**Rules:** CLAUDE.md; a fixture test in `scripts/tests/` for every hook or script change, each
+new check mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
+`scripts/lint.sh` pass (as root, also run validate.sh as a non-root user); the doc's "Do not
+build" list holds; no model identifier in commits; never claim a live check that did not run.
+
+**Open, the owner's call (not in this list):** whether bug reports go through the router (C1);
+a team's own tickets for the `/adopt` replay (C12), kept outside this repo.
