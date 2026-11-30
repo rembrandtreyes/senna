@@ -2,6 +2,7 @@
 name: send-it
 description: Check, run, review, and open a draft PR for the current task, then hand it to /steward
 argument-hint: [optional notes for the PR]
+disable-model-invocation: true
 ---
 
 Send the current task (`.harness/current-task`) to review as a pull request. Notes: $ARGUMENTS

@@ -1522,9 +1522,24 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
 - [ ] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
   `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
   ready, never merge.
-- [ ] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
+- [x] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
   a set size, and SessionStart output over a set size (measure today's sizes first; limits with
   headroom). Orchestration commands become typed-only.
+  *Done (core 0.23.0).* `scripts/check-budget.sh`, run by validate.sh: SKILL.md at most 20,000
+  bytes (largest today 13,893, icm), descriptions at most 1,024 characters (the Agent Skills
+  limit; longest 922, icm), and each plugin's SessionStart at most 9,500 bytes for a project with
+  every section filled (45 records, a long task and handoff, learnings, 70 branch decisions,
+  specs, drift on twelve skills). Measuring found core printing **21,966 bytes** there, past the
+  10,000 characters Claude Code keeps of a hook's output; its task, handoff, learnings, drift and
+  team-skills sections now have byte caps as well as line caps, cut at a whole line with a note
+  saying where the rest is (records 3,000 → 2,400), and it prints 8,772. `/send-it`, `/worktree`
+  and `/retro` carry `disable-model-invocation: true` (listed in `scripts/typed-only-commands.txt`,
+  checked by check-budget.sh); `/breakdown` stays model-invocable because `/route` hands to it
+  after the user confirms. Tests: `scripts/tests/check-budget.sh` (9 checks: every limit at and one
+  over, folded and two-byte descriptions, the real tree), 6 new checks in
+  `core-session-start.sh`; each mutation-checked (disable a rule or a cap, the test fails).
+  **Verified live** (`scripts/tests/live/typed-only.sh`, Claude Code 2.1.332, headless): the Skill
+  tool refused `core:send-it` "due to disable-model-invocation" and started `core:vet`.
 - [ ] 8. **Gap 11 (C8):** `/worktree` refuses a new task while `HARNESS_MAX_REVIEWS` (default 3)
   PRs wait for the owner's review. Fixture test with a stub `gh`.
 - [ ] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added

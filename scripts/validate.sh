@@ -49,6 +49,11 @@ else
 $out"
 fi
 
+# Context budget (gap 12): skill size, description length, SessionStart output, typed-only
+# orchestration commands.
+out="$(bash scripts/check-budget.sh 2>&1)" || err "over the context budget (scripts/check-budget.sh):
+$out"
+
 # Script tests: each builds its own scratch repo and exits non-zero on failure.
 for t in scripts/tests/*.sh; do
   [ -f "$t" ] || continue

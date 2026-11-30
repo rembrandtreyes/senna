@@ -2,6 +2,7 @@
 name: retro
 description: Capture what this session taught us so the harness gets better over time, and retire rules the model no longer needs
 argument-hint: "[replay]"
+disable-model-invocation: true
 ---
 
 Run a short retro on this session. Input: $ARGUMENTS

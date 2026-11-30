@@ -116,9 +116,28 @@ printf '# D-000: %s\nStatus: accepted\n' "$e" > "$R/d-000-accents.md"
 out="$(run)"
 has "many records: all counted" "(.harness/records/: 51 accepted, 0 proposed)"
 has "many records: the rest are named" "more in .harness/records/"
-ok "many records: within the byte budget" 'n="$(printf "%s\n" "$out" | sed -n "/^## Decision records/,/^## [^D]/p" | grep "^- D-" | LC_ALL=C wc -c)"; [ "$n" -le 3000 ]'
+ok "many records: within the byte budget" 'n="$(printf "%s\n" "$out" | sed -n "/^## Decision records/,/^## [^D]/p" | grep "^- D-" | LC_ALL=C wc -c)"; [ "$n" -le 2400 ]'
 ok "many records: lines cut to 160 bytes" 'l="$(printf "%s\n" "$out" | grep "^- D-001: ")"; [ "$(printf "%s" "$l" | LC_ALL=C wc -c)" -eq 160 ] && [ "${l%...}" != "$l" ]'
 ok "a cut title keeps whole UTF-8 characters" 'l="$(printf "%s\n" "$out" | grep "^- D-000: ")"; printf "%s" "$l" | grep -q "^- D-000: éééé" && printf "%s\n" "$l" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1'
+
+# Byte caps (gap 12): a long task, handoff and learnings are cut at a whole line, with a note.
+rm -f "$R"/*.md
+L="$(i=0; while [ $i -lt 12 ]; do printf 'twelve words of filler '; i=$((i + 1)); done)"
+mkdir -p tasks; i=1; while [ $i -le 45 ]; do printf -- '- step %d %s\n' $i "$L" >> tasks/T-9-long.md; i=$((i + 1)); done
+echo tasks/T-9-long.md > .harness/current-task
+i=1; while [ $i -le 55 ]; do printf 'handoff %d %s\n' $i "$L" >> .harness/handoff.md; i=$((i + 1)); done
+i=1; while [ $i -le 25 ]; do printf -- '- learning %d %s\n' $i "$L" >> .harness/learnings.md; i=$((i + 1)); done
+mkdir -p "$HOME/.claude/harness"; i=1; while [ $i -le 15 ]; do printf -- '- global %d %s\n' $i "$L" >> "$HOME/.claude/harness/learnings.md"; i=$((i + 1)); done
+out="$(run)"
+sect() { printf '%s\n' "$out" | awk -v h="$1" 'index($0, h) == 1 { on = 1; next } /^## / { on = 0 } on'; }
+ok "long task: cut within 1,400 bytes, at a whole line" 's="$(sect "## Current task")"; [ "$(printf "%s\n" "$s" | grep "^- step" | LC_ALL=C wc -c)" -le 1400 ] && printf "%s\n" "$s" | grep "^- step" | tail -n 1 | grep "filler $" >/dev/null'
+ok "long task: says where the rest is" 'sect "## Current task" | grep -F "(cut here to keep the session start short; the rest is in tasks/T-9-long.md)" >/dev/null'
+ok "long handoff: cut within 1,600 bytes, with a note" 's="$(sect "## Last handoff")"; [ "$(printf "%s\n" "$s" | grep "^handoff" | LC_ALL=C wc -c)" -le 1600 ] && printf "%s\n" "$s" | grep -F "the rest is in .harness/handoff.md" >/dev/null'
+ok "long learnings: the newest kept, within 700 bytes" 's="$(sect "## Project learnings")"; [ "$(printf "%s\n" "$s" | grep "^- learning" | LC_ALL=C wc -c)" -le 700 ] && printf "%s\n" "$s" | grep "^- learning 25 " >/dev/null && printf "%s\n" "$s" | grep -F "(older lines are in .harness/learnings.md)" >/dev/null'
+ok "long global learnings: within 400 bytes" 's="$(sect "## Global learnings")"; [ "$(printf "%s\n" "$s" | grep "^- global" | LC_ALL=C wc -c)" -le 400 ] && printf "%s\n" "$s" | grep "^- global 15 " >/dev/null'
+: > .harness/learnings.md; printf -- '- short one\n' > .harness/learnings.md
+out="$(run)"
+ok "short learnings: no note" 'sect "## Project learnings" | grep -F "older lines" >/dev/null; [ $? -eq 1 ]'
 
 if [ "$fails" -gt 0 ]; then echo "core-session-start: $fails of $checks checks failed"; exit 1; fi
 echo "core-session-start: $checks checks passed"

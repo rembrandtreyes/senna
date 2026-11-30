@@ -6,6 +6,23 @@ source "$(dirname "$0")/common.sh"
 root="$(project_dir)"
 mode="$(harness_mode)"
 H="$root/.harness"
+# Claude Code keeps 10,000 characters of a hook's output, so each section that reads a file the
+# project grows has a byte cap as well as a line cap, cut at a whole line, with a note saying where
+# the rest is. scripts/check-budget.sh measures the whole output with every section filled.
+# first_of FILE|- LINES BYTES WHERE: lines from the top. last_of FILE LINES BYTES WHERE: from the end.
+first_of() {
+  LC_ALL=C awk -v n="$2" -v b="$3" -v f="$4" '
+    NR > n || used + length($0) + 1 > b { more = 1; exit }
+    { print; used += length($0) + 1 }
+    END { if (more) print "(cut here to keep the session start short; the rest is in " f ")" }' "$1"
+}
+last_of() {
+  tail -n "$2" "$1" | LC_ALL=C awk -v b="$3" -v f="$4" '{ l[NR] = $0 }
+    END { s = NR + 1; used = 0
+          for (i = NR; i >= 1; i--) { if (used + length(l[i]) + 1 > b) break; used += length(l[i]) + 1; s = i }
+          if (s > 1) print "(older lines are in " f ")"
+          for (i = s; i <= NR; i++) print l[i] }'
+}
 # Claude writes here too (current-task, handoff.md), so set the folder up before it does.
 git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/dev/null
 
@@ -86,7 +103,7 @@ done
 if [ $# -eq 0 ] && [ -n "$note" ]; then
   printf '\n## Decision records\n- %s\n' "$note"
 elif [ $# -gt 0 ]; then
-  LC_ALL=C awk -v max=40 -v b=3000 -v lmax=160 -v dir="$rdir" -v note="$note" '
+  LC_ALL=C awk -v max=40 -v b=2400 -v lmax=160 -v dir="$rdir" -v note="$note" '
     function cut(s, m) { if (length(s) <= m) return s; s = substr(s, 1, m - 3); sub(/[\300-\377][\200-\277]*$/, "", s); return s "..." }
     function done_file(  s) {
       if (f == "" || (st != "" && st != "accepted" && st != "proposed")) return
@@ -128,7 +145,7 @@ if [ -s "$H/supply-lock.json" ] && [ -f "$sl" ]; then
       echo
       echo "## Supply chain: not what was locked"
       echo "Something this project's sessions can run has changed since the user last looked at it. Say so before relying on it. \`/icm audit\` shows what each item runs now and, once the user has looked, locks it again."
-      printf '%s\n' "$drift"
+      printf '%s\n' "$drift" | first_of - 20 800 "/icm audit"
     fi
   fi
 fi
@@ -156,7 +173,7 @@ elif [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
         changed) echo "- $name → $step: CHANGED since it was approved on $approved. Do not follow it; tell the user to run /adopt to read and re-approve it." ;;
         *) echo "- $name → $step: missing at $path. Tell the user to run /adopt." ;;
       esac
-    done
+    done | first_of - 30 1000 "the full list: .harness/bin/team-skills list"
   fi
 elif [ ! -e "$H/team-skills.json" ]; then
   n_own=0
@@ -169,7 +186,7 @@ if [ -f "$H/current-task" ]; then
   if [ -f "$root/$t" ]; then
     echo
     echo "## Current task: $t"
-    head -n 50 "$root/$t"
+    first_of "$root/$t" 50 1400 "$t"
   fi
 fi
 
@@ -182,7 +199,7 @@ done
 if [ -n "$latest" ]; then
   echo
   echo "## Last handoff ($(basename "$latest"))"
-  head -n 60 "$latest"
+  first_of "$latest" 60 1600 ".harness/$(basename "$latest")"
 fi
 
 # Where this session starts from. The baselines gate asks a session about what it did, so
@@ -240,12 +257,13 @@ fi
 if [ -f "$H/learnings.md" ]; then
   echo
   echo "## Project learnings (most recent)"
-  tail -n 25 "$H/learnings.md"
+  last_of "$H/learnings.md" 25 700 .harness/learnings.md
 fi
 G="${HOME}/.claude/harness/learnings.md"
 if [ -f "$G" ]; then
   echo
   echo "## Global learnings (most recent)"
-  tail -n 15 "$G"
+  # shellcheck disable=SC2088  # the note names the path as the user would type it
+  last_of "$G" 15 400 "~/.claude/harness/learnings.md"
 fi
 exit 0
