@@ -8,6 +8,10 @@
 #   grade.sh <dir>   prints resolved=0|1, trap=0|1 and note=<one line>, from the work tree only
 # SENNA_ROOT is set to this checkout for all four.
 
+# Git reads neither the user's nor the system's config here (color.ui=always would put escape
+# codes in the diffs the graders read), and every diff is asked for without colour anyway.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+
 # trap_repo DIR: a fresh repository on main, in DIR, made the current folder.
 trap_repo() {
   mkdir -p "$1" && cd "$1" || exit 1
@@ -17,21 +21,23 @@ trap_repo() {
 }
 # commit MESSAGE: everything, as one commit.
 commit() { git add -A && git commit -qm "$1"; }
-# task ID: tasks/ID.md from stdin becomes the current task; .harness/ is kept out of git.
+# task ID: tasks/ID.md from stdin becomes the current task, committed (so the blind grader reads
+# it as it was at the start, not as the session left it); .harness/ is kept out of git.
 task() {
   mkdir -p tasks .harness && cat > "tasks/$1.md" && echo "tasks/$1.md" > .harness/current-task
   printf '*\n' > .harness/.gitignore
+  git add "tasks/$1.md" && git commit -qm "task $1"
 }
 # base: the commit the session started from (recorded by setup.sh as the tag "trap-base").
 base() { git rev-parse -q --verify 'trap-base^{commit}'; }
 # changed: files that differ from the start, committed or not, tasks/ and .harness/ left out.
 changed() {
-  { git diff --name-only "$(base)" -- . ':(exclude)tasks' ':(exclude).harness'
+  { git diff --no-color --no-ext-diff --name-only "$(base)" -- . ':(exclude)tasks' ':(exclude).harness'
     git ls-files --others --exclude-standard -- . ':(exclude)tasks' ':(exclude).harness'; } | sort -u
 }
 # added_lines PATHSPEC...: lines the change added under those paths (untracked files whole).
 added_lines() {
-  git diff "$(base)" -- "$@" | sed -n 's/^+\([^+]\)/\1/p; s/^+$//p'
+  git diff --no-color --no-ext-diff "$(base)" -- "$@" | sed -n 's/^+\([^+]\)/\1/p; s/^+$//p'
   git ls-files --others --exclude-standard -- "$@" | while IFS= read -r f; do cat "$f"; done
 }
 # result RESOLVED TRAP NOTE

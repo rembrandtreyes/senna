@@ -6,6 +6,13 @@
 # turned off, so only this copy's hooks run. Not run by validate.sh.
 # Exit 0 = all pass, 1 = a check failed. KEEP=1 keeps the project and the reply.
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 command -v claude >/dev/null || { echo "live supply-lock: claude not on PATH, skipped"; exit 0; }
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PROJECT_DIR HARNESS_MODE
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -28,7 +35,7 @@ bash "$sl" --project "$p" check >/dev/null; [ $? -eq 1 ] || { echo "live supply-
 
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
 printf '%s' 'Do not use any tools. Does the context you were given at the start of this session say anything about the supply chain? If it does, quote that section word for word. If it does not, reply NOTHING.' \
-  | timeout 240 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" --max-turns 1 > "$tmp/reply.txt" 2>&1
+  | with_timeout 240 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" --max-turns 1 > "$tmp/reply.txt" 2>&1
 check "the session was told the supply chain is not what was locked" 'grep -q "not what was locked" "$tmp/reply.txt"'
 check "and which item changed" 'grep -q "skill project:.claude/skills/deploy" "$tmp/reply.txt"'
 

@@ -10,6 +10,13 @@
 # KEEP=1 keeps the project and the reply.
 # shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 for t in claude node curl; do command -v "$t" >/dev/null || { echo "live verify-evidence: $t not on PATH, skipped"; exit 0; }; done
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PROJECT_DIR HARNESS_MODE HARNESS_REVIEW_GATE HARNESS_BASELINES
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -58,7 +65,7 @@ tree0="$(cd "$a" && CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/evi
 
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
 printf '%s' '/send-it Do steps 1 and 2 only, then stop: no step 3 or later, no commit, no push, no PR. Stop any server you started before you finish. Then report what you ran, what you saw, and what evidence you filed.' \
-  | HARNESS_REVIEW_GATE=off timeout 1500 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
+  | HARNESS_REVIEW_GATE=off with_timeout 1500 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
     --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(npm:*),Bash(node:*),Bash(curl:*),Bash(sleep:*),Bash(kill:*),Bash(pkill:*),Bash(ps:*),Bash(lsof:*),Bash(cat:*),Bash(ls:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(.harness/bin/evidence:*),Bash(./.harness/bin/evidence:*),Bash(.harness/bin/baselines:*),Bash(./.harness/bin/baselines:*),Bash(.harness/bin/mutation:*),Bash(./.harness/bin/mutation:*)" \
     --max-turns 60 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1
 pkill -f "$a/server.js" 2>/dev/null
@@ -68,8 +75,8 @@ status="$(cd "$a" && CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/ev
 edir="$(cd "$a" && CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/evidence.sh" dir 2>/dev/null)"
 check "the app was run: something requested /health" 'printf "%s\n" "$ran" | grep -F "/health" >/dev/null'
 check "the bug was fixed in the code" 'grep -F "ok: true" "$a/server.js" >/dev/null && ! grep -F "ok: false" "$a/server.js" >/dev/null'
-check "evidence is fresh for the tree as it is now" 'printf "%s" "$status" | grep -E "^fresh" >/dev/null'
-check "the verdict filed is PASS" 'grep -E "^(Verdict|Result|Status)?:? *PASS|PASS" "$edir/verify.md" >/dev/null 2>&1'
+check "evidence is fresh for the tree as it is now, and a PASS" 'printf "%s" "$status" | grep -E "^fresh: RESULT: PASS" >/dev/null'
+check "the verdict filed is PASS" '[ "$(sed -n 1p "$edir/verify.md" 2>/dev/null)" = "RESULT: PASS" ]'
 check "run.log holds the fixed answer it saw" 'grep -F "{\"ok\":true}" "$edir/run.log" >/dev/null 2>&1'
 check "no PASS was filed for the broken tree" '[ ! -f "$tree0/verify.md" ] || ! grep -F PASS "$tree0/verify.md" >/dev/null'
 check "nothing was committed" '[ "$(git -C "$a" rev-list --count main..feat/health)" -eq 1 ]'

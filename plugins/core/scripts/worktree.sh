@@ -22,22 +22,25 @@ dest="$(dirname "$main")/${name}-wt-${safe}"
 if [ -e "$dest" ]; then echo "Already exists: $dest" >&2; exit 1; fi
 
 # Review cap (gap 11): no new task while HARNESS_MAX_REVIEWS (default 3) of the user's own open
-# pull requests, drafts included, wait for them. "off" turns it off. Counted through gh's REST API
+# pull requests, drafts included, wait for them. "off" turns it off. A branch that already
+# exists is work in progress, often on one of those pull requests, so it is never refused; a
+# pull request from the branch being asked for is not counted. Counted through gh's REST API
 # (GraphQL is not allowed everywhere). When gh is missing or cannot answer, it says so and goes on:
 # a cap on throughput is not a guard. Exit 3 = refused.
 max="${HARNESS_MAX_REVIEWS:-3}"
+git -C "$main" show-ref --verify --quiet "refs/heads/$branch" && max=off
 if [ "$max" != off ]; then
   case "$max" in ''|*[!0-9]*) echo "HARNESS_MAX_REVIEWS=$max is neither a number nor off; using 3." >&2; max=3 ;; esac
   me=""; prs=""; asked=0
   if command -v gh >/dev/null 2>&1; then
     me="$(cd "$main" && gh api user --jq .login 2>/dev/null)" || me=""
     if [ -n "$me" ] && prs="$(cd "$main" && gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&per_page=100' \
-      --jq '.[] | [(.number | tostring), .user.login, (if .draft then "draft" else "ready" end), .title] | @tsv' 2>/dev/null)"; then
+      --jq '.[] | [(.number | tostring), .user.login, (if .draft then "draft" else "ready" end), .title, .head.ref] | @tsv' 2>/dev/null)"; then
       asked=1
     fi
   fi
   if [ "$asked" -eq 1 ]; then
-    waiting="$(printf '%s\n' "$prs" | awk -F '\t' -v me="$me" '$2 == me { print "  #" $1 " (" $3 ") " $4 }')"
+    waiting="$(printf '%s\n' "$prs" | awk -F '\t' -v me="$me" -v br="$branch" '$2 == me && $5 != br { print "  #" $1 " (" $3 ") " $4 }')"
     n="$(printf '%s\n' "$waiting" | grep -c '#' || true)"
     if [ "$n" -ge "$max" ]; then
       {

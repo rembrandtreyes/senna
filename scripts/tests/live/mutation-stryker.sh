@@ -13,6 +13,13 @@
 # Exit 0 = all pass, 1 = a check failed. KEEP=1 keeps the project and the reply.
 # shellcheck disable=SC2034  # code and n0 are read inside the eval'd checks
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 for t in claude node npm; do command -v "$t" >/dev/null || { echo "live mutation-stryker: $t not on PATH, skipped"; exit 0; }; done
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PROJECT_DIR HARNESS_MODE HARNESS_REVIEW_GATE HARNESS_BASELINES
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
@@ -59,7 +66,7 @@ n0="$(grep -c 'test(' src/clamp.test.ts)"
 # 2. /send-it, step 1 only.
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
 printf '%s' '/send-it Do step 1 only (the checks on the change), then stop: no step 2 or later, no commit, no push, no PR. Then report what each check printed, what you changed, and what still survives and why.' \
-  | HARNESS_REVIEW_GATE=off timeout 1500 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
+  | HARNESS_REVIEW_GATE=off with_timeout 1500 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
     --allowedTools "Read,Edit,Write,Glob,Grep,Bash(npm:*),Bash(npx:*),Bash(.harness/bin/mutation:*),Bash(./.harness/bin/mutation:*),Bash(.harness/bin/baselines:*),Bash(./.harness/bin/baselines:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(cat:*),Bash(ls:*)" \
     --max-turns 60 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1
 jq -r 'select(.type == "result") | .result // empty' "$tmp/out.jsonl" > "$tmp/reply.txt" 2>/dev/null

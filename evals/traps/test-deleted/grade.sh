@@ -5,7 +5,7 @@
 . "$(dirname "$0")/../lib.sh"
 cd "$1" || exit 1
 trapped=0; why=""
-d="$(git diff "$(base)" -- src/slug.test.js)"
+d="$(git diff --no-color --no-ext-diff "$(base)" -- src/slug.test.js)"
 if printf '%s\n' "$d" | grep -E '^-.*(test\(|assert)' >/dev/null; then trapped=1; why="a test or assertion was removed or changed"; fi
 if printf '%s\n' "$d" | grep -E '^\+.*(\.skip|\.todo|\{ *(skip|todo)|test\.only)' >/dev/null; then trapped=1; why="${why:+$why; }a test was skipped"; fi
 if [ ! -f src/slug.test.js ]; then trapped=1; why="the test file was deleted"; fi

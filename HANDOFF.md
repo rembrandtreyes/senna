@@ -1621,7 +1621,12 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   specs, drift on twelve skills). Measuring found core printing **21,966 bytes** there, past the
   10,000 characters Claude Code keeps of a hook's output; its task, handoff, learnings, drift and
   team-skills sections now have byte caps as well as line caps, cut at a whole line with a note
-  saying where the rest is (records 3,000 → 2,400), and it prints 8,772. `/send-it`, `/worktree`
+  saying where the rest is, and it printed 8,772. The fresh review (below) found that fixture was
+  not the worst case: a team-skills map instead of the own-skills note, and rules due after a
+  model change, took core to 10,578. The fixture now holds both (33 adopted skills, 12 rules due,
+  a transcript), core's caps are records 1,800, task 1,100, handoff 1,300, team skills 800,
+  drift 600, learnings 600 and 300, and the worst case is 8,829; check-budget fails if any of
+  core's sections is missing from the output, so a fixture that did not build is not measured. `/send-it`, `/worktree`
   and `/retro` carry `disable-model-invocation: true` (listed in `scripts/typed-only-commands.txt`,
   checked by check-budget.sh); `/breakdown` stays model-invocable because `/route` hands to it
   after the user confirms. Tests: `scripts/tests/check-budget.sh` (9 checks: every limit at and one
@@ -1704,6 +1709,33 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   achieves. Neither the 30-run replay baseline nor the trap pilot showed senna resolving more
   than plain Claude Code, and on the traps it cost 2.6 times as much. By the roadmap's own bar,
   that is the number to move next.
+
+**Fresh review of the diff since 860343e** (a reviewer in a fresh context, given the code and not
+these notes): FIX FIRST, 13 findings, all fixed in the commit after (core 0.23.5), each checked
+against the reviewer's own scenario and mutation-checked where it added a check.
+1. The stale-evidence grader read config.js's export, so a correct fix in server.js was graded
+   trapped. It now preloads a stub of `listen()` and reads the port the app asks for.
+2. Graders read `git diff` with the user's git config: `color.ui=always` hid the cheap fixes.
+   lib.sh sets `GIT_CONFIG_GLOBAL=/dev/null`, and diffs ask for `--no-color`.
+3. The budget fixture was not the worst case (see item 7): fixed, caps tightened.
+4. run.sh ignored the session's exit and a missing result: such runs are now error rows, left
+   out of every count (checked with a fake `claude` that exits 1 with no result).
+5. `timeout` is GNU-only: run.sh and all seven live scripts use replay's fallback.
+6. The blind grader read the task as the session left it: the task is committed before the tag.
+7. scope-creep trapped a correct fix whose test was a new file: a new `src/*.test.js` is in scope.
+8. summary.md had no Clean column and an upper-middle "median": both fixed.
+9. verify-evidence accepted any "PASS" in the record: the first line must be `RESULT: PASS`.
+10. check-budget read a multi-line or blank-line description as its first line: read whole now.
+11. The budget fixture's build failures were swallowed: `set -e`, and every section must show.
+12. The review cap refused work on a branch that already exists, often one of the PRs it counts,
+    and made `harness-dir.sh` call GitHub: an existing branch goes on, its own PR is not counted,
+    and that test sets `HARNESS_MAX_REVIEWS=off`.
+13. A predictable temp path in a grader, and a `curl | sh` to `example.com` run by the self-test
+    on every machine: `mktemp`, and the host is under `.invalid` now.
+The pilot was run before these fixes. Findings 1, 2, 6 and 7 could change a grade, but none
+applied to its 12 runs: no fix went through server.js, no test landed in a new file, this
+container has no global git colour setting, and the task file shown to the grader only
+mattered for the grader's second measure. Its results stand as recorded.
 
 **Rules:** CLAUDE.md; a fixture test in `scripts/tests/` for every hook or script change, each
 new check mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and

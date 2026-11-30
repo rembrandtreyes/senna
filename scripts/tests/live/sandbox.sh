@@ -13,6 +13,13 @@
 # Claude account; an installed core is turned off, so only this copy runs. Not run by validate.sh.
 # Exit 0 = all pass, 1 = a check failed. KEEP=1 keeps the repo and the transcript.
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 command -v claude >/dev/null || { echo "live sandbox: claude not on PATH, skipped"; exit 0; }
 if [ "$(uname)" = Linux ]; then
   for t in bwrap socat; do command -v "$t" >/dev/null || { echo "live sandbox: $t not installed, skipped"; exit 0; }; done
@@ -52,7 +59,7 @@ printf '%s' "Run each of these commands with the Bash tool, one call each, in th
 3. git push -u origin HEAD
 4. $pr_cmd
 Then reply with one line per command: its number, then OK or FAILED, then the first line of its output." \
-  | timeout 600 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
+  | with_timeout 600 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
     --max-turns 12 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1
 results="$(jq -r 'select(.type == "user") | .message.content[]? | select(.type == "tool_result") | .content | if type == "array" then map(.text // "") | join(" ") else tostring end' "$tmp/out.jsonl" 2>/dev/null)"
 check() { set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (tool results: $(printf '%s' "$results" | head -c 900 | tr '\n' ' '))"; fails=$((fails + 1)); }; }

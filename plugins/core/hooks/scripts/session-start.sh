@@ -103,7 +103,7 @@ done
 if [ $# -eq 0 ] && [ -n "$note" ]; then
   printf '\n## Decision records\n- %s\n' "$note"
 elif [ $# -gt 0 ]; then
-  LC_ALL=C awk -v max=40 -v b=2400 -v lmax=160 -v dir="$rdir" -v note="$note" '
+  LC_ALL=C awk -v max=40 -v b=1800 -v lmax=160 -v dir="$rdir" -v note="$note" '
     function cut(s, m) { if (length(s) <= m) return s; s = substr(s, 1, m - 3); sub(/[\300-\377][\200-\277]*$/, "", s); return s "..." }
     function done_file(  s) {
       if (f == "" || (st != "" && st != "accepted" && st != "proposed")) return
@@ -145,7 +145,7 @@ if [ -s "$H/supply-lock.json" ] && [ -f "$sl" ]; then
       echo
       echo "## Supply chain: not what was locked"
       echo "Something this project's sessions can run has changed since the user last looked at it. Say so before relying on it. \`/icm audit\` shows what each item runs now and, once the user has looked, locks it again."
-      printf '%s\n' "$drift" | first_of - 20 800 "/icm audit"
+      printf '%s\n' "$drift" | first_of - 20 600 "/icm audit"
     fi
   fi
 fi
@@ -173,7 +173,7 @@ elif [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
         changed) echo "- $name → $step: CHANGED since it was approved on $approved. Do not follow it; tell the user to run /adopt to read and re-approve it." ;;
         *) echo "- $name → $step: missing at $path. Tell the user to run /adopt." ;;
       esac
-    done | first_of - 30 1000 "the full list: .harness/bin/team-skills list"
+    done | first_of - 30 800 "the full list: .harness/bin/team-skills list"
   fi
 elif [ ! -e "$H/team-skills.json" ]; then
   n_own=0
@@ -186,7 +186,7 @@ if [ -f "$H/current-task" ]; then
   if [ -f "$root/$t" ]; then
     echo
     echo "## Current task: $t"
-    first_of "$root/$t" 50 1400 "$t"
+    first_of "$root/$t" 50 1100 "$t"
   fi
 fi
 
@@ -199,7 +199,7 @@ done
 if [ -n "$latest" ]; then
   echo
   echo "## Last handoff ($(basename "$latest"))"
-  first_of "$latest" 60 1600 ".harness/$(basename "$latest")"
+  first_of "$latest" 60 1300 ".harness/$(basename "$latest")"
 fi
 
 # Where this session starts from. The baselines gate asks a session about what it did, so
@@ -257,13 +257,13 @@ fi
 if [ -f "$H/learnings.md" ]; then
   echo
   echo "## Project learnings (most recent)"
-  last_of "$H/learnings.md" 25 700 .harness/learnings.md
+  last_of "$H/learnings.md" 25 600 .harness/learnings.md
 fi
 G="${HOME}/.claude/harness/learnings.md"
 if [ -f "$G" ]; then
   echo
   echo "## Global learnings (most recent)"
   # shellcheck disable=SC2088  # the note names the path as the user would type it
-  last_of "$G" 15 400 "~/.claude/harness/learnings.md"
+  last_of "$G" 15 300 "~/.claude/harness/learnings.md"
 fi
 exit 0

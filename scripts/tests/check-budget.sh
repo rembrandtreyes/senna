@@ -44,6 +44,15 @@ ok "over: a folded description is joined and counted" 'printf "%s" "$out" | grep
 ok "over: SessionStart one byte over is named" 'printf "%s" "$out" | grep -F "start.sh prints 9501 bytes" >/dev/null'
 ok "over: a typed-only command without the key is named" 'printf "%s" "$out" | grep -F "plugins/x/commands/orch.md is orchestration" >/dev/null'
 
+# Descriptions in the other shapes YAML allows are read whole: a plain value continued on
+# indented lines, and a folded block with a blank line in it.
+mkdir -p "$tmp/shapes/plugins/y/agents"
+printf -- '---\nname: plain\ndescription: %s\n  %s\ntools: Read\n---\nbody\n' "$(rep 600 d)" "$(rep 600 d)" > "$tmp/shapes/plugins/y/agents/plain.md"
+printf -- '---\nname: blank\ndescription: >\n  %s\n\n  %s\n---\nbody\n' "$(rep 600 e)" "$(rep 600 e)" > "$tmp/shapes/plugins/y/agents/blank.md"
+out="$(bash "$cb" "$tmp/shapes" 2>&1)"; code=$?
+ok "a plain description on two lines is measured whole" 'printf "%s" "$out" | grep -F "plugins/y/agents/plain.md has a 1201-character description" >/dev/null'
+ok "a folded description with a blank line is measured whole" 'printf "%s" "$out" | grep -F "plugins/y/agents/blank.md has a 1201-character description" >/dev/null'
+
 printf 'x/commands/gone\n' >> "$tmp/at/scripts/typed-only-commands.txt"
 out="$(bash "$cb" "$tmp/at" 2>&1)"; code=$?
 ok "a typed-only entry with no file fails" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -F "plugins/x/commands/gone.md does not exist" >/dev/null'

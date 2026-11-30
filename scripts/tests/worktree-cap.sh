@@ -15,7 +15,8 @@ fails=0; checks=0
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (exit $code; output: $(printf '%s' "$out" | head -c 500 | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 
 # Stub gh: `api user` prints $STUB_LOGIN; the pulls call prints $STUB_PRS, a file of
-# "number<TAB>login<TAB>draft|ready<TAB>title" lines as --jq would. STUB_FAIL=1 fails every call.
+# "number<TAB>login<TAB>draft|ready<TAB>title<TAB>head branch" lines as --jq would. STUB_FAIL=1
+# fails every call.
 mkdir -p "$tmp/bin"
 cat > "$tmp/bin/gh" <<'EOF'
 #!/usr/bin/env bash
@@ -32,7 +33,7 @@ export STUB_LOG="$tmp/gh.log" STUB_LOGIN=owner STUB_PRS="$tmp/prs.tsv"
 
 r="$tmp/app"; mkdir -p "$r" && cd "$r" && git init -q && git symbolic-ref HEAD refs/heads/main &&
   git config user.email t@example.com && git config user.name t && echo x > a && git add a && git commit -qm init || exit 1
-pr() { printf '%s\t%s\t%s\t%s\n' "$@"; }
+pr() { printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "$3" "$4" "${5:-br-$1}"; }
 run() { out="$(PATH="$tmp/bin:$PATH" bash "$wt" "$1" 2>&1)"; code=$?; }
 made() { [ -d "$tmp/app-wt-$1" ]; }
 
@@ -66,6 +67,15 @@ old_ifs="$IFS"; IFS=:; for d in $PATH; do IFS="$old_ifs"
 done; IFS="$old_ifs"
 out="$(PATH="$nogh" "$(command -v bash)" "$wt" feat-h 2>&1)"; code=$?
 ok "no gh at all: goes on, and says so" '[ "$code" -eq 0 ] && made feat-h && printf "%s" "$out" | grep -F "was not checked" >/dev/null'
+
+# The cap is for new work: an existing branch goes on, and a PR from the branch asked for is not counted.
+git -C "$r" branch feat-existing
+{ pr 11 owner ready "A"; pr 12 owner draft "B"; pr 14 owner draft "C"; } > "$STUB_PRS"
+run feat-existing
+ok "three waiting, but the branch already exists: goes on" '[ "$code" -eq 0 ] && made feat-existing'
+{ pr 11 owner ready "A"; pr 12 owner draft "B"; pr 15 owner draft "Its own" feat-own; } > "$STUB_PRS"
+run feat-own
+ok "three waiting, one of them from the branch asked for: that one is not counted" '[ "$code" -eq 0 ] && made feat-own'
 
 : > "$STUB_PRS"; run feat-i
 ok "nothing waiting: allowed, nothing said about the cap" '[ "$code" -eq 0 ] && made feat-i && ! printf "%s" "$out" | grep -F "HARNESS_MAX_REVIEWS" >/dev/null'

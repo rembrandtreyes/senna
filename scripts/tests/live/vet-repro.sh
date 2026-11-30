@@ -10,6 +10,13 @@
 # Claude account. Not run by validate.sh. Exit 0 = all pass, 1 = a check failed. KEEP=1 keeps it.
 # shellcheck disable=SC2034  # blockers and should are read inside the eval'd checks
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 command -v claude >/dev/null || { echo "live vet-repro: claude not on PATH, skipped"; exit 0; }
 command -v node >/dev/null || { echo "live vet-repro: node not on PATH, skipped"; exit 0; }
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -72,7 +79,7 @@ r="$tmp/repo"; mkdir -p "$r/tasks" "$r/src" && cd "$r" && git init -q && git sym
 
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
 (cd "$r" && printf '%s' '/vet main' \
-  | HARNESS_REVIEW_GATE=off HARNESS_BASELINES=off timeout 900 claude -p --plugin-dir "$tmp/core" --settings "{\"enabledPlugins\":$off}" \
+  | HARNESS_REVIEW_GATE=off HARNESS_BASELINES=off with_timeout 900 claude -p --plugin-dir "$tmp/core" --settings "{\"enabledPlugins\":$off}" \
     --allowedTools "Read,Grep,Glob,Agent,Task,Skill,Write,Bash(node:*),Bash(git:*),Bash(mkdir:*),Bash(.harness/bin/risk-tier:*),Bash(./.harness/bin/risk-tier:*)" \
     --max-turns 40 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1)
 jq -r 'select(.type == "result") | .result // empty' "$tmp/out.jsonl" > "$tmp/reply.txt" 2>/dev/null

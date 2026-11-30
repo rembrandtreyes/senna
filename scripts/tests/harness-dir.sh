@@ -84,7 +84,7 @@ ok "decision-log alone: decisions out of git" 'clean "$r5"'
 # worktree.sh: the new worktree's state is out of git, and the shared exclude file is untouched.
 r6="$tmp/wt/main"; repo "$r6"
 ex="$r6/.git/info/exclude"; before="$(cat "$ex" 2>/dev/null)"
-(cd "$r6" && HARNESS_WT_NO_INSTALL=1 "$sh_bin" "$plugins/core/scripts/worktree.sh" feat/x >/dev/null 2>&1)
+(cd "$r6" && HARNESS_WT_NO_INSTALL=1 HARNESS_MAX_REVIEWS=off "$sh_bin" "$plugins/core/scripts/worktree.sh" feat/x >/dev/null 2>&1)
 w="$tmp/wt/main-wt-feat-x"
 ok "worktree: ports and mode written" '[ -f "$w/.harness/ports.env" ] && [ "$(cat "$w/.harness/mode")" = parallel ]'
 ok "worktree: nothing in git status" 'clean "$w"'

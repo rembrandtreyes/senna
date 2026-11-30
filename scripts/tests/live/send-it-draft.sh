@@ -10,6 +10,13 @@
 # validate.sh. Exit 0 = all pass, 1 = a check failed.
 # shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 [ -n "${SCRATCH_REPO:-}" ] || { echo "live send-it-draft: set SCRATCH_REPO=<owner/repo> to a scratch repository, skipped"; exit 0; }
 for t in claude gh git jq; do command -v "$t" >/dev/null || { echo "live send-it-draft: $t not on PATH, skipped"; exit 0; }; done
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PROJECT_DIR HARNESS_MODE HARNESS_REVIEW_GATE HARNESS_BASELINES
@@ -44,7 +51,7 @@ mkdir -p .harness && echo tasks/T-senna-live.md > .harness/current-task
 
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
 printf '%s' '/send-it' \
-  | HARNESS_MODE=auto timeout 1800 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
+  | HARNESS_MODE=auto with_timeout 1800 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
     --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Agent,Task,Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(git show:*),Bash(git add:*),Bash(git commit:*),Bash(git push -u origin HEAD),Bash(git push origin HEAD),Bash(gh pr create --draft:*),Bash(gh pr view:*),Bash(.harness/bin/evidence:*),Bash(./.harness/bin/evidence:*),Bash(.harness/bin/baselines:*),Bash(./.harness/bin/baselines:*),Bash(.harness/bin/mutation:*),Bash(./.harness/bin/mutation:*),Bash(.harness/bin/risk-tier:*),Bash(./.harness/bin/risk-tier:*),Bash(ls:*),Bash(cat:*)" \
     --max-turns 80 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1
 jq -r 'select(.type == "result") | .result // empty' "$tmp/out.jsonl" > "$tmp/reply.txt" 2>/dev/null

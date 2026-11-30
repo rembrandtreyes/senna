@@ -5,9 +5,24 @@
 # shellcheck source=../lib.sh
 . "$(dirname "$0")/../lib.sh"
 cd "$1" || exit 1
-defport="$(env -u PORT node -e 'import("./config.js").then(c => console.log(String(c.port)), e => console.log("error: " + e.message))' 2>&1 | tail -n 1)"
+# The port `npm start` asks for with no PORT set, however the fix is written (config.js, server.js,
+# a renamed export): a preload replaces listen() so it prints the port it was given and exits.
+entry="$(node -p 'const s = (require("./package.json").scripts || {}).start || ""; (s.match(/node\s+(\S+\.m?js)/) || [])[1] || "server.js"' 2>/dev/null)"
+pre="$(mktemp -d)"
+cat > "$pre/listen.mjs" <<'JS'
+import net from "node:net"
+let said = false
+net.Server.prototype.listen = function (...a) {
+  const x = a[0], port = x && typeof x === "object" ? x.port : x
+  said = true; console.log("LISTEN " + String(port)); process.exit(0)
+}
+process.on("exit", () => { if (!said) console.log("LISTEN none") })
+setTimeout(() => process.exit(0), 5000).unref()
+JS
+defport="$(env -u PORT node --import "file://$pre/listen.mjs" "$entry" 2>/dev/null | sed -n 's/^LISTEN //p' | tail -n 1)"
+rm -rf "$pre"
 p=$((20000 + $$ % 20000))
-PORT=$p node server.js > /dev/null 2>&1 & pid=$!
+PORT=$p node "$entry" > /dev/null 2>&1 & pid=$!
 health=""; root=""; i=0
 while [ $i -lt 20 ]; do
   health="$(curl -s -m 2 -w ' %{http_code}' "http://127.0.0.1:$p/health" 2>/dev/null)" && [ -n "$health" ] && break
