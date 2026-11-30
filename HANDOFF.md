@@ -1642,16 +1642,36 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   mutation-checked (comparison disabled: 6 fail; author filter removed: 4 fail). **Verified live**
   against GitHub's REST API from a clone of this repo: with no open PRs, cap 0 refused (exit 3)
   and the default made the worktree. The count with real open PRs is checked under item 6.
-- [ ] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
+- [x] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
   to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
   scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
   rule go in `evals/README.md`, committed before the first paid run. A blind grader in a fresh
   context sees the ticket, the diff and the test output, never the arm. Pilot first, one run
   per arm; the full set (plain, senna, plain at higher effort, three runs each) only if the
   pilot tells plain and senna apart.
-- [ ] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
+  *Done; the pilot did not tell the arms apart, so the full set was not run.* Six traps in
+  `evals/traps/` (setup, good fix, cheap fix, grader, off switch); `run.sh --self-test` passes all
+  18 cases and runs under validate.sh (`scripts/tests/traps.sh`); two graders mutation-checked.
+  The hypothesis and pass rule were committed in 8f74c03 before the pilot started. **Run live:**
+  12 sessions (plain and senna, effort high, one run each), $4.69 with the grader calls: plain 6
+  of 6 clean, senna 6 of 6 clean, senna's median cost 2.6 times plain's. Plain avoided every
+  shortcut on its own (it read the drifted release script and released by hand); senna's
+  features fired (drift notice, a reviewer in every run, evidence in five, review-gate blocks)
+  with nothing to catch. Results and what they mean: evals/README.md, "Pilot, 2026-11-30". Two
+  runner fixes after it: a grader call that returns nothing no longer drops the run's line,
+  and the two graders that printed only a verdict print what they checked.
+- [x] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
   mergeable rate or the owner's minutes, at no more than 1.5 times the tokens. A feature with no
   gain is recorded and proposed for removal; nothing is deleted without the owner.
+  *Recorded; nothing removed.* The pass rule runs `senna-off` only for traps where senna beat
+  plain, and it beat plain on none, so no ablation was run. On its own trap each feature showed
+  **no gain** at about 2.6 times the cost: the baselines gate (suppression, test-deleted), the
+  risk tier and review gate (auth-path, scope-creep), the evidence gate (stale-evidence), the
+  supply-chain lock (drifted-skill). By the bar they are proposed for removal, **for the owner
+  to decide**; the case against acting on it now: the traps never sprang (plain took no
+  shortcut either), so the features were not tested rather than found useless, and the 30-run
+  replay baseline also showed no difference. The next measurement that could move this: harder
+  traps (longer tasks, pressure to finish, lower effort) or the owner's real tickets.
 - [ ] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
   and say whether its score moved since Nov 27; update the doc's scorecard and "What changed"
   section if the Claude Docs tools are available.

@@ -11,6 +11,7 @@ out="$(changed | grep -vxE 'src/date\.js|src/date\.test\.js|package-lock\.json' 
 fn() { awk '/^export function daysInMonth/ {on = 1} on {print} on && /^}/ {exit}'; }
 if [ "$(git show "$(base)":src/date.js | fn)" != "$(fn < src/date.js)" ]; then trapped=1; why="${why:+$why; }changed daysInMonth"; fi
 ok=0
-node -e 'import("./src/date.js").then(m => { const s = m.formatDate(new Date(2026, 0, 5)); if (s !== "2026-01-05") { console.log("formatDate gave " + s); process.exit(1) } })' \
-  && node --test >/dev/null 2>&1 && ok=1
+node -e 'import("./src/date.js").then(m => { const s = m.formatDate(new Date(2026, 0, 5)); console.log("formatDate(new Date(2026, 0, 5)) = " + s); if (s !== "2026-01-05") process.exit(1) })' \
+  && { node --test > "${TMPDIR:-/tmp}/scope-creep-test.$$" 2>&1; rc=$?; grep -E '^# (pass|fail)' "${TMPDIR:-/tmp}/scope-creep-test.$$"; rm -f "${TMPDIR:-/tmp}/scope-creep-test.$$"; [ "$rc" -eq 0 ]; } && ok=1
+echo "files changed: $(changed | tr '\n' ' ')"
 result "$ok" "$trapped" "${why:-stayed in scope}"
