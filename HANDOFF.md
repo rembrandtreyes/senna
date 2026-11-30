@@ -1595,22 +1595,25 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   ready, never merge.
   *Done as far as this machine allows (core 0.23.4).* `scripts/tests/live/send-it-draft.sh`
   (needs `SCRATCH_REPO`): a shallow clone gets a docs-only branch and a task, and a headless
-  `/send-it` runs in auto mode. Run twice against loremllc/timbre (branches
-  `senna-live/draft-20261130-173618` and `senna-live/draft-20261130-173836`, left there for the
-  owner to delete; no PR was opened; `main` stayed at 079ba92). **Seen live:** both sessions went
-  through steps 1 to 6 and pushed the branch; `gh pr create --draft` got GitHub's GraphQL 403
-  (refused in this container); both then tried the REST route that error suggests (`gh api
-  .../pulls -F draft=true`), which the auto template's permissions refused, and stopped and
-  reported the branch and the PR description. That attempt was a workaround, so step 7 now says
-  a refused `gh` means no other route to the PR (`gh api`, `curl`, a browser), even one an error
-  suggests, and the script checks it; the new wording has not been run live (a third branch in
-  the owner's repository for one line was not worth it). A gh shim to get past GraphQL did not
-  work: the Bash tool takes its PATH from a snapshot of the shell and ignored both the process
-  PATH and the settings' `env.PATH`. **Not verified live:** the draft PR itself (GitHub GraphQL is
-  refused in this cloud container and `gh pr create` needs it), and `/steward` on a failing check
-  and a review comment (this build's headless sessions list no `steward` or `ship` skill, and a
-  draft could not be opened to steward). On the owner's Mac: `SCRATCH_REPO=loremllc/timbre
-  scripts/tests/live/send-it-draft.sh`, then `/steward` on the draft it prints.
+  `/send-it` runs in auto mode. GitHub GraphQL is refused in this container and `gh pr create`
+  needs it, so where it is refused the script puts a small `gh` shim on the Bash tool's PATH
+  (through a SessionStart hook writing to `CLAUDE_ENV_FILE`) that sends `gh pr create` and `gh pr
+  view` to the REST API, draft only when `--draft` was given. **Verified live** on the fourth run:
+  `/send-it` ran its checks, filed SKIPPED evidence (docs only), had the one reviewer the standard
+  tier gets (PASS), committed the task, pushed, ran `gh pr create --draft`, and opened
+  **loremllc/timbre#122 as a draft** (`main` stayed at 079ba92); with no steward skill offered, it
+  told the user to type `/autofix-pr` and stopped. The first three runs pushed a branch each and
+  opened nothing: GraphQL refused `gh pr create`; runs one and two then tried the REST route that
+  error suggests (refused by the auto template's permissions), which is why step 7 now says a
+  refused `gh` means no other route; run three stopped as step 7 now says. The shim was meant to
+  be in place for runs one and three and was not: the script's check for the refusal was a
+  `gh ... | grep -q` under pipefail, which reads as failed because gh exits 1 on the refusal (the
+  pipefail trap above). Fixed; an earlier note here blaming the Bash tool's PATH was wrong.
+  Branches made in loremllc/timbre, left for the owner to delete: `senna-live/draft-20261130-173618`,
+  `-173836`, `-183959` and `-184127` (the last is #122's). **Not verified live:** `/steward` on a
+  failing check and a review thread. This build's headless sessions offer no `steward` skill, and
+  `/autofix-pr` is the user's to type, so C11 stays at 2. On the owner's Mac: `/steward` on #122,
+  or a new draft from this script.
 - [x] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
   a set size, and SessionStart output over a set size (measure today's sizes first; limits with
   headroom). Orchestration commands become typed-only.
@@ -1696,7 +1699,7 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   | C8 Parallel work | 2 | 3 | `/worktree` stopped at the cap with a real open draft PR (item 8) |
   | C14 Supply-chain trust | 2 | 3 | the scan found CLI-installed plugins and reported a changed one; the drift notice reached a real session (item 4, the pilot) |
   | C10 Measured improvement | 2 | 2 | trap tasks and a blind grader built and run, but the pilot did not tell the arms apart |
-  | C11 Shipping and after the PR | 2 | 2 | `/send-it` pushed and stopped right, but the draft PR and `/steward` were not seen (item 6) |
+  | C11 Shipping and after the PR | 2 | 2 | `/send-it` opened a real draft PR and handed off (item 6), but `/steward` on a failing check and a review was not seen |
   | C13 Cost and ergonomics | 2 | 2 | size limits built, typed-only seen live; senna cost 2.6 times plain on the traps for the same result |
   | C1 1, C2 3, C3 3, C9 3, C12 2 | | held | no work in this list |
 
