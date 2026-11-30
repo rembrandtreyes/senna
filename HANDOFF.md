@@ -1359,12 +1359,12 @@ test on a 4,000-commit history that fails on the old line (mutation-checked both
 same shape in `rules.sh due` and `team-skills-gate.sh` (short inputs, so no failure seen)
 reads to the end now too. `baselines.sh` tests: 178 checks. core 0.21.2.
 
-Not fixed here, because it is another plugin and older than phase 3: lang-rust's
-`on-stop.sh` has the same pipe into `grep -q` when it looks for a `#[test]` in a changed
-file. A new Rust file larger than a pipe holds (about 64 KB) with a test near the top is
-read as having no test (50 of 50 runs here on a 178 KB file), so the one-time "source changed
-with no test" ask fires when it should not. It needs the same one-word change and a fixture
-test with a stub `cargo`.
+lang-rust's `on-stop.sh` had the same pipe into `grep -q` when it looked for a `#[test]` in a
+changed file. A new Rust file larger than a pipe holds (about 64 KB) with a test near the top
+was read as having no test (50 of 50 runs here on a 178 KB file), so the one-time "source
+changed with no test" ask fired when it should not. Fixed on main in rembrandtreyes/senna#10
+(`e81b6b0`) with the same change and `scripts/tests/lang-rust-stop.sh` (a stub `cargo`, ~320 KB
+file and diff fixtures), and merged into this branch; lang-rust 0.2.11.
 
 **Third fresh-context review, of `db1a8ce..6a24eeb` (2026-11-29).** Verdict: FIX FIRST, three
 blockers and five should-fix findings, each with a script that showed it. All three blockers
