@@ -21,6 +21,37 @@ dest="$(dirname "$main")/${name}-wt-${safe}"
 
 if [ -e "$dest" ]; then echo "Already exists: $dest" >&2; exit 1; fi
 
+# Review cap (gap 11): no new task while HARNESS_MAX_REVIEWS (default 3) of the user's own open
+# pull requests, drafts included, wait for them. "off" turns it off. Counted through gh's REST API
+# (GraphQL is not allowed everywhere). When gh is missing or cannot answer, it says so and goes on:
+# a cap on throughput is not a guard. Exit 3 = refused.
+max="${HARNESS_MAX_REVIEWS:-3}"
+if [ "$max" != off ]; then
+  case "$max" in ''|*[!0-9]*) echo "HARNESS_MAX_REVIEWS=$max is neither a number nor off; using 3." >&2; max=3 ;; esac
+  me=""; prs=""; asked=0
+  if command -v gh >/dev/null 2>&1; then
+    me="$(cd "$main" && gh api user --jq .login 2>/dev/null)" || me=""
+    if [ -n "$me" ] && prs="$(cd "$main" && gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&per_page=100' \
+      --jq '.[] | [(.number | tostring), .user.login, (if .draft then "draft" else "ready" end), .title] | @tsv' 2>/dev/null)"; then
+      asked=1
+    fi
+  fi
+  if [ "$asked" -eq 1 ]; then
+    waiting="$(printf '%s\n' "$prs" | awk -F '\t' -v me="$me" '$2 == me { print "  #" $1 " (" $3 ") " $4 }')"
+    n="$(printf '%s\n' "$waiting" | grep -c '#' || true)"
+    if [ "$n" -ge "$max" ]; then
+      {
+        echo "Not starting $branch: $n of your pull requests are open and waiting for you (HARNESS_MAX_REVIEWS=$max):"
+        printf '%s\n' "$waiting"
+        echo "Review, merge or close some first. To start it anyway, the user can raise the cap (HARNESS_MAX_REVIEWS=<n>) or turn it off (HARNESS_MAX_REVIEWS=off)."
+      } >&2
+      exit 3
+    fi
+  else
+    echo "note: could not count your open pull requests (gh missing, not signed in, or no GitHub remote), so the review cap (HARNESS_MAX_REVIEWS=$max) was not checked." >&2
+  fi
+fi
+
 if git -C "$main" show-ref --verify --quiet "refs/heads/$branch"; then
   git -C "$main" worktree add "$dest" "$branch"
 else

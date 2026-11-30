@@ -1540,8 +1540,19 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   `core-session-start.sh`; each mutation-checked (disable a rule or a cap, the test fails).
   **Verified live** (`scripts/tests/live/typed-only.sh`, Claude Code 2.1.332, headless): the Skill
   tool refused `core:send-it` "due to disable-model-invocation" and started `core:vet`.
-- [ ] 8. **Gap 11 (C8):** `/worktree` refuses a new task while `HARNESS_MAX_REVIEWS` (default 3)
+- [x] 8. **Gap 11 (C8):** `/worktree` refuses a new task while `HARNESS_MAX_REVIEWS` (default 3)
   PRs wait for the owner's review. Fixture test with a stub `gh`.
+  *Done (core 0.23.1).* `worktree.sh` counts the user's own open pull requests, drafts included,
+  through gh's REST API (`gh api user`, `repos/{owner}/{repo}/pulls?state=open`; GraphQL is not
+  allowed everywhere) and exits 3 with their list when there are `HARNESS_MAX_REVIEWS` or more;
+  `off` turns it off, a value that is not a number falls back to 3. When gh is missing or cannot
+  answer, it says the cap was not checked and goes on (a cap on throughput, not a guard). `/worktree`
+  stops at a refusal and never sets the variable itself. Test: `scripts/tests/worktree-cap.sh`
+  (13 checks, stub gh: two waiting allowed, three refused with no branch made, others' PRs not
+  counted, raised, off, non-numeric, lower cap, gh failing, gh absent, none waiting);
+  mutation-checked (comparison disabled: 6 fail; author filter removed: 4 fail). **Verified live**
+  against GitHub's REST API from a clone of this repo: with no open PRs, cap 0 refused (exit 3)
+  and the default made the worktree. The count with real open PRs is checked under item 6.
 - [ ] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
   to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
   scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
