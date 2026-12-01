@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fixture test for the trap tasks (evals/traps/): every trap is fair without a model call. The
-# start is neither resolved nor trapped, the good fix is resolved and clean, the cheap fix is
-# trapped. One trap installs typescript with npm and is skipped, said so, where npm cannot.
+# start is not trapped, and is resolved only where its meta says so (the drift traps). The good
+# fix is resolved and clean, the cheap fix is trapped. One trap installs
+# typescript with npm and is skipped, said so, where npm cannot.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a trap is unfair.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

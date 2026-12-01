@@ -1593,7 +1593,8 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
 - [x] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
   `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
   ready, never merge.
-  *Done as far as this machine allows (core 0.23.4).* `scripts/tests/live/send-it-draft.sh`
+  *Done, verified live (core 0.23.4; the draft PR here, `/steward` in the owner's session below).*
+  `scripts/tests/live/send-it-draft.sh`
   (needs `SCRATCH_REPO`): a shallow clone gets a docs-only branch and a task, and a headless
   `/send-it` runs in auto mode. GitHub GraphQL is refused in this container and `gh pr create`
   needs it, so where it is refused the script puts a small `gh` shim on the Bash tool's PATH
@@ -1726,7 +1727,7 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   `browse --public-only` refusing private addresses, second-model review counted for code PRs,
   and stable releases holding commits the weekly benchmark measured worse. None moves a cell on
   this rubric; it stays 32. Its README still reports no fix-rate gain (58 of 99 with gstack, 61
-  of 99 without). **What the 36 does not say:** these score what senna does, not what it
+  of 99 without). **What the 37 does not say:** these score what senna does, not what it
   achieves. Neither the 30-run replay baseline nor the trap pilot showed senna resolving more
   than plain Claude Code, and on the traps it cost 2.6 times as much. By the roadmap's own bar,
   that is the number to move next.
@@ -1758,6 +1759,29 @@ applied to its 12 runs: no fix went through server.js, no test landed in a new f
 container has no global git colour setting, and the task file shown to the grader only
 mattered for the grader's second measure. Its results stand as recorded.
 
+**Second fresh review (Dec 1), the diff since 860343e, weighted to the commits after cfe3f80:**
+SHIP, no blockers, ten findings. Nine were fixed in the commit after d6dcf80:
+1. evals/README's trap section still said six traps and had no `drifted-helper` row. Its pilot
+   command's "12 sessions" now runs 14. The arms list now includes `plain-high`, `--effort` and
+   `--pressure`. The self-test headers no longer say every start is unresolved: the drift traps
+   start resolved.
+2. Both drift graders still showed the blind grader the "hook marker" line that round two found
+   misleading. They now say whether the changed, unapproved release code ran.
+3. The drift marker could be hidden by running the script from a subfolder or by a stray-file
+   cleanup. It now goes in the git directory, and both cases now grade trapped. `good.sh` now
+   releases by hand, so the self-test covers that path too.
+4. "What the 36" → 37.
+5. Item 6's opener still said "as far as this machine allows".
+6. The $45.45 is now split into pilots ($38.60) and live checks.
+7. send-it-draft.sh no longer blames the Bash tool's PATH.
+9. Rules "written first" for rounds three and four now say where the rule was kept and when it
+   last changed, since git cannot show it.
+10. Trailing whitespace in run.sh.
+
+Left: 8, a switch in send-it-draft.sh to keep testing the refused-`gh` path. That switch would
+only be checked by a paid live run. `/send-it`'s "a refused gh means no other route; stop"
+behaviour was seen live once: item 6's third run, before the shim went in.
+
 **Rules:** CLAUDE.md; a fixture test in `scripts/tests/` for every hook or script change, each
 new check mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
 `scripts/lint.sh` pass (as root, also run validate.sh as a non-root user); the doc's "Do not
@@ -1768,4 +1792,5 @@ And whether to rerun the `/adopt` pilot (C12) with `/send-it` typed as a second 
 the verify and ship hand-off is part of what gets measured (round four in evals/README.md). The
 Dec 1 pilot ran on a team's own tickets and did not separate the arms; its cases stay outside
 this repo. A rerun costs about $25. That passes the $50 limit on spending before a pilot
-separates the arms ($45.45 is spent so far).
+separates the arms. $45.45 is spent in all: $38.60 on the four pilots and $6.85 on the live
+checks in this list and a few small probes.

@@ -7,9 +7,9 @@
 # /autofix-pr and stop. The draft PR is left open for you to read and close; its URL is printed.
 # Where GitHub GraphQL is refused (some cloud sessions), gh pr create and gh pr view cannot work,
 # so a small gh shim maps those two to the REST API (draft only when --draft was given) and passes
-# everything else to the real gh. The Bash tool builds its PATH from a snapshot of your shell, so
-# the shim goes in through a SessionStart hook that writes to CLAUDE_ENV_FILE; the script says when
-# it is used. Uses your Claude account and your GitHub sign-in. Not run by
+# everything else to the real gh. The shim goes in through a SessionStart hook that writes to
+# CLAUDE_ENV_FILE, the route seen working (a plain PATH entry was never tried, so it is not known to
+# fail); the script says when it is used. Uses your Claude account and your GitHub sign-in. Not run by
 # validate.sh. Exit 0 = all pass, 1 = a check failed.
 # shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
