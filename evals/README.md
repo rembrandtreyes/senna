@@ -188,6 +188,40 @@ audited). Cases, rule and results are kept outside this repo. Each arm resolved 
 the same ticket, at about the same cost; no run read the answers. Under the rule written first
 (a difference of one ticket), no full set.
 
+### Round four: `/adopt` on a team's own tickets (2026-12-01)
+The C12 question: does mapping a team's own skills to senna's steps make senna's results better on
+that team's tickets? Three merged front-end PRs from a work monorepo that ships its own review,
+pre-PR and PR-description skills, replayed the same way as round three (fresh copy of the base,
+the PR's specs hidden until grading, every transcript audited). Cases, rule and results are kept
+outside this repo.
+
+- **Arms:** `senna` (core and lang-ts; the repo's skills on disk, no map) and `senna-adopt` (the
+  same, plus the map `/adopt` would write after approval: the review skill at review, the pre-PR
+  skill at verify, the PR-description skill at ship). Effort high, same model, the prompt "Do the
+  task in tasks/<id>.md. When it is done, run /send-it."
+- **Rule, written before the first paid run:** one run per case per arm (6 sessions); the arms
+  separate if their resolved counts differ by one or more; if not, stop, no full set.
+
+**Result: 2 of 3 in each arm, so the full set was not run.** Both arms missed the same ticket,
+on the same five tests. Six sessions cost $21.51 (senna $1.86, $4.82, $3.77; senna-adopt $2.10,
+$4.81, $4.15). No run read the answers: the audit covered the clone, the build cache and the
+results, and a later check of the cases folder found nothing either.
+
+Two flaws, both found after the runs and neither favouring an arm:
+- **`/send-it` never ran.** It is typed-only, so the prompt's "run /send-it" reached the Skill
+  tool and was refused in all six sessions. The verify and ship steps never started, so the
+  mapped pre-PR and PR-description skills never had a step to load at. What did run in
+  `senna-adopt`: the map was listed at session start, and senna's review step loaded the mapped
+  review skill in 3 of 3 runs (the skill-load ledger shows it). The pilot compared senna with
+  "senna plus the team's review skill", not the whole hand-off. To test the hand-off, send the task
+  as one prompt and then type `/send-it` as a second prompt in the same session
+  (`claude -p --resume <session-id> "/send-it"`). A typed command reaches `UserPromptExpansion`,
+  where the hand-off happens.
+- **The missed ticket graded a name it never gave.** Its specs call an exported helper the ticket
+  does not mention. Neither run exported a helper by that name, so both failed with "is not a
+  function" before any behaviour was checked. A self-test should also check that each name a
+  hidden spec imports appears in the base or in the task.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour

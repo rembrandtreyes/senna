@@ -1718,7 +1718,8 @@ Where a check cannot run, record "not verified live: <reason>" and go on.
   | C10 Measured improvement | 2 | 2 | trap tasks and a blind grader built and run, but the pilot did not tell the arms apart |
   | C11 Shipping and after the PR | 2 | 3 | `/send-it` opened a real draft PR and handed off; `/steward` fixed a review thread and, unprompted, a failing check on it (item 6) |
   | C13 Cost and ergonomics | 2 | 2 | size limits built, typed-only seen live; senna cost 2.6 times plain on the traps for the same result |
-  | C1 1, C2 3, C3 3, C9 3, C12 2 | | held | no work in this list |
+  | C12 Customizable and portable | 2 | 2 | the `/adopt` pilot on a team's own tickets (Dec 1, evals README round four): 2 of 3 in each arm. The mapped review skill loaded in 3 of 3 runs, but the verify and ship hand-off was never exercised, because `/send-it` is typed-only and the prompt could not start it |
+  | C1 1, C2 3, C3 3, C9 3 | | held | no work in this list |
 
   **gstack:** its changelog entries from Nov 27 to 30 (1.104.2.0 to 1.105.5.0, read verbatim)
   are shipping fixes, a weekly mutation report that runs again but never blocks a merge,
@@ -1762,5 +1763,9 @@ new check mutation-checked; one commit per item, pushed only after `scripts/vali
 `scripts/lint.sh` pass (as root, also run validate.sh as a non-root user); the doc's "Do not
 build" list holds; no model identifier in commits; never claim a live check that did not run.
 
-**Open, the owner's call (not in this list):** whether bug reports go through the router (C1);
-a team's own tickets for the `/adopt` replay (C12), kept outside this repo.
+**Open, the owner's call (not in this list):** whether bug reports go through the router (C1).
+And whether to rerun the `/adopt` pilot (C12) with `/send-it` typed as a second prompt, so that
+the verify and ship hand-off is part of what gets measured (round four in evals/README.md). The
+Dec 1 pilot ran on a team's own tickets and did not separate the arms; its cases stay outside
+this repo. A rerun costs about $25. That passes the $50 limit on spending before a pilot
+separates the arms ($45.45 is spent so far).
