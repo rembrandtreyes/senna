@@ -6,3 +6,4 @@ architecture/.export/
 # eval results (model runs; kept locally)
 plugins/*/evals/results/
 evals/replay/results/
+evals/traps/results/

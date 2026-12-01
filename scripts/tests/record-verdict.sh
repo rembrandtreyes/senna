@@ -173,6 +173,11 @@ ok "mkdir fails: exit 0" '[ "$code" -eq 0 ]'
 # The reason is whatever this machine's mkdir says (GNU: "File exists"), so only require one.
 ok "mkdir fails: error recorded" 'field outcome | grep -Eq "^failed: mkdir: .+" || { echo "  outcome was: $(field outcome)"; false; }'
 rm -f .harness/verdicts
+# A verdict folder that is a link (a repository can ship one): nothing goes into what it points at.
+mkdir -p "$tmp/elsewhere" && ln -s "$tmp/elsewhere" .harness/verdicts
+stop core:reviewer "$pass"
+ok "a linked verdict folder: exit 0, the reason recorded, and nothing written into it" '[ "$code" -eq 0 ] && field outcome | grep -q "^failed: write: .* is a symbolic link" && [ -z "$(ls -A "$tmp/elsewhere")" ]'
+rm -f .harness/verdicts
 if [ "$(id -u)" -ne 0 ]; then
   mkdir -p .harness/verdicts && chmod a-w .harness/verdicts
   stop core:reviewer "$pass"

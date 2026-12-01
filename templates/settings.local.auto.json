@@ -2,6 +2,27 @@
   "env": {
     "HARNESS_MODE": "auto"
   },
+  "sandbox": {
+    "enabled": true,
+    "failIfUnavailable": true,
+    "allowUnsandboxedCommands": false,
+    "excludedCommands": [
+      "git push *",
+      "gh *"
+    ],
+    "filesystem": {
+      "denyRead": [
+        "~/.ssh",
+        "~/.aws",
+        "~/.gnupg",
+        "~/.kube",
+        "~/.config/gcloud",
+        "~/.config/gh",
+        "~/.netrc",
+        "~/.docker/config.json"
+      ]
+    }
+  },
   "permissions": {
     "allow": [
       "Read",
@@ -39,7 +60,11 @@
       "Bash(.harness/bin/evidence:*)",
       "Bash(./.harness/bin/evidence:*)",
       "Bash(.harness/bin/team-skills:*)",
-      "Bash(./.harness/bin/team-skills:*)"
+      "Bash(./.harness/bin/team-skills:*)",
+      "Bash(.harness/bin/baselines:*)",
+      "Bash(./.harness/bin/baselines:*)",
+      "Bash(.harness/bin/risk-tier:*)",
+      "Bash(./.harness/bin/risk-tier:*)"
     ],
     "deny": [
       "Read(./.env)",

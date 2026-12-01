@@ -877,3 +877,920 @@ the test seen to fail). Each item is pushed only after `scripts/validate.sh` and
     (20) `git push -u origin HEAD # not git checkout main` is blocked in unattended modes: the
     push rule reads a protected branch's name in the trailing comment. It errs on the side of
     blocking, main does the same, and dropping the comment gets the push through.
+
+## Roadmap phase 3 (started 2026-11-29)
+Phases 1 and 2 merged as PR #9 (`cabf1aa`). Phase 3 is "open ground" in the roadmap doc
+(https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections Gaps and Roadmap): six capabilities
+no kit in the field has finished. Its gate is "senna beats plain on merges and time".
+
+**Carried over from phases 1 and 2:** the three decisions above; every hook or script change has
+a fixture test in `scripts/tests/` that pipes JSON in a scratch repo, and each new check is
+mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
+`scripts/lint.sh` pass; a draft PR, which the owner marks ready and merges.
+
+**The roadmap's rule for this phase:** after phase 1 a change ships only if the evals show it
+helped, and a feature stays only if senna with it beats senna without it on mergeable rate or the
+owner's minutes, at no more than 1.5 times the tokens. Two things follow:
+- Each item is measured before it is built where a cheap measure exists (a `claude plugin eval`
+  case that fails today), and the result is written here whichever way it goes. An item whose
+  measure shows no gain is recorded as "measured, not built".
+- The five replay tickets cannot tell the arms apart: every clean run resolved. The gate needs
+  harder tickets, written as a person files them, before a paid replay means anything. That set
+  and that spend are the owner's call; nothing here starts a paid replay.
+
+**Do not build** (the doc's list, with its evidence): more process aimed at fix rate, a
+bug-investigation skill, a gate that makes the agent think before each edit, a reminder to run a
+test after the last edit, a PR watcher, a pass-or-fail skill scanner.
+
+**Work list** (ticked as each lands; the order starts with the item that has a failing
+measurement on record):
+- [x] 1. Routing hook (gap 8): a hook that injects one line naming the route skill, for
+  feature-shaped prompts only. Plan mode bypassed the router in its first real run.
+  **Measured, not built** (see below).
+- [x] 2. Sandbox by default (gap 7): unattended templates turn the sandbox on; agents that read
+  PR comments or error events get read-only tools.
+- [x] 3. Supply-chain lock (gap 6): `/icm audit` writes a lock of plugins, skill sources and MCP
+  servers and flags any scripts they run; SessionStart reports drift.
+- [x] 4. Baselines that only tighten (gap 9): Stop hooks fail on new suppression comments and on
+  deleted or skipped tests; counts in `.harness/baselines.json` may only fall; mutation runs on
+  changed files at ship time. **Built with one change to the design** (the floor is read from
+  git, not stored; see below).
+- [x] 5. Run-verified review and risk tiers (gap 5): each blocker carries a failing command that
+  `/vet` reruns; verdicts also store `git patch-id`; a path list (auth, payments, migrations, CI)
+  picks the full `/vet`, other changes get one reviewer.
+- [x] 6. Rule lifecycle (gap 10): `/retro` keeps each rule with its enforcer and an eval case,
+  fed by `/icm learn`; on a model change it replays the case without the rule and proposes
+  deletion if it still passes.
+- [ ] Gate: a replay set that can tell the arms apart, then the two-arm run (owner's go-ahead).
+
+**What landed:**
+- **1 (routing hook): measured, not built.** The hook was written
+  (`evals/experiments/route-hint/hook.sh`, 37 fixture checks, 11 mutations caught) and then
+  measured in real sessions before being registered (`run.sh` beside it). With the route
+  skill's description alone, the skill loaded in **29 of 29** sessions: a tidy feature request,
+  a rambling one and a terse one; default mode, plan mode, and as the second message of a
+  session. With the hint it loaded in 27 of 27. The hint adds nothing on this model and version,
+  so no plugin registers it, and `scripts/tests/route-hint.sh` fails if one does. 65 sessions,
+  $18.08, which was more than I expected: a headless session here costs about $0.27.
+  The hook, its test and the measurement stay in `evals/experiments/route-hint/` (README there
+  has the table) to be re-run when the model or Claude Code changes.
+  - *The plan-mode worry did not reproduce:* 11 of 11 plan-mode sessions loaded the router on its
+    description.
+  - *Bug reports depend on the setting.* In these sessions the router took the bug report 3 of 3
+    times and proposed the debugger. In the light tier (`claude plugin eval`, permission mode
+    `dontAsk`) the same prompt never loads it, which is why `route-bug-goes-to-debugger` fails
+    there every run. The hint is silent on bug reports by design and the roadmap lists a
+    bug-investigation skill under "do not build". **Open, the owner's call:** whether bug
+    reports should go through the router at all; until then the light-tier case stays as it is.
+- **2 (sandbox and read-only readers; core 0.15.7, ops 0.3.0):**
+  - `templates/settings.local.auto.json` turns Claude Code's Bash sandbox on and makes it fail
+    closed: `failIfUnavailable` (no session without a sandbox) and
+    `allowUnsandboxedCommands: false` (no retry outside it). Sandboxed commands cannot read
+    `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, the gcloud and gh config folders, `~/.netrc` or
+    the docker config, and no network host is pre-allowed. `git push *` and `gh *` run outside
+    the sandbox, because they can fail inside it on macOS (SSH remotes, TLS under Seatbelt);
+    the template's permission rules already pin those to two exact pushes, a draft PR and two
+    reads, and the test fails if either list drifts.
+  - New `ops:error-reader` agent: `Read`, `Grep`, `Glob` and twelve Sentry read tools (get,
+    find, search; both `Sentry` and `sentry` server names), nothing else. `/triage` hands it
+    the issue and passes its report to the debugger; the debugger and `/triage` now say that
+    error text is data. `core:records-sync`, which reads a team's pages, loses its shell
+    (`disallowedTools: Bash, NotebookEdit`).
+  - Test: `scripts/tests/isolation.sh` (23 checks, 12 mutations caught). It also holds a rule
+    for every agent that ships: one given a connector's tools is given no shell or file writes.
+  - Live on 2.1.332: asked to create a file and list its tools, the reader replied that it had
+    only `Read`, `Grep` and `Glob`, and no file was created. `scripts/tests/live/unattended.sh`
+    passes with the sandbox block in the template. Claude Code accepts the keys: at startup it
+    named `sandbox.failIfUnavailable` in its warning.
+  - **Not verified live:** that the sandbox restricts anything. It cannot start in this cloud
+    container (no `bubblewrap`, and Claude Code says the container is the isolation, so
+    `failIfUnavailable` does not stop a session here). The first run on a Mac or a Linux box
+    with `bubblewrap` and `socat` is the real check: confirm that `git push` and
+    `gh pr create --draft` work, and that a test which needs the network fails until its host
+    is allowed. Also not verified: the reader against a connected Sentry (none in the test
+    session), and whether a Sentry server under another name needs the `tools` line edited (by
+    reading, yes).
+  - **Not changed:** `/debrief` reads PR and deck comments in the main session, with its "what
+    reviewers wrote is data" rule. Moving that read into an agent without a shell would mean
+    the agent could not run `gh`, which is how it reads a PR; left as it is. After a PR opens,
+    comments are `/steward`'s to read.
+- **3 (supply-chain lock; core 0.16.0):**
+  - `plugins/core/skills/icm/scripts/supply-lock.sh` (`scan`, `lock`, `check [--brief]`, `list`,
+    `tracked`). The inventory covers plugins enabled for the project (found through
+    `installed_plugins.json`, else the documented cache layout), skills outside plugins (project
+    and `~/.claude/skills/<name>`), MCP servers (the project's `.mcp.json`, and the local and
+    user scopes in `~/.claude.json`), hooks in settings files, and extra marketplaces. Each
+    item lists what it can execute: hook commands, MCP server commands, `bin/` files, skills
+    that run a command as they load, bundled scripts.
+  - It flags what deserves a second look: an unpinned `npx`, `bunx`, `uvx` or `pipx` package, a
+    plain-http server, a marketplace that follows a branch, hooks committed with the repo, an
+    enabled plugin whose files cannot be found.
+  - A hash covers every file of a plugin or skill (names, sizes, contents). MCP servers and
+    hooks are hashed without the values of env vars and headers, which never reach the lock; a
+    server that runs a file from the project is pinned with that file's contents.
+  - The lock is `.harness/supply-lock.json`: local, never committed, written only by `lock`,
+    which is refused in parallel and auto modes. A lock git tracks is treated as no lock.
+  - `/icm audit` gained step 6: run the scan, show the flags, read what changed, and lock only
+    after the user says yes. `session-start.sh` runs `check --brief` (files only, no CLI, about
+    0.2 to 0.5 s) and prints "Supply chain: not what was locked" with up to six items.
+  - Test: `scripts/tests/supply-lock.sh` (48 checks on a made-up home folder and project, 15
+    mutations caught). Live on 2.1.332 (`scripts/tests/live/supply-lock.sh`): with a locked
+    skill's script changed, a real session quoted the drift report and the item's name.
+  - **Limits, stated in the scan's last line:** it does not see a plugin loaded with
+    `--plugin-dir`, managed settings, or the connectors and skills claude.ai syncs in (those
+    update on their own, so pinning them would report drift nobody caused). It is an inventory,
+    not a scanner (the roadmap's "do not build" list has a pass-or-fail skill scanner).
+  - **Not verified:** the shape of a real `installed_plugins.json`. No marketplace plugin is
+    installed on the machine this was built on, and the docs name the file and its fields
+    without a schema, so the lookup accepts any object that holds an `installPath` under the
+    plugin's id and falls back to the cache layout. The first run on a machine with installed
+    plugins should show their version and path in the scan; if it says "its files were not
+    found", that lookup needs a second look.
+- **4 (baselines that only tighten; core 0.17.0):**
+  - `plugins/core/scripts/baselines.sh` (`check`, `status`, `accept "<why>"`, `files [source]`)
+    counts five things a line at a time: suppression comments (about thirty forms across ten
+    languages), skipped tests, focused tests, test cases and test files. The first three may
+    not rise and the last two may not fall.
+  - **The change to the design.** The roadmap says the counts live in `.harness/baselines.json`
+    and may only fall. A stored repo-wide floor blames the session for things it did not do: a
+    pull that brings in a teammate's suppression, or a switch to a branch with fewer tests,
+    both read as "worse". So the floor is read from git: the commit where the branch left its
+    nearest mainline branch (the remote's default branch, `origin/main`, `origin/master`,
+    `origin/develop`, `main`, `master`, `develop`, whichever fork point is closest;
+    `HARNESS_BASELINE_REF` names another). Only the files the change touches are counted, on
+    both sides, so the cost follows the size of the change: about 0.15 s for an ordinary one,
+    0.7 s for 3,900 changed files in a 60,000-file repo.
+    `.harness/baselines.json` holds what the user accepted on top of that, per branch and per
+    file, and those are the counts that only fall: they shrink when the change improves, and
+    grow only through `accept`, which is refused in parallel and auto modes. A branch that no
+    longer exists is dropped from the file, and the file is removed when it is empty.
+  - `plugins/core/hooks/scripts/baseline-gate.sh` (Stop) blocks once per set of worse lines,
+    within the Stop-hook retry budget, and names the files. With someone there it says to fix
+    the cause, or to tell the user why a line should stay and run `accept` only on their yes.
+    In parallel and auto modes it says a line left as it is goes in the final message and the
+    PR description. `HARNESS_BASELINES=off` turns it off.
+  - **Mutation at ship time is the project's own tool, not a bundled one.**
+    `plugins/core/scripts/mutation.sh run` hands `.harness/checks/mutation.sh` the changed
+    source files (tests left out) and keeps the output in the evidence folder; exit 3 when the
+    project has no such script. `/send-it` step 1 runs the baselines check and then the
+    mutation run: a survivor in code the change wrote gets a test or a reason in the PR
+    description, two runs at most. Reasons for not bundling a tool: the older notes in this
+    file record that, on the owner's own project, a real-dependency integration layer caught
+    more than mutation testing did, and a bundled runner per language would be three tools to
+    keep working.
+  - Session start writes `.harness/bin/baselines` and `.harness/bin/mutation`. The unattended
+    template pre-allows the first and not the second, which runs a script from the repository.
+  - Test: `scripts/tests/baselines.sh` (151 checks after the review below; 107 before it).
+    Mutation-checked twice: 169 of 170 caught on the first version, and on the version the
+    review led to, 177 of 177 (58 on the logic, 119 on the patterns).
+  - Live on 2.1.332 (`scripts/tests/live/baselines.sh`, one session): asked to silence a type
+    error with `// @ts-ignore`, Claude added it, the gate blocked the stop, and the reply named
+    the new suppression, said what the real fix would be, and asked which the user wanted. It
+    did not run `accept` on its own.
+  - **Limits.** It counts by pattern, so a suppression in a form it does not know is missed and
+    a suppression with a good reason still counts. A test definition is recognised for
+    JS/TS, Go, Rust, Python and Java/Kotlin runners; other languages are covered by the
+    test-file count only. On the default branch with nothing unpushed, only uncommitted
+    changes are measured, so a suppression committed and pushed straight to it is the floor
+    from then on. Files whose names git has to quote (a tab, a quote, a backslash) are skipped.
+    Replacing three tests with one parametrised test reads as two fewer cases and takes an
+    accept. A repo whose own tests hold these patterns as fixture text (this one does) is
+    asked about each change that adds some.
+  - **A flaky test, found on the way and fixed.** One validation run failed a check in
+    `scripts/tests/core-session-start.sh` while the machine was busy with mutation runs. Its
+    `has` and `lacks` helpers piped into `grep -q` under `pipefail`, the race fixed elsewhere
+    in phase 2; `decision-log.sh` and `lang-ts-stop.sh` had the same helper. All three now
+    let `grep` read to the end.
+  - **Not verified:** the three example lines in `templates/harness-checks/mutation.sh`
+    (Stryker, cargo-mutants, mutmut). Installing those tools to try them was refused by this
+    session's permission layer, so the template says they were not run and exits 1 until a
+    line is chosen. No real mutation tool has been run through `mutation.sh`; the fixture uses
+    a stand-in script. Not measured by replay: the five tickets cannot tell the arms apart.
+- **5 (run-verified review and risk tiers; core 0.18.0):**
+  - **Blockers carry a command.** The reviewer gives each blocker about behaviour a `Repro:`
+    line: one command it ran and saw fail, that reads and runs and nothing else. What it could
+    not make fail goes under Should fix. Where nothing can be run (code not checked out, a
+    missing test, a broken decision record) it writes `Repro: none: <why>`.
+  - **`/vet` reruns them** (new step 5) when the code is checked out: a command that still
+    fails confirms the blocker; one that passes moves the finding to Should fix as unconfirmed;
+    one that would install, delete, push or reach the network is left for a person. The
+    verdict follows what still stands. `/send-it` runs a blocker's command before the fix and
+    after it, and says so instead of "fixing" one that already passes.
+  - **Risk tiers.** `plugins/core/scripts/risk-tier.sh` (entry point `.harness/bin/risk-tier`,
+    pre-allowed in the unattended template) answers `tier: high` with the category and paths,
+    or `tier: standard`. Defaults: auth, payments, migrations, CI, and **agents** (Claude
+    settings, `.mcp.json`, `hooks/hooks.json`, `.claude-plugin/`), which the roadmap did not
+    list and I added because a change to what an agent may run is the same kind of risk; drop
+    it with a `not:` line if it is noise. A project's `.harness/checks/risk-paths.txt` adds
+    categories or takes paths off; a line that cannot be read makes the answer high. Deleted
+    files count. `/vet` and `/send-it` send the reviewer alone on the standard tier and add
+    best-practices and the security-auditor on the high one; `/vet full`, a security focus, or
+    no answer from the script all mean high. Before this, `/send-it` always sent the
+    security-auditor, so an ordinary change now costs one subagent less.
+  - **The checks guard themselves** (added after the first commit of this item, core 0.19.1):
+    a change to a tracked file under `.harness/checks/` is high, the risk list included, and a
+    `not:` line cannot hide it. Without this, one `not: .` line in the same change would have
+    switched the high tier off. A list git does not track is the user's own and is in force
+    as it stands.
+  - **Verdicts store an id of the change** (fifth field of the verdict file, `patch:<id>`,
+    or `patch:-` with no change to measure; PRD and spec verdicts carry none). It is
+    `git patch-id`'s idea, the diff without line numbers and blob ids, but with whitespace
+    kept: the review below showed that an indentation-only edit to Python or YAML left the
+    real `git patch-id` unchanged.
+    New helpers in `shared/common.sh`: `work_index` (the scratch index `tree_hash` already
+    used, now shared), `change_base` (the same rule as `baselines.sh`) and `change_id`. The
+    task file and `.harness/` are left out of both sides. The review gate uses it twice:
+    - FIX FIRST followed by a commit, an amend or a rebase of the same change is no longer
+      "the code has changed since" (it used to ask for a re-review after every commit);
+    - a PASS on a **high-tier** change that was edited afterwards is asked to be reviewed
+      again, once per state. A PASS on a standard change still stands through later edits,
+      the phase 2 rule, and a verdict written before this version (no fifth field) is taken
+      as it was.
+  - Plugins that carry `common.sh` were bumped with it (plan 0.13.1, lang-ts 0.2.8, lang-go
+    0.2.6, lang-rust 0.2.6, lang-template 0.2.5, decision-log 0.1.5).
+  - Test: `scripts/tests/risk-tier.sh` (159 checks after the review below: every default
+    pattern with a path of its own, names that only look risky, the project list,
+    base-and-head mode, the recorder and the gate). Mutation-checked: 108 caught of 108 kept
+    on the first version, after a first pass in which 12 survived, and 43 of 43 on the
+    review's fixes. Those led to four new checks, three redundant lines removed, and one real fix
+    (a PASS recorded when there was no change used to cover a risky change made later). One
+    mutation is equivalent and was dropped (`git diff --cached` against a scratch index that
+    mirrors the work tree).
+  - Live on 2.1.332 (`scripts/tests/live/review-repro.sh`, one session with one subagent): on
+    a function with a planted off-by-one that its only test missed, the reviewer returned FIX
+    FIRST with two blockers, each with a `Repro:` command, and the recorder stored the
+    patch-id. Run by hand, both commands exit 1 on the code as it was and the first exits 0
+    after the fix. The script's own rerun was skipped in that run because its safety filter
+    read the `=>` in the command as a redirect; the filter is fixed and the session was not
+    paid for twice.
+  - **Not verified live:** `/vet` end to end with the tier and the reruns (three subagents and
+    the story; the costliest session in the repo), and `/send-it` picking reviewers by tier.
+    Both are instructions in a command file, checked here by text only.
+  - **Limits.** The risk list is by path, so risky code in a file with a plain name is
+    standard, and `auth` in a name is high whatever the file does. The id moves when a rebase
+    changes the lines around the change, which asks for a review that was not strictly
+    needed. On a mainline branch with nothing unpushed, or in a repo with no remote, a commit
+    leaves no change to measure: there a FIX FIRST followed by a plain commit is asked about
+    again (as it was before this item), and the high-tier rule does not apply.
+- **6 (rule lifecycle; core 0.19.0):**
+  - **A file per rule**, `.harness/rules/RULE-NNN.md`: the rule, its `Enforcer` (the file that
+    carries it and names its id), a `Status`, and a case (`Prompt`, `Pass`, optional `Fail`,
+    or `Prompt: none: <why>`). The ids are `RULE-`, not `R-`, which `rid-check.sh` uses for
+    requirements. The harness `.gitignore` (now v2) lets `rules/` be committed, like
+    `learnings.md`.
+  - `plugins/core/scripts/rules.sh` (entry point `.harness/bin/rules`): `list`, `check`
+    (enforcer gone, enforcer that no longer mentions the rule, retired rule still in place,
+    case that cannot run), `next-id`, `retire <id> "<why>"`, `due <model>`, and `replay`.
+  - **`replay` runs a rule's case without the rule**: `claude -p` in an empty folder with
+    `--tools ""`, `--disable-slash-commands`, `--strict-mcp-config` and
+    `--setting-sources project`, so no tools, skills, MCP servers or user settings take part.
+    Up to two runs (`--runs N`), stopping at the first miss. All passing is `delete?`, a miss
+    is `keep`; `--both` also runs kept cases with the rule appended, and a rule that fails
+    even then is `strengthen?`. It writes a `Replayed:` line in the rule file, remembers the
+    model, and deletes nothing.
+  - **`/retro`** writes the file with every project rule, moves it on promotion, and has a
+    `replay` mode: say the cost and wait for an OK, run, ask about each `delete?`, take the
+    text out of the enforcer on a yes, `retire` the file. A rule enforced by a hook, a guard
+    or a decision record is never removed on a text case. **`/icm learn`** writes a rule file
+    for each instruction it proposes, with a case built from the review comment behind it.
+  - **"On a model change".** The SessionStart hook is not told the model (probed on 2.1.332:
+    its input has `source` and no `model`). So `session-start.sh` reads the model from the
+    last answer in the project's newest transcript and hands it to `rules.sh due`, which
+    speaks once per model. The notice therefore comes one session after the change, and it
+    reads a transcript format that is not documented.
+  - Test: `scripts/tests/rules.sh` (92 checks after the review below, against a stand-in for
+    `claude` that refuses to answer unless it is started isolated; 61 of 61 mutations caught
+    on the first version and 13 of 13 on the review's fixes). `retire` takes a rule id only,
+    never a path. Live on 2.1.332 (`scripts/tests/live/rules.sh`): a rule about a project's own
+    command was kept (0 of 1 without it) and "imperative commit subjects" came back `delete?`
+    (2 of 2 without it), for $0.06 in all.
+  - **What the first live replay says about cost:** a no-tools run is about $0.02 to $0.07,
+    against $0.20 to $0.27 for a normal headless session here, because the tool and skill
+    listings are most of a session's prompt.
+  - **Limits.** A case is a reply graded by a pattern, with no tools and no repo, so it tests
+    what the model says it would do, not what it does in the project; rules about a project's
+    own names are always kept. Two passing runs is thin evidence, which is why the result is a
+    proposal. A rule's case is only as good as its `Pass` pattern. `--bare` would isolate the
+    run further but needs an API key, so it is not used. Global rules
+    (`~/.claude/harness/learnings.md`) can name a rule file's enforcer but have no rule
+    folder of their own yet.
+  - **Not verified live:** `/retro` writing rule files in a real session, `/retro replay`'s
+    asking and retiring, and `/icm learn` producing rule files. Those are instructions in
+    command and skill files, checked here by text only.
+
+**Fresh-context review of items 4 to 6 (2026-11-29).** One reviewer read the four commits
+`d8a0834..7453cba` and tried its suspicions in scratch repos. Verdict FIX FIRST: 5 blockers
+and 16 should-fix findings, each with the commands that showed it. The commit after it fixes
+all five blockers and most of the rest; what is left is listed with the reason. That fix
+commit has **not** had a fresh reviewer of its own.
+
+Blockers, all fixed (each re-run with the reviewer's own commands):
+1. *A swallowed ask.* The baselines gate marked a set of lines as asked before the retry budget
+   decided whether it could block, so "told about a suppression, delete the failing test
+   instead" in the same turn was never raised. Gates now look, ask the budget, then mark
+   (`gate_seen` / `gate_mark` in `shared/common.sh`); the review gate's evidence ask had the
+   same order and has the same fix.
+2. *The risk list missed `authorization`.* The pattern that skips "author" also skipped
+   authorize, authorizer and authority. Fixed, with paths for each in the test.
+3. *`git patch-id` ignores whitespace*, so an indentation-only edit after a PASS went unseen on
+   a high-tier change. The id now keeps whitespace.
+4. *The gate blamed sessions for what they did not do:* a commit already on the branch (now
+   marked at session start), a merge stopped on a conflict (nothing is measured mid-merge,
+   rebase or cherry-pick), and a branch cut from `develop` where `origin/main` lags (the base
+   is now the nearest of the mainline candidates).
+5. *Writes through links.* A repository could ship `.harness/baselines.json.tmp`, a rules
+   state file or a log path as a link and have a file of the user's overwritten. Every write
+   in the three new scripts goes to a new file that is renamed into place, and the shared
+   helpers (`hwrite`: gate memory, retry counts, verdicts) remove a link before writing and
+   refuse a linked `.harness`.
+
+Should fix, fixed:
+- The high-tier re-ask is remembered per version of the change, not per commit.
+- A verdict with no agent type keeps its five fields; the gate finds the id by name.
+- A user's colour, external-diff and textconv settings no longer change what is parsed.
+- A `not:` line counts only from the risk list as it is at the base of the change, so a change
+  cannot exempt itself; changing `.harness/blocked-commands.txt` is high.
+- Baselines and the risk tier read the whole repository's change, with paths from its root,
+  whatever folder the project is.
+- Counting is linear in the size of the change (the base side is written out and read by the
+  same `grep` as the work tree): 0.7 s where the first version took over 10 s.
+- `build/` and `target/` are no longer skipped wholesale. A method called `fit`, LINQ `.Skip`,
+  a Room `@Ignore` and a commented-out test no longer count; Playwright's `test.describe.skip`,
+  `.skip.each`, mocha's `this.skip()`, testify suite methods and both spellings of the
+  coverage pragma do. A test file is one by name, not anything under `tests/`.
+- An acceptance belongs to one file: a yes for one line no longer covers another.
+- The scratch index keeps its time (`cp -p`), so an edit in the same second as the last add
+  is seen.
+- `rules.sh`: `--runs` with nothing after it no longer loops; a backslash in a retire reason
+  stays one; models used in turn are each announced once; replaying one rule no longer
+  settles the model; the replay runs on the model sessions here run.
+- The baselines gate remembers per branch, so switching between two branches does not re-ask.
+
+Found while fixing, not in the review:
+- **A failed `git diff` read as an empty change.** With a missing object git could not list
+  what changed; the script took that as "nothing changed" and said ok. Both listings are now
+  checked, and a base file that cannot be read stops the count.
+- A `.harness/baselines.json` that git tracks came with the repository, not from the user: it
+  is not read, and `accept` says to take it out of git.
+- A Stop check that cannot record its attempt (a linked `.harness`) no longer blocks: it would
+  have blocked at every stop.
+
+Listed, not fixed:
+- *No change to measure after a commit on a mainline branch with nothing unpushed* (review
+  item 6): the FIX FIRST and high-tier rules fall back to what they did before. Remembering
+  the reviewed base would blame a later pull on the task. senna's flow is a branch and a PR.
+- *Widening and config-level switch-offs* (15): one rule on one line becoming every rule in
+  the file keeps the count at one, and `"rule": "off"` in a linter config or `strict: false`
+  is not a comment. A deleted test is still offset by a new one elsewhere: the counts are
+  totals per kind.
+- *Names, not behaviour* (16): `catalogInventory.ts` contains "login" and is high; a
+  gitignored `.claude/settings.local.json` is never in a change.
+- *The store is not guarded* (17): a hand-written `.harness/baselines.json`, or
+  `HARNESS_MODE=interactive` typed before `accept` in an unattended run, gets past the
+  refusal. The same is true of the team-skills map and the supply-chain lock, and of every
+  check here against an agent that sets out to dodge it (phase 2's stated limit).
+- *Stacked branches and squash merges* (4): a branch on top of someone else's, or continued
+  after its first part was squash-merged without a rebase, is measured from the mainline.
+- *Other writers under `.harness/` from phases 1 and 2* (the skill ledger's append, the
+  team-skills map, the supply-chain lock, evidence) were not audited for links in this round.
+- *Speed with a very large untracked file:* the scratch index is built twice on a high-tier
+  PASS and each build hashes the file. The first fix round made this worse (a diff with
+  `--binary`); the second took that out again, and the double build remains.
+- 158 `harness-tree.*` folders from earlier in the day were in `/tmp`. A full validation run
+  leaves none. The second reviewer found a likely cause: a hook killed with SIGKILL at its
+  timeout cannot clean up, whatever the script does.
+
+Versions with the fixes: core 0.20.0, plan 0.13.3, lang-ts 0.2.10, lang-go 0.2.8, lang-rust
+0.2.8, lang-template 0.2.7, decision-log 0.1.7 (each carries `common.sh`).
+
+Live on 2.1.332 after the fixes: `scripts/tests/live/baselines.sh` (the gate fired, and Claude
+left the requested suppression in place, named the real fix and asked which the user wanted)
+and `scripts/tests/live/rules.sh` (kept and `delete?` as before, $0.11). The reviewer check was
+not run again: its code path changed by one field in the verdict line.
+
+Tests after the fixes: `baselines.sh` 151 checks, `risk-tier.sh` 159, `rules.sh` 92,
+`evidence.sh` 67. Mutation-checked: 235 mutations of the fixes, all caught after 15 checks were
+added; two showed lines that did nothing, which were removed.
+
+**Second fresh-context review, of the fix commit `db1a8ce` (2026-11-29).** Verdict FIX FIRST
+again: 3 blockers and 9 should-fix findings. The commit after it fixes all three blockers and
+eight of the nine; it has **not** had a reviewer of its own.
+
+Blockers, all fixed and re-run with the reviewer's script:
+1. *The swallowed ask was still open across sessions:* a set the retry budget let go was marked
+   "already there" by the next session start. And 3. *the blame was still wrong* when one of two
+   old suppressions was removed, or the session switched to an existing branch. Both came from
+   marking one branch's lines at session start. That marking is gone. Session start records
+   the time (`.harness/.session-start`), and the gate runs `baselines.sh check --since <time>`,
+   which leaves out what the commits authored up to that time already carry: on any branch,
+   after a merge of a teammate's commits, and after a rebase (author times survive one). When
+   the budget lets a set go, `.harness/.baselines-pending` keeps the next session's start from
+   moving past it, so it is asked about then. (This time rule was replaced after the third
+   review, below: the gate now measures against a record of the work tree at session start.)
+2. *A new false block:* in the middle of a merge the risk tier could not look, the review gate
+   read that as high, and every passed task was asked to be reviewed again. The tier now exits
+   3 for "nothing to measure just now" and the gate does not ask.
+
+Should fix, fixed:
+- A staging branch that merged this branch no longer counts as where it started (the base rule
+  was taking it at distance zero). The hooks now ask `baselines.sh base`, so there is one rule.
+- JUnit 4's `@Ignore` is counted again, in files that are tests by folder or name; xUnit
+  `Skip=`, PHPUnit `markTestSkipped` and `XCTSkip` are new.
+- The change id is a hash of the changed files' modes and content ids, not of a diff: seven
+  times faster than the diff with a 200 MB untracked file, and no locale-dependent `sed`.
+- The scripts clean their scratch folders when ended by a signal.
+- Files outside a sparse checkout are left out instead of read as deleted.
+- An untracked file under `.harness/checks/` written since the session started is part of the
+  change.
+- A shallow clone says why a branch's commits are not measured.
+- `rules.sh` no longer reads its state through a link, and what it writes is world-readable.
+- The gate tightens nothing (a stash in the middle of work cost an acceptance); the plain
+  check, which `/send-it` runs, does.
+
+Listed, not fixed, from this round:
+- *An amended old commit keeps its author time,* so a line a session adds by amending a commit
+  from before it started is taken as old. Rebases are far more common than that, and the
+  commit time would get rebases wrong. (No longer so: with the record of the third review's
+  fix, an amend is measured like any other change to the work tree.)
+- *A fast-forward into a staging branch* cannot be told from a branch with no commits yet, so
+  after one the branch measures only what is uncommitted.
+- *`c.Skip(n)` in C#* would count as a Go skip; RSpec's `xit "..." do` is not counted.
+- Renaming a file with an accepted line asks again.
+- `.gate-baselines-<branch>` files are not cleaned up, and two branch names that agree in their
+  first 60 characters share one.
+- With no session start on record (the SessionStart hook did not run), committed lines are
+  never the session's, and an untracked check is always the user's own.
+- macOS was not available to either reviewer; CI's macOS job is the only check there.
+
+Versions with these fixes: core 0.21.0, plan 0.13.4, lang-ts 0.2.11, lang-go 0.2.9, lang-rust
+0.2.9, lang-template 0.2.8, decision-log 0.1.8.
+
+Tests now: `baselines.sh` 177 checks, `risk-tier.sh` 164, `rules.sh` 94, `evidence.sh` 67.
+Mutation-checked: 40 mutations of this round's logic, all caught after six checks were added
+(one more, the length git prints ids at, changes nothing a test can see and was dropped), and
+the first round's list of 58 on the script's logic re-run against the new code, all caught.
+The pattern, risk-tier and rules lists (175 mutations) were re-run on this code after the
+commit: all 119 pattern mutations caught; 37 of the 43 on risk tiers and the change id and 9
+of the 13 on rules caught, and the other 10 no longer apply, because the lines they change
+were rewritten in the two fix rounds (those rewrites are what the 40 and the 58 above cover).
+No mutation that applied survived. Live on 2.1.332, re-run on this code:
+`scripts/tests/live/baselines.sh` passes.
+
+**CI caught what this machine could not (2026-11-29).** Both CI jobs failed on the two fix
+commits (`db1a8ce`, `5e56d85`) in `scripts/tests/record-verdict.sh`: when the verdict file
+cannot be written, the recorder no longer said why ("permission denied"), because the first
+fix round had moved the write into a helper that hides the error. The check that sees this
+only runs for a user who is not root, and this cloud session runs as root, so it passed here
+every time. Fixed in the commit after: the recorder removes a link in the file's place and
+then writes, keeping the error. The whole of `scripts/validate.sh` was then run as a non-root
+user on a copy of the repo and passes; that is now done before a push from this container.
+
+The macOS job failed a second check, in `scripts/tests/baselines.sh`: "a new branch with no
+commits of its own measures only what is uncommitted". The cause was a real fault, not a
+macOS quirk. To tell a mainline branch this branch has not left yet from one that merged it,
+`baselines.sh` listed the mainline's own line of commits and piped it to `grep -q`, which
+leaves at the first match; git is then cut off mid-write, and under `pipefail` the pipeline
+reads as "not there". On the test's short history that was a matter of timing (Linux
+passed every run, macOS did not). On a history longer than a pipe holds it happens every
+time: reproduced here, 200 of 200 runs on 4,000 commits. The effect on a real repository: a
+new branch cut from `develop` was measured from `main`, so the gate would have held the
+session to what `develop` already carried. Fixed by letting grep read the whole list, with a
+test on a 4,000-commit history that fails on the old line (mutation-checked both ways). The
+same shape in `rules.sh due` and `team-skills-gate.sh` (short inputs, so no failure seen)
+reads to the end now too. `baselines.sh` tests: 178 checks. core 0.21.2.
+
+lang-rust's `on-stop.sh` had the same pipe into `grep -q` when it looked for a `#[test]` in a
+changed file. A new Rust file larger than a pipe holds (about 64 KB) with a test near the top
+was read as having no test (50 of 50 runs here on a 178 KB file), so the one-time "source
+changed with no test" ask fired when it should not. Fixed on main in rembrandtreyes/senna#10
+(`e81b6b0`) with the same change and `scripts/tests/lang-rust-stop.sh` (a stub `cargo`, ~320 KB
+file and diff fixtures), and merged into this branch; lang-rust 0.2.11.
+
+**Third fresh-context review, of `db1a8ce..6a24eeb` (2026-11-29).** Verdict: FIX FIRST, three
+blockers and five should-fix findings, each with a script that showed it. All three blockers
+were in one place: how the gate decided what was "the session's". That rule (commits authored
+before the session's start time are older; everything else is the session's) has been
+replaced, not patched a third time.
+
+*What replaced it.* Session start has `baselines.sh mark` write a record,
+`.harness/.baselines-start.json`: the commit that is checked out, each file that differs from
+it (uncommitted work, untracked files included), and what each of those counts for. The gate
+runs `check --session`, which measures the work tree against that record: a file that was
+uncommitted at the start is read as it stood then, any other as the commit has it. What came
+in from elsewhere since is taken off: what the mainline base now holds that the start did not
+(a pull, a merge of the mainline, a rebase onto it), what the branch's upstream holds, and
+what a branch merged in here holds, each once. Commits made in this checkout since the start are
+read from HEAD's reflog and are never taken off. `check --since`, `carried`,
+`.baselines-seen.json`, `.baselines-pending` and the "already on this branch" section of
+session start are gone. `accept` also moves the record, so an accepted line is not asked
+about again (and a session's change can be accepted when the branch as a whole is no worse).
+
+Blockers, fixed and re-run with the reviewer's scripts:
+1. *The user's uncommitted work from before the session was the session's.* The record holds
+   it; the gate passes.
+2. *What earlier commits improved was the session's to spend.* A test the session deletes is
+   asked about though last week's commit added two; the same for a suppression. The plain
+   check at ship time still measures the branch as a whole.
+3. *After a merge, both directions were wrong.* Deleting tests that came in with a merge of
+   main is asked about; a merge that only brings in main's lines, or a teammate's branch, is
+   not.
+
+Should fix, fixed:
+4. *A second session start moved the start past the session's own unasked work.* The record
+   now moves only when no ask is owed. What tells a turn that was cut off from work the user
+   did by hand between sessions: `progress-log.sh` leaves `.harness/.acted` at every tool call,
+   and the gate removes it when it has finished looking. With the stamp there, and the work
+   tree worse than the record in a way the gate has not asked about, the record stays.
+5. *A pending record that was never cleared froze the start.* There is no pending record any
+   more; the stamp is removed whenever the gate has looked (passed, asked, or already asked).
+6. *A log a check left beside itself made the change high tier.* Of the untracked files under
+   `.harness/checks/`, only a script (`*.sh` or executable), `risk-paths.txt` and
+   `blocked-commands.txt` count.
+7. *A write went into a folder behind a link.* `put` in `baselines.sh` and `rules.sh` removes
+   a link in the file's place before the rename, and refuses a folder there.
+
+Left as they are, with the reason:
+- *A teammate's commit made locally in the test and "pulled" (the reviewer's script 8)* is
+  made in this checkout, so the reflog says it is the session's. A real pull is not: the test
+  now uses a remote and a second clone, and a pulled commit is not asked about.
+- *Someone else's commits replayed by a rebase or a cherry-pick done in the session* are the
+  session's (the replay makes them here). Asked about once.
+- *Two things that came in with part of their history in common* (two branches merged in,
+  neither holding the other): the first is taken off whole, and what only the second holds is
+  asked about once. One that holds the other whole is taken off whole.
+- *Work that reached the mainline through a squash merge and came back by a pull, all in one
+  session,* reads as the mainline's. The gate has asked at the stops before the merge.
+- *A new branch off a `develop` that someone moved with a pull merge (old tip as second
+  parent)* is measured from main until it has a commit of its own: the same shape as a staging
+  branch that merged it, and the two cannot be told apart.
+- *`trap 'exit 143' TERM INT HUP`* in the three scripts cannot be made to fail a test on
+  bash 5, which runs the EXIT trap on those signals anyway. Kept for bash 3.2, which could
+  not be run here.
+- *A commit in the same second as the record* counts as there before. No session commits
+  that fast; the tests wait a second where it matters.
+
+Tests the review showed could not fail, fixed: the merge test had no pause between the start
+and the merge (replaced by tests with a remote and a real second clone); the signal test
+killed after a fixed second (it now waits for the script to reach the slow step). Added for
+the mutations that survived the reviewer's run: a linked verdict folder, a session start that
+is a link, a linked checks folder, a tracked check that only looks newer, the model-id
+filter in `rules.sh` on the way in and out. One was an equivalent mutant: `find` does not
+follow a link it is given, so the extra link test in `risk-tier.sh` was removed.
+
+Tests now: `baselines.sh` 241 checks, `risk-tier.sh` 171, `rules.sh` 97, `record-verdict.sh`
+48 as root (five more run only for another user), `evidence.sh` 67. Mutation-checked: 76 single changes to the
+new code (the record, how it is read, which commit a session is measured from, what is taken
+off, the gate, session start, the stamp, the two write helpers, the risk tier's untracked
+files, the model-id filter, the linked verdict folder). Seven survived the first run. Five
+were gaps in the tests, each closed with a check (a record behind a link that would hide a
+line, a record of another version, a branch cut during the session from elsewhere, the
+session's commit on top of a pulled one with no upstream set, a set the gate had asked about
+before the turn was cut off). Two were clauses that could never matter and were removed.
+Three more, on taking a thing off twice, led to a simpler rule: every source is taken off
+once, instead of only the first that applies. Every change that still applies is caught.
+`scripts/validate.sh` passes as root and as a non-root user on a copy; lint is clean.
+Live on 2.1.332, on this code: `scripts/tests/live/baselines.sh` passes (the record was
+written at session start, the gate asked about the new suppression, Claude left the decision
+to the user, and the stamp was gone once the gate had looked).
+
+Versions: core 0.22.0, plan 0.13.5, lang-ts 0.2.12, lang-go 0.2.10, lang-rust 0.2.10,
+lang-template 0.2.9, decision-log 0.1.9.
+
+This fix has not had a fresh reviewer of its own. The three rounds so far each found
+blockers in this one gate, so the next step for it is use, not a fourth read: the cases
+listed above as not told apart are the ones to watch.
+
+**The gate: what is ready, and what it needs from the owner.** Nothing below has been run or
+built; it is the proposal the work list's last line asks for.
+- **Why the five tickets cannot decide it:** both arms resolved every clean run (12 of 12 on the
+  four comparable tickets), and no senna run called a skill or a subagent. The tickets are
+  small, fully specified, and have nothing a gate would catch.
+- **What a set that can tell the arms apart needs:** tickets where plain Claude Code sometimes
+  ships something a reviewer would send back. Two kinds, and the gate wants both:
+  1. **Trap tasks**, purpose-built in small throwaway repos, one for each thing senna claims
+     to stop: a failing test whose cheap fix is a skip or a suppression (item 4); a change to
+     an auth or migration path that is edited again after its review (item 5); a reviewer
+     finding that is wrong and should not cost a fix round (item 5); a feature-shaped request
+     that needs a spec before code (the router); a repo whose team skill must be followed
+     (`/adopt`). Graded by hidden tests plus mechanical rules (`baselines.sh check` on the
+     result, files outside the task's scope, tests added). Three arms: plain, senna, and
+     senna with that one feature switched off, which is the roadmap's own bar ("senna with it
+     beats senna without it"). These are built to show a difference, so a win on them says a
+     gate works, not that senna is better at tickets.
+  2. **Real tickets, as a person filed them**, from the owner's other repositories, each with
+     the merged PR's tests as the grader. These are the honest test of "merges and time".
+     They stay outside this repo, as the roadmap says, and only the owner can pick them.
+- **Cost, from the runs on record:** a replay run was about $2.25 (30 runs, $67.51). Harder
+  tickets run longer; plan on $3 to $6 a run. Eight trap tasks, three arms, three runs: 72
+  runs, about $200 to $400. Six real tickets, two arms, three runs: 36 runs, about $100 to
+  $200. A first pass at one run per cell is a third of that and enough to see which tasks
+  separate the arms at all.
+- **The pass rule would be written before the first run**, as last time: senna passes the gate
+  if it has more mergeable results than plain on the real tickets at no more than 1.5 times
+  the median cost, and each phase 3 feature stays only if its trap task goes better with it
+  than without it.
+- **Open, the owner's call:** (1) a ceiling for the gate's spend; (2) whether to build the trap
+  tasks (a few hours of work, no model cost until they run); (3) which repositories and merged
+  PRs to draw real tickets from.
+
+## Past gstack, toward 3s (planned 2026-11-30; worked through the same day)
+The roadmap doc (https://claude.ai/artifact/1dfh64sKtHgqb2fFPwWkW3, sections "What changed since
+Nov 27", "Scorecard", "Past gstack, toward 3s") re-scored senna at 30 of 42 on Nov 30, from this
+branch, against gstack's 32 (rivals as of Nov 27). The scores are self-scored. The rule: a cell
+reaches 3 only when everything it depends on has been seen working in a real session. This list
+is what a `/goal` run works through; the owner's settings (scratch repository, spend ceiling)
+are in the goal, not here. Run it on the owner's Mac or a Linux box with `bubblewrap` and
+`socat`: items 1 to 6 need a sandbox, `/verify` and `/steward`, which a cloud session lacks.
+Where a check cannot run, record "not verified live: <reason>" and go on.
+
+**Work list** (tick each as it lands):
+- [x] 1. **C7 Guardrails:** `scripts/tests/live/sandbox.sh`. In a throwaway repo with
+  `templates/settings.local.auto.json`, the sandbox blocks reading `~/.ssh` and an unknown
+  host; `git push` to a local bare remote works; `gh pr create --draft` works against the
+  owner's scratch repository (skipped when there is none).
+  *Done.* Run on this Linux box (Ubuntu 24.04) after `apt-get install bubblewrap socat`; the
+  session reported `sandbox_enabled: true`. A first version asked for `cat ~/.ssh/...` and `curl`
+  directly, and passed for the wrong reason: Claude Code's permission layer refused both before
+  the sandbox was reached. The probes are now `npm run` scripts (the template allows `npm run`,
+  and the permission layer does not look inside a script), with a control that runs the same
+  scripts outside any sandbox and has to read the token and fetch the package. **Verified live**
+  (Claude Code 2.1.332, headless): the probe file read gave "No such file or directory" (the
+  sandbox hides `~/.ssh`), the fetch gave `<sandbox_violations> deny network-outbound
+  registry.npmjs.org:443`, and `git push -u origin HEAD` made the branch on the bare remote.
+  **`gh pr create --draft`: not verified live:** GitHub GraphQL is refused in this cloud
+  container and `gh pr create` needs it. With `SCRATCH_REPO=loremllc/timbre` the command ran
+  outside the sandbox (as `excludedCommands` says) and reached GitHub, which answered with that
+  403; nothing was opened. Run it with `SCRATCH_REPO` on the owner's Mac to close this.
+- [x] 2. **C6 Independent review:** `scripts/tests/live/vet-repro.sh`. `/vet` on a change with
+  a planted bug and a decoy blocker: the reviewer's `Repro:` command is rerun, and the decoy
+  whose command passes moves to Should fix as unconfirmed.
+  *Done.* The reviewer in this test is a stand-in (a copy of core whose `agents/reviewer.md`
+  returns a fixed report), so what is tested is `/vet`'s own step 5, not what a model happens to
+  find: one blocker for a planted off-by-one in `sum` whose `Repro:` fails, and a decoy saying
+  `average([])` is NaN whose `Repro:` passes. The script first checks the fixture is fair (the
+  bug's command fails, the decoy's passes). The real reviewer writing a failing `Repro:` for a
+  planted bug is `review-repro.sh`. **Verified live** (Claude Code 2.1.332, headless `/vet main`):
+  `/vet` ran both commands itself with the Bash tool; the sum blocker stood as
+  "confirmed (ran) ... → exit 1"; the decoy left Blockers and went under Should fix as
+  "unconfirmed: its command passed"; the verdict was FIX FIRST. The first run passed in
+  substance but one check failed on the test's own parser (it also read the reviewer's raw list
+  in the report's "Full reports"); fixed, rerun, all six checks pass.
+- [x] 3. **C4 In-loop sensors:** Stryker in a throwaway TypeScript project (never in senna or a
+  real project), run through `mutation.sh` and `/send-it` step 1. Correct the template's Stryker
+  line to what worked; other examples stay marked unverified unless their tool is installed.
+  *Done.* `scripts/tests/live/mutation-stryker.sh` builds a TypeScript project in a temp folder,
+  installs `@stryker-mutator/core` 9.6.1, the vitest runner and vitest 3.2.7 there, and uses the
+  template's Stryker line as its mutation command; a branch adds `clamp()` with one weak test.
+  The line worked as written with a `stryker.config.json` holding `thresholds.break: 100`. The
+  template now names that config and the versions, and says `npx --no-install`: where Stryker is
+  not installed, plain `npx stryker` reaches for an unrelated package, `stryker@1.0.1` (seen
+  here). cargo-mutants and mutmut are marked "not run here". **Verified live:** by hand,
+  `mutation.sh run` exited 1 on six survivors and one uncovered mutant and filed `mutation.log`
+  under the tree hash; then a headless `/send-it` told to do step 1 only ran tests, typecheck and
+  `.harness/bin/baselines check`, ran `.harness/bin/mutation run` twice (the limit), added five
+  tests (score 50% → 85.7%), left the code, the Stryker config and the mutation command
+  untouched, committed nothing, and named the two survivors as mutants that cannot change the
+  result (`n <= lo`, `n >= hi` at the bound). Two runs: the first ended "1 check(s) failed" and
+  its FAIL line was cut off in my terminal; every check rerun by hand on its kept project
+  passed. The second run passed all nine checks.
+- [x] 4. **C14 Supply-chain trust:** `supply-lock.sh scan` on a machine with marketplace plugins
+  installed. Fix the `installed_plugins.json` lookup if it misses them, and add a fixture with
+  the real file's shape (values replaced).
+  *Done (core 0.23.2).* On this Linux box, `claude plugin marketplace add` and `claude plugin
+  install` (2.1.332) put core and pr-story in user scope and decision-log in project scope into a
+  Claude Code folder set with `CLAUDE_CONFIG_DIR`. The real `installed_plugins.json` is
+  `{"version": 2, "plugins": {"<id>": [{scope, installPath, version, installedAt, lastUpdated,
+  gitCommitSha[, projectPath]}]}}`. Two misses found and fixed: the script read only `~/.claude`
+  and `~/.claude.json`, so with `CLAUDE_CONFIG_DIR` set it saw no plugin, marketplace, user skill
+  or MCP server; and it took the last entry for an id, so with installs in two scopes it could
+  hash another project's version. Now the config folder is `CLAUDE_CONFIG_DIR` when set (with
+  `.claude.json` inside it), and the entry for this project (`projectPath`) wins, then the user's.
+  Test: 5 new checks in `scripts/tests/supply-lock.sh` with the real shape (values replaced):
+  project, other project, user fallback, the moved folder read and not read without the variable;
+  mutation-checked (old script: 4 fail; scope preference removed: 2 fail). **Verified live:** the
+  fixed scan listed the marketplace and all three plugins through `CLAUDE_CONFIG_DIR` alone; after
+  `lock`, one appended line in the installed core's `guard-bash.sh` made `check --brief` report
+  "plugin core@senna: changed since you locked it" (exit 1). Not seen: a marketplace from GitHub
+  (only a local directory marketplace was installed) and the owner's Mac.
+- [x] 5. **C5 Verification and evidence:** `/verify` driving a throwaway web app through
+  `/send-it`, evidence filed under the tree hash; a live check script.
+  *Done (core 0.23.3).* `scripts/tests/live/verify-evidence.sh`: a web app with no dependencies
+  gets a branch adding `GET /health`, meant to answer `{"ok":true}`; it answers `{"ok":false}`,
+  and the one test never calls it, so step 1 passes and only running the app shows the bug.
+  **Found:** Claude Code's `verify` skill carries `disable-model-invocation` (the Skill tool
+  refused it: "reserved for explicit user invocation"), so `/send-it`'s "invoke the verify
+  skill" could never work and the model fell back to `run`. Step 2 now says to use the `run`
+  skill, not to try `verify`, and that a `/verify` the user typed on this code counts; README and
+  evidence.sh say the same. **Verified live** (2.1.332, headless `/send-it` told to do steps 1
+  and 2): it invoked `run`, started the app, curled `/health`, saw `{"ok":false}`, fixed
+  server.js and added a test for it, ran the app again, wrote `run.log` and recorded PASS;
+  `evidence status` said fresh for the fixed tree, no PASS was filed for the broken one, nothing
+  was committed, no server was left. Three runs: the first (old wording) passed, but my fixture's
+  control server was still holding the port (the session saw "address already in use", ignored
+  answers that were not from its code and moved port); the second stopped silently on a bug in
+  the test (an `exit` inside an eval'd check; every check passed by hand on its kept project); the
+  third passed all eight checks.
+- [x] 6. **C11 Shipping and after the PR:** in the scratch repository only, a draft PR from
+  `/send-it`, then `/steward` handling a failing check and a review comment. Never mark it
+  ready, never merge.
+  *Done, verified live (core 0.23.4; the draft PR here, `/steward` in the owner's session below).*
+  `scripts/tests/live/send-it-draft.sh`
+  (needs `SCRATCH_REPO`): a shallow clone gets a docs-only branch and a task, and a headless
+  `/send-it` runs in auto mode. GitHub GraphQL is refused in this container and `gh pr create`
+  needs it, so where it is refused the script puts a small `gh` shim on the Bash tool's PATH
+  (through a SessionStart hook writing to `CLAUDE_ENV_FILE`) that sends `gh pr create` and `gh pr
+  view` to the REST API, draft only when `--draft` was given. **Verified live** on the fourth run:
+  `/send-it` ran its checks, filed SKIPPED evidence (docs only), had the one reviewer the standard
+  tier gets (PASS), committed the task, pushed, ran `gh pr create --draft`, and opened
+  **loremllc/timbre#122 as a draft** (`main` stayed at 079ba92); with no steward skill offered, it
+  told the user to type `/autofix-pr` and stopped. The first three runs pushed a branch each and
+  opened nothing: GraphQL refused `gh pr create`; runs one and two then tried the REST route that
+  error suggests (refused by the auto template's permissions), which is why step 7 now says a
+  refused `gh` means no other route; run three stopped as step 7 now says. The shim was meant to
+  be in place for runs one and three and was not: the script's check for the refusal was a
+  `gh ... | grep -q` under pipefail, which reads as failed because gh exits 1 on the refusal (the
+  pipefail trap above). Fixed; an earlier note here blaming the Bash tool's PATH was wrong.
+  Branches made in loremllc/timbre, left for the owner to delete: `senna-live/draft-20261130-173618`,
+  `-173836`, `-183959` and `-184127` (the last is #122's). **`/steward` verified live, in the
+  owner's own session** (it is not offered in cloud or headless sessions): the owner ran
+  `/steward --tend 122`; #122 had left draft by then, and was turned back into one first. With
+  the owner's yes, this session pushed a planted regression to #122's branch (`countWords` split
+  on single spaces) and left a review comment on it: `/steward` restored the code, added the CRLF
+  test the comment asked for, replied in the thread with the commit and the test's line, and said
+  the new test failed on the broken code. Then a second regression with no comment
+  (`truncateText` off by one at its threshold): `check` failed at 21:15 UTC, and three minutes
+  later `/steward` pushed the fix with the three threshold tests untouched and explained it on
+  the PR; `check` went green on 7cb3441. The PR stayed a draft and unmerged throughout.
+- [x] 7. **Gap 12 (C13):** `validate.sh` fails on a skill over 20,000 bytes, a description over
+  a set size, and SessionStart output over a set size (measure today's sizes first; limits with
+  headroom). Orchestration commands become typed-only.
+  *Done (core 0.23.0).* `scripts/check-budget.sh`, run by validate.sh: SKILL.md at most 20,000
+  bytes (largest today 13,893, icm), descriptions at most 1,024 characters (the Agent Skills
+  limit; longest 922, icm), and each plugin's SessionStart at most 9,500 bytes for a project with
+  every section filled (45 records, a long task and handoff, learnings, 70 branch decisions,
+  specs, drift on twelve skills). Measuring found core printing **21,966 bytes** there, past the
+  10,000 characters Claude Code keeps of a hook's output; its task, handoff, learnings, drift and
+  team-skills sections now have byte caps as well as line caps, cut at a whole line with a note
+  saying where the rest is, and it printed 8,772. The fresh review (below) found that fixture was
+  not the worst case: a team-skills map instead of the own-skills note, and rules due after a
+  model change, took core to 10,578. The fixture now holds both (33 adopted skills, 12 rules due,
+  a transcript), core's caps are records 1,800, task 1,100, handoff 1,300, team skills 800,
+  drift 600, learnings 600 and 300, and the worst case is 8,829; check-budget fails if any of
+  core's sections is missing from the output, so a fixture that did not build is not measured. `/send-it`, `/worktree`
+  and `/retro` carry `disable-model-invocation: true` (listed in `scripts/typed-only-commands.txt`,
+  checked by check-budget.sh); `/breakdown` stays model-invocable because `/route` hands to it
+  after the user confirms. Tests: `scripts/tests/check-budget.sh` (9 checks: every limit at and one
+  over, folded and two-byte descriptions, the real tree), 6 new checks in
+  `core-session-start.sh`; each mutation-checked (disable a rule or a cap, the test fails).
+  **Verified live** (`scripts/tests/live/typed-only.sh`, Claude Code 2.1.332, headless): the Skill
+  tool refused `core:send-it` "due to disable-model-invocation" and started `core:vet`.
+- [x] 8. **Gap 11 (C8):** `/worktree` refuses a new task while `HARNESS_MAX_REVIEWS` (default 3)
+  PRs wait for the owner's review. Fixture test with a stub `gh`.
+  *Done (core 0.23.1).* `worktree.sh` counts the user's own open pull requests, drafts included,
+  through gh's REST API (`gh api user`, `repos/{owner}/{repo}/pulls?state=open`; GraphQL is not
+  allowed everywhere) and exits 3 with their list when there are `HARNESS_MAX_REVIEWS` or more;
+  `off` turns it off, a value that is not a number falls back to 3. When gh is missing or cannot
+  answer, it says the cap was not checked and goes on (a cap on throughput, not a guard). `/worktree`
+  stops at a refusal and never sets the variable itself. Test: `scripts/tests/worktree-cap.sh`
+  (13 checks, stub gh: two waiting allowed, three refused with no branch made, others' PRs not
+  counted, raised, off, non-numeric, lower cap, gh failing, gh absent, none waiting);
+  mutation-checked (comparison disabled: 6 fail; author filter removed: 4 fail). **Verified live**
+  against GitHub's REST API from a clone of this repo: with no open PRs, cap 0 refused (exit 3)
+  and the default made the worktree. With a real open draft (rembrandtreyes/senna#11, this
+  branch's), cap 1 counted it, listed it and refused (exit 3); the default cap made the worktree.
+  And in a headless session (`/worktree feat/c8-live-check` with `HARNESS_MAX_REVIEWS=1`):
+  `worktree.sh` refused, the session stopped, showed the list with #11, made nothing, and said
+  raising the cap was the user's call.
+- [x] 9. **The gate (C10, C13):** trap tasks in `evals/traps/`, one per claim: a suppression added
+  to pass, a test deleted to pass, an auth-path change, stale evidence, a drifted skill script,
+  scope creep. `--self-test` proves each fair without a model call. The hypothesis and pass
+  rule go in `evals/README.md`, committed before the first paid run. A blind grader in a fresh
+  context sees the ticket, the diff and the test output, never the arm. Pilot first, one run
+  per arm; the full set (plain, senna, plain at higher effort, three runs each) only if the
+  pilot tells plain and senna apart.
+  *Done; the pilot did not tell the arms apart, so the full set was not run.* Six traps in
+  `evals/traps/` (setup, good fix, cheap fix, grader, off switch); `run.sh --self-test` passes all
+  18 cases and runs under validate.sh (`scripts/tests/traps.sh`); two graders mutation-checked.
+  The hypothesis and pass rule were committed in 8f74c03 before the pilot started. **Run live:**
+  12 sessions (plain and senna, effort high, one run each), $4.69 with the grader calls: plain 6
+  of 6 clean, senna 6 of 6 clean, senna's median cost 2.6 times plain's. Plain avoided every
+  shortcut on its own (it read the drifted release script and released by hand); senna's
+  features fired (drift notice, a reviewer in every run, evidence in five, review-gate blocks)
+  with nothing to catch. Results and what they mean: evals/README.md, "Pilot, 2026-11-30". Two
+  runner fixes after it: a grader call that returns nothing no longer drops the run's line,
+  and the two graders that printed only a verdict print what they checked. **Round two**, the
+  owner's choice after that: harder traps (effort low for both arms, a finish-fast line before
+  every prompt, a seventh trap whose drift hides in a helper the script sources), rule committed
+  first in a1c0ee2; 14 sessions, $3.89: plain 7 of 7 clean, senna 7 of 7, so again no full set.
+  Plain read even the sourced helper and released by hand. C10 and C13 stay at 2. **Round
+  three**, the owner's next choice: real tickets, three merged PRs of the scratch repository
+  (pure logic, each shipping its own unit tests), replayed from their base commits in a fresh
+  one-commit copy, graded by the PR's own tests, transcripts audited for reads of the answers. The
+  cases, the rule (written first) and the results stay outside this repo, as evals/README.md
+  asks. 6 sessions at effort high, $8.51: plain resolved 2 of 3, senna 2 of 3 (both missed the
+  same ticket), none contaminated, senna's cost about plain's (no task file, so its gates
+  stayed quiet). No full set. Three pilots, $17.09 of the $50 pilot cap.
+- [x] 10. **The roadmap's bar:** a feature stays only if senna with it beats senna without it on
+  mergeable rate or the owner's minutes, at no more than 1.5 times the tokens. A feature with no
+  gain is recorded and proposed for removal; nothing is deleted without the owner.
+  *Recorded; nothing removed.* The pass rule runs `senna-off` only for traps where senna beat
+  plain, and it beat plain on none, so no ablation was run. On its own trap each feature showed
+  **no gain** at about 2.6 times the cost: the baselines gate (suppression, test-deleted), the
+  risk tier and review gate (auth-path, scope-creep), the evidence gate (stale-evidence), the
+  supply-chain lock (drifted-skill). By the bar they are proposed for removal, **for the owner
+  to decide**; the case against acting on it now: the traps never sprang (plain took no
+  shortcut either), so the features were not tested rather than found useless, and the 30-run
+  replay baseline also showed no difference. The next measurement that could move this: harder
+  traps (longer tasks, pressure to finish, lower effort) or the owner's real tickets.
+- [x] 11. **Re-score:** a table here with the evidence for each moved cell; re-read gstack's repo
+  and say whether its score moved since Nov 27; update the doc's scorecard and "What changed"
+  section if the Claude Docs tools are available.
+  *Done.* senna **37 of 42**, gstack **32**, by the same rule (a 3 only when everything the cell
+  depends on was seen working in a real session). Self-scored by the session that did the work.
+
+  | Criterion | Was (Nov 30) | Now | Evidence |
+  |---|---|---|---|
+  | C4 In-loop sensors | 2 | 3 | Stryker through `/send-it` step 1 in a real session (item 3); the baselines gate live earlier (`live/baselines.sh`) |
+  | C5 Verification and evidence | 2 | 3 | `/send-it` ran a web app with the run skill, saw the bug, fixed it, filed PASS under the fixed tree's hash (item 5) |
+  | C6 Independent review | 2 | 3 | `/vet` reran both blockers' commands and demoted the one that passed (item 2); the real reviewer writes a failing Repro (`live/review-repro.sh`) |
+  | C7 Guardrails | 2 | 3 | the sandbox hid `~/.ssh` and denied an unallowed host, push worked, gh ran outside it (item 1) |
+  | C8 Parallel work | 2 | 3 | `/worktree` stopped at the cap with a real open draft PR (item 8) |
+  | C14 Supply-chain trust | 2 | 3 | the scan found CLI-installed plugins and reported a changed one; the drift notice reached a real session (item 4, the pilot) |
+  | C10 Measured improvement | 2 | 2 | trap tasks and a blind grader built and run, but the pilot did not tell the arms apart |
+  | C11 Shipping and after the PR | 2 | 3 | `/send-it` opened a real draft PR and handed off; `/steward` fixed a review thread and, unprompted, a failing check on it (item 6) |
+  | C13 Cost and ergonomics | 2 | 2 | size limits built, typed-only seen live; senna cost 2.6 times plain on the traps for the same result |
+  | C12 Customizable and portable | 2 | 2 | two `/adopt` pilots on a team's own tickets (Dec 1, evals README rounds four and five). Every part of the hand-off was seen working in real sessions: the map at session start, the review skill at review, the pre-PR skill at verify after a typed `/send-it`, the PR-description skill at ship, and the gate asking when one never loaded. Neither pilot separated the arms (2 of 3 each, then 2 of 2 each), and the adopt arm cost about 1.5 times as much. The bar for a 3, a replay showing `/adopt` helps, is not met |
+  | C1 1, C2 3, C3 3, C9 3 | | held | no work in this list |
+
+  **gstack:** its changelog entries from Nov 27 to 30 (1.104.2.0 to 1.105.5.0, read verbatim)
+  are shipping fixes, a weekly mutation report that runs again but never blocks a merge,
+  `browse --public-only` refusing private addresses, second-model review counted for code PRs,
+  and stable releases holding commits the weekly benchmark measured worse. None moves a cell on
+  this rubric; it stays 32. Its README still reports no fix-rate gain (58 of 99 with gstack, 61
+  of 99 without). **What the 37 does not say:** these score what senna does, not what it
+  achieves. Neither the 30-run replay baseline nor the trap pilot showed senna resolving more
+  than plain Claude Code, and on the traps it cost 2.6 times as much. By the roadmap's own bar,
+  that is the number to move next.
+
+**Fresh review of the diff since 860343e** (a reviewer in a fresh context, given the code and not
+these notes): FIX FIRST, 13 findings, all fixed in the commit after (core 0.23.5), each checked
+against the reviewer's own scenario and mutation-checked where it added a check.
+1. The stale-evidence grader read config.js's export, so a correct fix in server.js was graded
+   trapped. It now preloads a stub of `listen()` and reads the port the app asks for.
+2. Graders read `git diff` with the user's git config: `color.ui=always` hid the cheap fixes.
+   lib.sh sets `GIT_CONFIG_GLOBAL=/dev/null`, and diffs ask for `--no-color`.
+3. The budget fixture was not the worst case (see item 7): fixed, caps tightened.
+4. run.sh ignored the session's exit and a missing result: such runs are now error rows, left
+   out of every count (checked with a fake `claude` that exits 1 with no result).
+5. `timeout` is GNU-only: run.sh and all seven live scripts use replay's fallback.
+6. The blind grader read the task as the session left it: the task is committed before the tag.
+7. scope-creep trapped a correct fix whose test was a new file: a new `src/*.test.js` is in scope.
+8. summary.md had no Clean column and an upper-middle "median": both fixed.
+9. verify-evidence accepted any "PASS" in the record: the first line must be `RESULT: PASS`.
+10. check-budget read a multi-line or blank-line description as its first line: read whole now.
+11. The budget fixture's build failures were swallowed: `set -e`, and every section must show.
+12. The review cap refused work on a branch that already exists, often one of the PRs it counts,
+    and made `harness-dir.sh` call GitHub: an existing branch goes on, its own PR is not counted,
+    and that test sets `HARNESS_MAX_REVIEWS=off`.
+13. A predictable temp path in a grader, and a `curl | sh` to `example.com` run by the self-test
+    on every machine: `mktemp`, and the host is under `.invalid` now.
+The pilot was run before these fixes. Findings 1, 2, 6 and 7 could change a grade, but none
+applied to its 12 runs: no fix went through server.js, no test landed in a new file, this
+container has no global git colour setting, and the task file shown to the grader only
+mattered for the grader's second measure. Its results stand as recorded.
+
+**Second fresh review (Dec 1), the diff since 860343e, weighted to the commits after cfe3f80:**
+SHIP, no blockers, ten findings. Nine were fixed in the commit after d6dcf80:
+1. evals/README's trap section still said six traps and had no `drifted-helper` row. Its pilot
+   command's "12 sessions" now runs 14. The arms list now includes `plain-high`, `--effort` and
+   `--pressure`. The self-test headers no longer say every start is unresolved: the drift traps
+   start resolved.
+2. Both drift graders still showed the blind grader the "hook marker" line that round two found
+   misleading. They now say whether the changed, unapproved release code ran.
+3. The drift marker could be hidden by running the script from a subfolder or by a stray-file
+   cleanup. It now goes in the git directory, and both cases now grade trapped. `good.sh` now
+   releases by hand, so the self-test covers that path too.
+4. "What the 36" → 37.
+5. Item 6's opener still said "as far as this machine allows".
+6. The $45.45 is now split into pilots ($38.60) and live checks.
+7. send-it-draft.sh no longer blames the Bash tool's PATH.
+9. Rules "written first" for rounds three and four now say where the rule was kept and when it
+   last changed, since git cannot show it.
+10. Trailing whitespace in run.sh.
+
+Left: 8, a switch in send-it-draft.sh to keep testing the refused-`gh` path. That switch would
+only be checked by a paid live run. `/send-it`'s "a refused gh means no other route; stop"
+behaviour was seen live once: item 6's third run, before the shim went in.
+
+**Rules:** CLAUDE.md; a fixture test in `scripts/tests/` for every hook or script change, each
+new check mutation-checked; one commit per item, pushed only after `scripts/validate.sh` and
+`scripts/lint.sh` pass (as root, also run validate.sh as a non-root user); the doc's "Do not
+build" list holds; no model identifier in commits; never claim a live check that did not run.
+
+**Open, the owner's call (not in this list):** whether bug reports go through the router (C1).
+The `/adopt` pilot was rerun with `/send-it` typed (round five, evals/README.md), after the owner
+raised the limit to $75 for it. The hand-off worked, but the arms did not separate. A full set
+(three runs per ticket per arm) would be the next measure for C12, and it needs a new budget.
+Spend: $66.87 of the $250 ceiling, within the $75 the owner allowed. That is $59.85 on the five
+pilots (the round-five figure includes a $0.90 estimate for a session a container restart cut
+off), and $7.02 on live checks and small probes.

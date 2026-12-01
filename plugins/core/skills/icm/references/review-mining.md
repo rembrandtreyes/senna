@@ -54,6 +54,23 @@ the flagged files:
 - existing docs get routed: a folder `AGENTS.md` that points to them, or a routing line
 
 Follow the repo's conventions (AGENTS.md as the shared file, twins for other tools, its voice).
+
+**A rule file for each line you propose**, in the same patch, so the line can later be found
+and retired (`/retro replay`). `.harness/bin/rules next-id` gives the id; put the id at the end
+of the proposed line, in parentheses. `.harness/rules/<id>.md`:
+```
+# RULE-031: <a few words>
+Rule: <the proposed line>
+Added: <YYYY-MM-DD> (icm-learn: <n> PRs)
+Enforcer: <the instruction file the line goes into>
+Status: active
+Prompt: <the situation a flagged PR was in, as one line someone would type, with the context it needs>
+Pass: <a regex over the reply that only an answer following the convention matches>
+Fail: <optional: what the reviewers kept seeing instead>
+```
+The case comes from a real review comment: the prompt asks for what the author was doing, and
+`Fail` is what the reviewer objected to. A convention that only shows in this repo's own names
+will fail without the rule, which is the point: it is kept until the model learns it elsewhere.
 Verify with `reach` that each new line loads at the flagged files, and report what it costs at
 launch (`icm-audit.sh`). Deliver a patch plus a report:
 - review volume by area

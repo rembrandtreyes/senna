@@ -8,7 +8,7 @@ model {
 
       // Hooks
       sessionStart = component 'session-start.sh' {
-        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points .harness/bin/evidence and .harness/bin/team-skills'
+        description 'Prints mode, stack, git state, accepted decision records, current task, latest handoff, adopted team skills and learnings as context, and writes the entry points under .harness/bin (evidence, team-skills, baselines, mutation, risk-tier, rules)'
         technology 'SessionStart hook'
         link ../plugins/core/hooks/scripts/session-start.sh 'code'
       }
@@ -18,7 +18,7 @@ model {
         link ../plugins/core/hooks/scripts/guard-bash.sh 'code'
       }
       progressLog = component 'progress-log.sh' {
-        description 'Strict modes only: appends one line per tool call'
+        description 'Leaves a stamp at each tool call, which the baselines gate removes when it has looked; in strict modes also appends one line per tool call'
         technology 'PostToolUse hook'
         link ../plugins/core/hooks/scripts/progress-log.sh 'code'
       }
@@ -33,7 +33,7 @@ model {
         link ../plugins/core/hooks/scripts/notify.sh 'code'
       }
       recordVerdict = component 'record-verdict.sh' {
-        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed'
+        description 'When a critic or reviewer finishes, records its VERDICT with the hash of what it reviewed and, for code, an id of the change (which files it touches and what each now holds)'
         technology 'SubagentStop hook'
         link ../plugins/core/hooks/scripts/record-verdict.sh 'code'
       }
@@ -75,7 +75,7 @@ model {
         link ../plugins/core/commands/send-it.md 'code'
       }
       vet = component '/vet' {
-        description 'Reviews a PR or branch as one report: its story, bugs and tests, the team\'s decision records, and current practice for its dependencies'
+        description 'Reviews a PR or branch as one report: its story, bugs and tests, the team\'s decision records, and current practice for its dependencies. Asks the risk tier before it dispatches, and reruns each blocker\'s Repro command'
         technology 'command'
         link ../plugins/core/commands/vet.md 'code'
       }
@@ -90,7 +90,7 @@ model {
         link ../plugins/core/commands/handoff.md 'code'
       }
       retro = component '/retro' {
-        description 'Captures lessons; proposes promoting recurring ones to a hook or skill'
+        description 'Captures lessons, each as a rule file with its enforcer and a case; proposes promoting recurring ones to a hook or skill; /retro replay retires the rules a newer model no longer needs'
         technology 'command'
         link ../plugins/core/commands/retro.md 'code'
       }
@@ -123,6 +123,36 @@ model {
         description 'Blocks the stop once when a step ran and a team skill adopted for it never loaded'
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/team-skills-gate.sh 'code'
+      }
+      baselineGate = component 'baseline-gate.sh' {
+        description 'Blocks the stop once per branch and set of lines when the session adds suppression comments, skips or focuses tests, or leaves fewer test cases or test files, measured against how the work tree stood when the session started'
+        technology 'Stop hook'
+        link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
+      }
+      baselines = component 'baselines.sh' {
+        description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, anywhere in the repository, against the commit where the branch left its nearest mainline branch or, for a session, against the record it took of the work tree when the session started; keeps what the user accepted per branch and file'
+        technology 'bash, jq, git'
+        link ../plugins/core/scripts/baselines.sh 'code'
+      }
+      mutation = component 'mutation.sh' {
+        description 'Runs the project\'s own mutation command on the changed source files at ship time and keeps the output with the evidence'
+        technology 'bash, git'
+        link ../plugins/core/scripts/mutation.sh 'code'
+      }
+      rules = component 'rules.sh' {
+        description 'Keeps each learned rule with its enforcer and a case; checks they still match; replays a case without its rule on the current model and proposes deletion when the model follows it unprompted'
+        technology 'bash, jq, claude -p'
+        link ../plugins/core/scripts/rules.sh 'code'
+      }
+      riskTier = component 'risk-tier.sh' {
+        description 'Says whether a change touches a path on the risk list (auth, payments, migrations, CI, agent settings, the project\'s own additions): high gets the full set of reviewers and a PASS bound to the reviewed version, standard gets one reviewer. A not: line counts only from the list at the base of the change'
+        technology 'bash, git'
+        link ../plugins/core/scripts/risk-tier.sh 'code'
+      }
+      supplyLock = component 'supply-lock.sh' {
+        description 'Inventories what a project\'s sessions can run that someone else wrote (plugins, skills, MCP servers, settings hooks, marketplaces), with what each executes, and pins it by hash once the user has looked'
+        technology 'bash, jq, git'
+        link ../plugins/core/skills/icm/scripts/supply-lock.sh 'code'
       }
       icm = component '/icm' {
         description 'Audits a repo\'s agent context by layer (launch, per-folder, rules, workflow stages), learns gaps from PR review comments, and sets it up local-first, then promotes it'
@@ -194,11 +224,32 @@ model {
   claudeCode -> harness.core.skillLedger 'a skill loads, a step starts, a file is edited'
   harness.core.skillLedger -> project.harnessState 'reads team-skills.json, appends skill-loads.log'
   claudeCode -> harness.core.teamSkillsGate 'Stop'
+  harness.core.retro -> harness.core.rules 'writes a rule file per rule; replays and retires on the user\'s yes'
+  harness.core.icm -> harness.core.rules 'writes a rule file for each instruction it proposes'
+  harness.core.rules -> project.harnessState 'reads and writes rules/RULE-*.md'
+  harness.core.sessionStart -> harness.core.rules 'asks whether the model changed since the last replay' { style { line dashed } }
+  harness.core.riskTier -> harness.core.baselines 'asks for the files of the change'
+  harness.core.riskTier -> project.harnessState 'reads checks/risk-paths.txt' { style { line dashed } }
+  harness.core.reviewGate -> harness.core.riskTier 'a PASS on a high-tier change counts for the reviewed patch-id only' { style { line dashed } }
+  harness.core.sendIt -> harness.core.riskTier 'picks one reviewer or the full set'
+  harness.core.vet -> harness.core.riskTier 'picks one reviewer or the full set'
+  claudeCode -> harness.core.baselineGate 'Stop'
+  harness.core.baselineGate -> harness.core.baselines 'asks what the session made worse'
+  harness.core.sessionStart -> harness.core.baselines 'has it record how the work tree stands, unless the gate still owes an ask' { style { line dashed } }
+  harness.core.baselines -> project.workTree 'counts in the files the change touches' { style { line dashed } }
+  harness.core.baselines -> project.harnessState 'writes baselines.json (what the user accepted, per branch) and .baselines-start.json (how the work tree stood when the session started)'
+  harness.core.sendIt -> harness.core.baselines 'checks before the run'
+  harness.core.sendIt -> harness.core.mutation 'runs the project\'s mutation command, if any'
+  harness.core.mutation -> harness.core.baselines 'asks for the changed source files'
+  harness.core.mutation -> project.harnessState 'runs checks/mutation.sh, writes evidence/<tree-hash>/mutation.log'
   harness.core.teamSkillsGate -> project.harnessState 'reads team-skills.json and skill-loads.log' { style { line dashed } }
   harness.core.sessionStart -> harness.core.adopt 'lists adopted skills, flags a changed one' { style { line dashed } }
   claudeCode -> harness.core.icm '/icm, or on opening an unfamiliar repo'
   harness.core.icm -> project.contextFiles 'audits; init writes local-only files, promote commits them'
   harness.core.icm -> project.harnessState 'writes icm/audit-<date>.md, icm/moves-<date>.md'
+  harness.core.icm -> harness.core.supplyLock 'runs the scan; locks after the user\'s yes'
+  harness.core.supplyLock -> project.harnessState 'writes supply-lock.json (local, never committed)'
+  harness.core.sessionStart -> harness.core.supplyLock 'checks for drift, reports it' { style { line dashed } }
   harness.core.icm -> harness.core.architecture 'takes areas from the model when there is one' { style { line dashed } }
   harness.core.reviewer -> harness.core.testing 'grades the diff\'s tests against the rubric'
   claudeCode -> harness.core.debugger 'bugs and failing tests'
@@ -207,7 +258,7 @@ model {
   harness.core.sessionStart -> project.harnessState 'reads mode, current-task, handoffs, learnings, ports.env' { style { line dashed } }
   harness.core.sessionStart -> project.workTree 'reads git status' { style { line dashed } }
   harness.core.guards -> project.harnessState 'reads blocked-commands.txt, mode' { style { line dashed } }
-  harness.core.progressLog -> project.harnessState 'appends progress.log'
+  harness.core.progressLog -> project.harnessState 'appends progress.log; leaves .acted (something was done since the baselines gate last looked)'
   harness.core.preCompact -> project.harnessState 'writes handoff-auto.md'
   harness.core.notify -> ntfy 'POST alert'
   harness.core.breakdown -> project.tasks 'writes T-NNN.md'

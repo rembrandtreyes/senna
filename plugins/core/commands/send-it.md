@@ -2,6 +2,7 @@
 name: send-it
 description: Check, run, review, and open a draft PR for the current task, then hand it to /steward
 argument-hint: [optional notes for the PR]
+disable-model-invocation: true
 ---
 
 Send the current task (`.harness/current-task`) to review as a pull request. Notes: $ARGUMENTS
@@ -14,12 +15,26 @@ never load a skill straight from the map file. Where a team skill and senna diff
 wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. Run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
-   failures first.
+   failures first. Then two checks on the change itself (both commands are written at session
+   start; without them, `baselines.sh` and `mutation.sh` in the "Harness scripts dir"):
+   - `.harness/bin/baselines check` lists what the change switched off or dropped: new
+     suppression comments, skipped or focused tests, fewer test cases or test files than the code
+     it started from. Put each line right. One that is right as it is needs my yes
+     (`.harness/bin/baselines accept "<why>"`, never on your own; refused in parallel and auto
+     modes), or goes in the PR description as it stands.
+   - `.harness/bin/mutation run` runs the project's mutation command on the changed source
+     files, when the project has one (`.harness/checks/mutation.sh`; exit 3 means it has none,
+     so skip this). If it fails, read the last lines it prints: for each surviving mutant in
+     code this change wrote, add or strengthen a test that would catch it, then run it once
+     more. Two runs at most; what still survives goes in the PR description with the reason
+     (code not worth a test, a mutant that changes nothing). Never weaken or delete a test, and
+     never edit the mutation command, to get it to pass.
 2. **Run it, and file what you saw.** Passing checks are not the change working. Invoke the
-   `verify` skill (Claude Code's `/verify`: it builds and runs the app and observes the change).
-   If it is not listed, use the `run` skill; if neither is, run the changed behaviour yourself
-   the way the project's README or scripts say. Then file the evidence with
-   `.harness/bin/evidence` (written at session start; without it, `evidence.sh` in the session
+   `run` skill (Claude Code's: it launches the app and drives it so you can see the change). Do
+   not try `verify`: Claude Code's `/verify` only runs when the user types it (the Skill tool
+   refuses it), though a `/verify` the user ran this session on this code counts. If `run` is not
+   listed, run the changed behaviour yourself the way the project's README or scripts say. Then
+   file the evidence with `.harness/bin/evidence` (written at session start; without it, `evidence.sh` in the session
    context's "Harness scripts dir"): write the commands and their output to `run.log` in the
    folder `.harness/bin/evidence dir` prints, with the Write tool (pasted output in a shell
    command can trip the Bash guard), put screenshots there too, then run
@@ -37,14 +52,25 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    so backticks and `$` stay literal. Every commit below follows the same rule.
 4. Write the PR description to a file under `.harness/` (for example `.harness/pr-body.md`; a
    file anywhere else in the repo changes the tree and makes step 2's evidence stale): what
-   changed, why, how it was verified (what step 2 ran and saw), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
+   changed, why, how it was verified (what step 2 ran and saw), a line for anything step 1's
+   two checks left (a count that is worse or was accepted, with the reason; mutants that
+   survived), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
-5. Dispatch in parallel: the **reviewer** subagent (give it the harness scripts dir from the
+5. **Review, as much as the change needs.** Run `.harness/bin/risk-tier` (written at session
+   start; without it, `risk-tier.sh` in the "Harness scripts dir"). `tier: standard` gets one
+   reviewer: dispatch the **reviewer** subagent (give it the harness scripts dir from the
    session context, for `rid-check.sh`, and the description, whose claims it checks against the
-   code) and, if available, the **security-auditor** subagent. Fix every blocker: a claim the
-   code contradicts is corrected in the description, unless the task needs what it says. Re-run
+   code). `tier: high` (auth, payments, migrations, CI, agent settings, or a path the project
+   lists), or no answer, gets the full set in parallel: the reviewer, the **security-auditor**
+   subagent if available, and the **best-practices** subagent with the diff
+   (`git diff -U10 <merge-base>` written to `.harness/vet/<branch, / as __>.diff`). Fix every
+   blocker: a claim the code contradicts is corrected in the description, unless the task
+   needs what it says. A blocker with a `Repro:` command is fixed when that command, which
+   fails before the fix, passes after it: run it both times, and if it already passes before
+   you change anything, tell me instead of "fixing" it. Re-run
    the checks, commit the fixes, update the description, and send both back to the reviewer
-   until it reports no blockers. If a fix changed the code, do step 2 again: the evidence has to
+   until it reports no blockers. On the high tier the reviewer's PASS counts for the version
+   it read, so the last review comes after the last code edit. If a fix changed the code, do step 2 again: the evidence has to
    be for the code that goes out. Summarize "should fix" items and ask me whether to address
    them now; any I decline go in the description as not handled.
 6. Update the task file (tick the acceptance criteria, set `Status: review`, add a log line) and
@@ -60,8 +86,9 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      steps 1 to 6 done, checks green, evidence fresh, and the reviewer reporting no blockers. If
      anything is unfinished (a failing check, an open blocker, an acceptance criterion not met,
      no evidence), push nothing and open nothing; stop and report what is left. If the push or
-     `gh` is refused (permissions, no remote, not signed in), stop and report the branch and the
-     PR description instead of working around it.
+     `gh` is refused (permissions, no remote, not signed in, an API it needs is unavailable), stop
+     and report the branch and the PR description instead of working around it: no other route
+     to the PR (`gh api`, `curl`, a browser), even one an error message suggests.
 8. **Hand it off.** Print the draft's URL (`gh pr view --json url -q .url`). Then get review
    feedback and failing checks worked on: if a `steward` skill is listed, invoke it on this PR
    (Claude Code's `/steward` watches the PR in this session and pushes fixes). If it is not (an

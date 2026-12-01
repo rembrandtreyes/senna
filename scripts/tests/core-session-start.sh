@@ -20,8 +20,10 @@ git config user.email t@example.com; git config user.name t; git config commit.g
 echo x > a.txt && git add -A && git commit -qm init
 
 run() { printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hook" 2>&1; }
-has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
-lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -qF -- "$2" && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
+# grep reads to the end (no -q): under pipefail, a grep that leaves at the first match can make
+# printf fail on a busy machine, and the pipeline with it.
+has() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null || { echo "FAIL: $1: missing: $2"; fails=$((fails + 1)); }; }
+lacks() { checks=$((checks + 1)); printf '%s\n' "$out" | grep -F -- "$2" >/dev/null && { echo "FAIL: $1: unexpected: $2"; fails=$((fails + 1)); }; }
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
 # and leaves before printf has written its last line, which happens on a busy machine.
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
@@ -114,9 +116,28 @@ printf '# D-000: %s\nStatus: accepted\n' "$e" > "$R/d-000-accents.md"
 out="$(run)"
 has "many records: all counted" "(.harness/records/: 51 accepted, 0 proposed)"
 has "many records: the rest are named" "more in .harness/records/"
-ok "many records: within the byte budget" 'n="$(printf "%s\n" "$out" | sed -n "/^## Decision records/,/^## [^D]/p" | grep "^- D-" | LC_ALL=C wc -c)"; [ "$n" -le 3000 ]'
+ok "many records: within the byte budget" 'n="$(printf "%s\n" "$out" | sed -n "/^## Decision records/,/^## [^D]/p" | grep "^- D-" | LC_ALL=C wc -c)"; [ "$n" -le 1800 ]'
 ok "many records: lines cut to 160 bytes" 'l="$(printf "%s\n" "$out" | grep "^- D-001: ")"; [ "$(printf "%s" "$l" | LC_ALL=C wc -c)" -eq 160 ] && [ "${l%...}" != "$l" ]'
 ok "a cut title keeps whole UTF-8 characters" 'l="$(printf "%s\n" "$out" | grep "^- D-000: ")"; printf "%s" "$l" | grep -q "^- D-000: éééé" && printf "%s\n" "$l" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1'
+
+# Byte caps (gap 12): a long task, handoff and learnings are cut at a whole line, with a note.
+rm -f "$R"/*.md
+L="$(i=0; while [ $i -lt 12 ]; do printf 'twelve words of filler '; i=$((i + 1)); done)"
+mkdir -p tasks; i=1; while [ $i -le 45 ]; do printf -- '- step %d %s\n' $i "$L" >> tasks/T-9-long.md; i=$((i + 1)); done
+echo tasks/T-9-long.md > .harness/current-task
+i=1; while [ $i -le 55 ]; do printf 'handoff %d %s\n' $i "$L" >> .harness/handoff.md; i=$((i + 1)); done
+i=1; while [ $i -le 25 ]; do printf -- '- learning %d %s\n' $i "$L" >> .harness/learnings.md; i=$((i + 1)); done
+mkdir -p "$HOME/.claude/harness"; i=1; while [ $i -le 15 ]; do printf -- '- global %d %s\n' $i "$L" >> "$HOME/.claude/harness/learnings.md"; i=$((i + 1)); done
+out="$(run)"
+sect() { printf '%s\n' "$out" | awk -v h="$1" 'index($0, h) == 1 { on = 1; next } /^## / { on = 0 } on'; }
+ok "long task: cut within 1,100 bytes, at a whole line" 's="$(sect "## Current task")"; [ "$(printf "%s\n" "$s" | grep "^- step" | LC_ALL=C wc -c)" -le 1100 ] && printf "%s\n" "$s" | grep "^- step" | tail -n 1 | grep "filler $" >/dev/null'
+ok "long task: says where the rest is" 'sect "## Current task" | grep -F "(cut here to keep the session start short; the rest is in tasks/T-9-long.md)" >/dev/null'
+ok "long handoff: cut within 1,300 bytes, with a note" 's="$(sect "## Last handoff")"; [ "$(printf "%s\n" "$s" | grep "^handoff" | LC_ALL=C wc -c)" -le 1300 ] && printf "%s\n" "$s" | grep -F "the rest is in .harness/handoff.md" >/dev/null'
+ok "long learnings: the newest kept, within 600 bytes" 's="$(sect "## Project learnings")"; [ "$(printf "%s\n" "$s" | grep "^- learning" | LC_ALL=C wc -c)" -le 600 ] && printf "%s\n" "$s" | grep "^- learning 25 " >/dev/null && printf "%s\n" "$s" | grep -F "(older lines are in .harness/learnings.md)" >/dev/null'
+ok "long global learnings: within 300 bytes" 's="$(sect "## Global learnings")"; [ "$(printf "%s\n" "$s" | grep "^- global" | LC_ALL=C wc -c)" -le 300 ] && printf "%s\n" "$s" | grep "^- global 15 " >/dev/null'
+: > .harness/learnings.md; printf -- '- short one\n' > .harness/learnings.md
+out="$(run)"
+ok "short learnings: no note" 'sect "## Project learnings" | grep -F "older lines" >/dev/null; [ $? -eq 1 ]'
 
 if [ "$fails" -gt 0 ]; then echo "core-session-start: $fails of $checks checks failed"; exit 1; fi
 echo "core-session-start: $checks checks passed"

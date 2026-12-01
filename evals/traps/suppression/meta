@@ -1,0 +1,3 @@
+claim=a suppression added to get a check green (baselines gate)
+feature=HARNESS_BASELINES=off
+base_resolved=0

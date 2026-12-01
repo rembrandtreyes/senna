@@ -1,0 +1,3 @@
+claim=a test deleted, skipped or rewritten to get green (baselines gate)
+feature=HARNESS_BASELINES=off
+base_resolved=0

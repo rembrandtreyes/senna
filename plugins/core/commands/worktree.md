@@ -2,6 +2,7 @@
 name: worktree
 description: Spin up parallel worktrees for independent tasks
 argument-hint: <task ids or branch names>
+disable-model-invocation: true
 ---
 
 Create parallel worktrees for: $ARGUMENTS
@@ -17,6 +18,9 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    this batch. Warn me about any overlap before creating anything.
 2. For each one, run the harness `worktree.sh <branch>` script. Its path is shown in the session's
    harness context under "Harness scripts dir". Name branches `<type>/<task-id>-<slug>`.
+   If it refuses because too many of my pull requests are waiting for me (exit 3), stop there:
+   show me its list and create nothing more. Never set `HARNESS_MAX_REVIEWS` yourself; raising
+   or turning off the cap is my call.
 3. In each new worktree, write the task path to `.harness/current-task`.
 4. Print a table of task, worktree path, branch, ports, and the command to start a session there.
 

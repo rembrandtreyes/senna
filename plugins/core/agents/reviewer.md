@@ -71,6 +71,17 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    code and the checks you ran: confirmed, unsupported, or contradicted at file:line. A
    contradicted claim is a blocker; an unsupported one is should fix.
 
+9. **Prove each blocker.** A blocker about behaviour (a bug, an unhandled case, a failing
+   check, a contradicted claim that can be run) carries a `Repro:` line: one command, run from
+   the repo root, that you ran and saw fail, and that will pass once the problem is fixed. An
+   existing test narrowed to the case, a one-line script through the project's own runner, or
+   a `grep` that shows the missing piece all count. It must only read and run: nothing that
+   installs, deletes, writes outside a temp folder, pushes or reaches the network. If you
+   could not make it fail, it is not a blocker: list it under Should fix and say what you
+   tried. Where nothing can be run (the code is not checked out, a missing test, a broken
+   decision record, a description claim about intent), write `Repro: none: <why>` instead.
+   The caller reruns every command before it acts on the finding.
+
 ## Output
 Start with the `REVIEWED:` and `VERDICT:` lines exactly as shown, as plain text: a hook records
 the verdict from them, and the harness's Stop gate checks it. The gate looks the verdict up by
@@ -88,7 +99,9 @@ Acceptance criteria:
 Tests (rubric):        <test name, file:line: failing rubric item: fix>  (or "all pass")
 Decision records:      <ID: kept | broken at file:line>  (or "none apply", or "none found")
 Description claims:    <claim: unsupported | contradicted: evidence>  (or "all confirmed", or "none given")
-Blockers (must fix):   <file:line: problem: suggested fix>
+Blockers (must fix):
+- <file:line: problem: suggested fix>
+  Repro: <the command you ran that fails now>   (or "Repro: none: <why nothing can be run>")
 Should fix:            ...
 Nits (optional):       ...
 ```

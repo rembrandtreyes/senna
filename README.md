@@ -51,6 +51,14 @@ with you, so you never ship alone.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
   reviewer verdict. For a task, a pass counts only with evidence that the change was run and
   seen working on the code as it is now.
+- **Baselines that only tighten** keep a change from going green by lowering the bar. A Stop
+  hook counts, in the files the change touches, the comments that switch a check off
+  (`eslint-disable`, `@ts-ignore`, `# noqa`, `//nolint`, `#[allow(...)]` and their like),
+  skipped and focused tests, test cases and test files, against the commit where the branch
+  left its mainline branch. More of the first three, or fewer of the last two, and Claude is
+  asked once to put it right. Keeping one takes your yes, which is stored for that branch and
+  file and only ever shrinks. `/send-it` runs the same check, and your project's mutation tool on the
+  changed files if it has one.
 - **`/worktree`** gives each task its own worktree, ports, env, and deps, so parallel agents
   never collide.
 - **PR stories** explain each change to its reviewer: the problem, the decisions and what they
@@ -60,6 +68,12 @@ with you, so you never ship alone.
   decision records (read where the team keeps them, such as Notion, and listed at every session
   start), and whether the code follows what its dependencies' docs say today, for the versions
   it uses and the latest ones.
+- **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
+  behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
+  blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
+  settings (or a path your project lists) gets the full set of reviewers, and its PASS counts
+  only for the version that was reviewed, down to the indentation; any other change gets one
+  reviewer.
 - **`/adopt`** brings a team's own skills into senna's steps without copying them. It finds the
   skills a repo already has (`.claude/skills`, `.agents/skills`, a team plugin), shows what each
   would run, proposes a step for each (plan, build, verify, review, ship), and records only the
@@ -68,12 +82,23 @@ with you, so you never ship alone.
   files changed is not trusted until you re-approve it, and a gate asks once if a step finished
   without its skill. The map stays on your machine (`.harness/team-skills.json`, never
   committed). senna's guards and review gate stay on whatever a skill says.
+- **Rules have a life.** `/retro` keeps each rule it learns with the file that enforces it
+  and a one-line case that shows what the rule changes. When the model changes, session start
+  says so, and `/retro replay` asks each case again without its rule: a rule the new model
+  follows unprompted is proposed for deletion, and you decide. Rules stop piling up.
 - **`/icm`** audits how a repo feeds context to Claude, the first thing to run in a repo you
   just joined: what loads every session, what loads per folder, rules that silently never load
   (paths written from the wrong folder, AGENTS.md nothing imports), and what costs too much.
   Then it sets the context up in layers, local-only until you promote it to a change the team
   reviews. Built on the Interpretable Context Methodology paper, with checks the paper only
   proposed (stale stage outputs, measured budgets).
+- **The supply-chain lock** keeps a change to what can run from going unseen. `/icm audit`
+  lists every plugin enabled for the project, skill outside a plugin, MCP server, settings hook
+  and extra marketplace, with what each can execute and anything worth a second look (an
+  unpinned `npx` package, a marketplace that follows a branch, hooks that arrive with the repo).
+  Once you have looked, it pins the lot by hash in `.harness/supply-lock.json` (local, never
+  committed, no secret values). Session start then tells Claude when something is not what was
+  locked. It is an inventory, not a scanner: it cannot tell a safe script from a harmful one.
 - **`/retro`** turns each session's lessons into hooks and skills. Anything that goes wrong twice
   becomes a rule, so the harness gets stronger with every project.
 
@@ -89,7 +114,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
-| `ops` | services | security-auditor agent, `/triage` via Sentry MCP, API contracts skill |
+| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent), API contracts skill |
 | `pr-story` | pull requests (opt-in) | PR descriptions and reviews told as a story, with evidence for every claim; author and reviewer modes, per-change checklists, and a facts script for size, tags, and refs |
 | `decision-log` | any branch (opt-in) | each decision in its own file as it's settled, reloaded every session and after compaction; a check at each stop for one that wasn't logged (about 3s); `/decide` |
 | `lang-template` | other stacks | copy it to add Python, Java, Kotlin, Swift... (not listed in the marketplace) |
@@ -130,7 +155,7 @@ Then set up your machine and each project:
 
 The harness keeps its state in `.harness/`, which it creates with its own `.gitignore`: nothing
 there shows in `git status`, and no project needs ignore rules. A project commits only what it
-adds on purpose: `checks/`, `learnings.md`, `blocked-commands.txt`, and `records-source`.
+adds on purpose: `checks/`, `learnings.md`, `rules/`, `blocked-commands.txt`, and `records-source`.
 
 Forking it? Change the repo in `templates/project-settings.json` and the author names.
 
@@ -191,7 +216,7 @@ each verdict in `.harness/verdicts/` with a hash of what was reviewed. Stop hook
 (per version) when a step finished without its check: a PRD or spec marked `in review` or
 `approved` with no critic PASS for its current content (plan), or a task marked `review` or `done`
 with no reviewer verdict (core). For a task, a reviewer's PASS counts only with **evidence**:
-`/send-it` runs the change (Claude Code's `/verify` or `/run`, or by hand) and files what it saw
+`/send-it` runs the change (Claude Code's `run` skill, or by hand: `/verify` runs only when you type it) and files what it saw
 with `.harness/bin/evidence record` (an entry point to `evidence.sh` that SessionStart writes for
 the project) under `.harness/evidence/<tree-hash>/`. The hash is of the work tree's
 content without the task file, so a commit keeps evidence fresh and a code change makes it
@@ -202,6 +227,104 @@ the run (`record SKIPPED "<why>"` where there is nothing to run). Turn them off 
 come back, read `.harness/.record-verdict.log` (and `.record-verdict.prev.log`, the run before):
 each critic or reviewer run leaves a short record there of what the hook parsed, where it wrote,
 or why it didn't.
+
+**Rule lifecycle.** Each project rule is a file, `.harness/rules/RULE-NNN.md` (committable,
+like `learnings.md`): the rule, its `Enforcer` (the learnings line, `CLAUDE.md` line, scoped
+rule, skill, hook or decision record that carries it, and names its id), and a case: a
+`Prompt` someone would type, and `Pass` / `Fail` patterns over the reply. `/retro` writes the
+file with each new rule and moves it when a rule is promoted; `/icm learn` writes one for each
+instruction it proposes. `.harness/bin/rules check` lists what is out of step (an enforcer
+that is gone or no longer mentions the rule, a case that cannot run), and `list` shows every
+rule with its last replay.
+`.harness/bin/rules replay` is the paid part: each case runs in an empty folder with no tools,
+skills or MCP servers (a few cents a run), on the model your sessions here run, without the
+rule, up to twice, stopping at the first miss. Every run passing is `delete?`; a miss is
+`keep`; `--both` also tries the case with the rule in place, and a rule that fails even then is
+`strengthen?`. It writes a `Replayed:` line in each file and deletes nothing: `/retro replay`
+asks you about each proposal, takes the text out of the enforcer on your yes, and marks the
+file retired. Because the case runs with no sight of your repo, a rule about your project's
+own names is always kept; what gets proposed is the general guidance a newer model no longer
+needs. The SessionStart hook is not told the model, so it reads it from the project's last
+transcript: the notice that the model changed comes one session late, once per model.
+
+**Risk tiers and proven blockers.** `.harness/bin/risk-tier` (core's `scripts/risk-tier.sh`)
+answers `tier: high`, with the category and paths, or `tier: standard`. It reads the whole
+change, anywhere in the repository, with paths from the repository root. The list is five sets
+of name patterns: auth (sign-in, passwords, sessions, tokens, secrets, permissions, `.env`
+files), payments, migrations, CI, and agents (`.claude/settings*.json`, `.claude/hooks/`,
+`.mcp.json`, `hooks/hooks.json`, hook scripts, `.claude-plugin/`). It matches names, not what a
+file does. Your project adds to it or takes paths off it in `.harness/checks/risk-paths.txt`,
+one `<category>: <regex>` or `not: <regex>` per line (case-insensitive):
+- a category line counts as soon as it is written;
+- a `not:` line counts only once the list is committed on the branch the change left, so a
+  change cannot exempt itself (the answer says when one is not in force yet);
+- a line it cannot read makes the answer high;
+- a change to a file under `.harness/checks/`, or to `.harness/blocked-commands.txt`, is
+  always high: a tracked one that differs from the base, or an untracked one written since the
+  session started (one that was there before is your own setup).
+
+In the middle of a merge or rebase it has nothing to measure and says so (exit 3); the review
+gate does not ask then.
+
+`/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
+and the security-auditor on the high one (`/vet full` forces it).
+The verdict recorder stores an id of the change with each verdict on code: a hash of which
+files the change touches, from where the branch left its mainline branch, and what each now
+holds. Like `git patch-id` it does not move when the change is committed, amended or squashed;
+unlike it, it moves on an indentation-only edit, which changes what Python and YAML do. The review
+gate uses it two ways: a FIX FIRST followed by a commit or a rebase of the same change is not
+read as "the code has changed since", and a PASS on a high-tier change that was edited
+afterwards is asked to be reviewed again, once per version. A PASS on a standard change still
+stands through later edits (only the evidence has to be fresh). On a mainline branch with
+nothing unpushed, or with no remote, there is no change to measure after a commit, so neither
+rule applies there.
+The reviewer's `Repro:` commands only read and run. `/vet` reruns each when the code is
+checked out: a blocker whose command passes moves to Should fix as unconfirmed, and one that
+would install, delete, push or reach the network is left for you.
+
+**Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
+did to five counts: suppression comments, skipped tests, focused tests, test cases and test
+files, anywhere in the repository. It reads only the files the change touches, on both sides,
+so the cost follows the size of the change: about 0.15 s for an ordinary one, under a second
+for a few thousand files. The other side is read from git, not stored: the commit where the
+branch left its nearest mainline branch (the remote's default branch, `origin/main`,
+`origin/master`, `origin/develop`, `main`, `master` or `develop`, whichever fork point is
+closest; `HARNESS_BASELINE_REF` names another). A branch that merely merged this one, as a
+staging branch does, is not where it started. What is merged is the floor.
+The gate asks a session only about what the session did. Session start has
+`baselines.sh mark` record how the work tree stands: the commit that is checked out, and each
+file that differs from it with what it counts for. The gate measures against that record
+(`check --session`), so work you had lying about, and whatever earlier commits did for better
+or worse, is not the session's: a test it deletes is asked about even when last week's commit
+added two. What came in from elsewhere since then is taken off again: what a pull, a merge of
+the mainline or a rebase onto it brought, what the branch's upstream brought, and what a
+branch merged in here brought. Commits made in this checkout during the session are never
+taken off (HEAD's reflog names them), so a session that pushes to the mainline still answers
+for them. On another branch that was there before, the measure is from where that branch
+stood. Not told apart, and so asked about once: someone else's commits replayed by a rebase
+or a cherry-pick done here. Work that reached the mainline through a squash merge and came
+back by a pull in the same session reads as the mainline's.
+A new session starts from where things stand, unless the gate still owes an ask: a turn that
+was cut off before the gate could look, or a set of lines the retry budget let go.
+Nothing is measured while a merge, rebase or cherry-pick is stopped half way, and on a
+mainline branch with nothing unpushed only uncommitted changes count. `/send-it` runs the
+plain check, which looks at the whole change. A branch stacked on someone else's, or continued
+after a squash merge without a rebase, is still measured from where it left the mainline; name
+the base with `HARNESS_BASELINE_REF`.
+When a count is worse, the gate blocks once per branch and set of lines and says which files;
+Claude fixes the cause or tells you why a line should stay. A set the retry budget let through
+in one turn is asked about at the next stop, in the same session or the one after.
+`.harness/bin/baselines accept "<why>"` records your yes in `.harness/baselines.json`, per
+branch and per file: a yes for one file's line does not cover a line in another, the accepted
+counts shrink as the change improves, and they grow only through another accept. Accepting
+also moves the session's record to where things stand, so the gate does not ask again. It is refused
+in parallel and auto modes, where a line left as it is goes in the final message and the PR
+description instead. The store is yours: one that git tracks is not read.
+`.harness/bin/baselines status` shows the base and each count. Docs, lock files, snapshots,
+`node_modules/`, `vendor/`, `dist/`, links and files outside a sparse checkout are not
+counted. A count is by pattern, at the
+start of a statement for tests, so a suppression with a good reason still counts, and one in a
+form the list does not know is missed. `HARNESS_BASELINES=off` turns the gate off.
 
 **Unattended runs.** Copy `templates/settings.local.auto.json` to
 `<project>/.claude/settings.local.json` so routine commands don't stall on permission prompts.
@@ -223,6 +346,29 @@ hold that:
 Both layers stop the commands an agent writes. Neither is a wall against a command hidden on
 purpose, such as a script written to disk and run later.
 
+**The sandbox is the third layer, and the one that does hold against a hidden command.** The
+template turns Claude Code's Bash sandbox on. A command an unattended run starts can write only
+inside the project and its temp folder, cannot read `~/.ssh`, `~/.aws` or the other credential
+folders the template lists, and reaches no network host you have not allowed.
+- It fails closed. `failIfUnavailable` stops the session at startup when the sandbox cannot
+  start, and `allowUnsandboxedCommands: false` removes the retry outside it. macOS has what it
+  needs; Linux and WSL2 need `bubblewrap` and `socat`; native Windows has no sandbox, so the
+  template will not start a session there.
+- Two command families run outside it, because they can fail inside it on macOS: `git push *`
+  and `gh *`. The permission rules above already pin those to a push of the current branch, a
+  draft PR and two reads, and `scripts/tests/isolation.sh` fails if either list drifts.
+- Tests and builds get no network by default. If yours fetch dependencies, add the registry
+  under `sandbox.network.allowedDomains` (for example `registry.npmjs.org`); keep the list
+  short, since every host on it is a way out for data.
+- In a Claude Code cloud session the sandbox does not start: the container is the isolation, and
+  Claude Code says so at startup.
+
+Agents that read text written outside the project get nothing to act with. `/triage` hands the
+Sentry issue to the `error-reader` agent, which has `Read`, `Grep`, `Glob` and the Sentry read
+tools and nothing else, and reports the facts for the debugger; the agent that syncs a team's
+decision records has no shell. The rule is checked for every agent that ships: one that is
+given a connector's tools is not given a shell or file writes.
+
 Claude Code's auto permission mode drops allow rules for package-manager run commands
 (`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`
 stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
@@ -238,9 +384,21 @@ replace a plugin's defaults for that project:
 | `ts-edit.sh <file>` / `ts-stop.sh` | lang-ts hooks |
 | `go-edit.sh <file>` / `go-stop.sh` | lang-go hooks |
 | `rust-edit.sh <file>` / `rust-stop.sh` | lang-rust hooks |
+| `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
+| `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
 you. See `templates/harness-checks/ts-stop.sh` for an Nx example.
+
+**Mutation at ship time.** senna brings no mutation tool. If the project has one (Stryker,
+cargo-mutants, mutmut), `.harness/checks/mutation.sh` says how to run it:
+`templates/harness-checks/mutation.sh` has example lines, none of them run when the template
+was written. `/send-it` calls `.harness/bin/mutation run`, which hands that script the source
+files the change touches under the project folder (tests left out) and keeps the output with
+the evidence. A survivor
+in code the change wrote gets a test or a reason in the PR description; two runs at most. The
+unattended template does not pre-allow it, since it runs a script from the repository: add
+`Bash(.harness/bin/mutation:*)` yourself if you want it in unattended runs.
 
 **Boundaries.** `.harness/checks/boundaries.txt` (not a script) lists the places where mocks tend
 to disagree with reality, each with the tests that hit the real dependency:

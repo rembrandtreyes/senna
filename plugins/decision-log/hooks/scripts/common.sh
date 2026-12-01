@@ -43,13 +43,15 @@ project_dir() {
 # ignore rules for it (pytest's cache folder does the same). The first line marks the file as the
 # harness's, with a version: a file with a lower one is rewritten. Every plugin carries a copy of
 # this, and an older copy never rewrites a newer file. Raise the version when the list changes.
-HARNESS_GITIGNORE_V=1
+HARNESS_GITIGNORE_V=2
 HARNESS_GITIGNORE="# harness .gitignore v${HARNESS_GITIGNORE_V}: the harness updates this file while this line is here.
 # It ignores itself too. What a project may commit:
 *
 !checks/
 !checks/**
 !learnings.md
+!rules/
+!rules/**
 !blocked-commands.txt
 !records-source"
 
@@ -58,11 +60,24 @@ harness_dir() {
   local d v; d="$(project_dir)/.harness"
   printf '%s' "$d"
   mkdir -p "$d" 2>/dev/null || return 0
+  # A repository can ship .harness, or a file in it, as a link to something of the user's:
+  # nothing is written through one.
+  if [ -L "$d" ] || [ -L "$d/.gitignore" ]; then return 0; fi
   v="$(head -n 1 "$d/.gitignore" 2>/dev/null | sed -n 's/^# harness \.gitignore v\([0-9][0-9]*\):.*/\1/p')"
   if [ ! -f "$d/.gitignore" ] || { [ -n "$v" ] && [ "$v" -lt "$HARNESS_GITIGNORE_V" ]; }; then
     printf '%s\n' "$HARNESS_GITIGNORE" > "$d/.gitignore" 2>/dev/null
   fi
   return 0
+}
+
+# hwrite <file> <line> : write one line to a file under .harness/, never through a link. A link
+# in the file's place is removed and a file is written; a linked .harness or folder is left
+# alone (and the call fails).
+hwrite() {
+  local d; d="$(dirname "$1")"
+  if [ -L "$(project_dir)/.harness" ] || [ -L "$d" ]; then return 1; fi
+  rm -f "$1" 2>/dev/null
+  printf '%s\n' "$2" > "$1" 2>/dev/null
 }
 
 # Mode: HARNESS_MODE env var > .harness/mode file > "interactive"
@@ -119,7 +134,8 @@ stop_may_block() {
     case "$n" in ''|*[!0-9]*) n=0 ;; esac
   fi
   if [ "$n" -ge "$max" ]; then rm -f "$f"; return 1; fi
-  echo $((n + 1)) > "$f"
+  # a budget that cannot be counted is a budget that is spent: never block without a record
+  hwrite "$f" "$((n + 1))" || return 1
   return 0
 }
 stop_passed() { rm -f "$(project_dir)/.harness/.stop-attempts-$1"; }
@@ -163,7 +179,7 @@ test_nudge() {
   f="$(project_dir)/.harness/.test-nudge-$key"
   sig="$(printf '%s\n' "$sources" | sort | git hash-object --stdin 2>/dev/null)"
   [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$sig" ] && return 0
-  harness_dir >/dev/null && echo "$sig" > "$f" 2>/dev/null
+  harness_dir >/dev/null && hwrite "$f" "$sig"
   root="$(git -C "$(project_dir)" rev-parse --show-toplevel 2>/dev/null || project_dir)"
   list="$(printf '%s\n' "$sources" | sed "s|^$root/||" | head -n 10 | sed 's/^/- /')"
   REPORT="${REPORT}
@@ -228,24 +244,39 @@ verdict_file() { printf '%s/.harness/verdicts/%s' "$(project_dir)" "$(printf '%s
 
 # gate_once <key> <hash> : succeed (ask) only the first time a gate fires for this hash, so a
 # user who chose to skip a review isn't asked again until the subject changes.
-gate_once() {
-  local f; f="$(project_dir)/.harness/.gate-$1"
-  [ -f "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ] && return 1
-  harness_dir >/dev/null && echo "$2" > "$f" 2>/dev/null
-  return 0
+gate_once() { gate_seen "$1" "$2" && return 1; gate_mark "$1" "$2" || return 1; return 0; }
+# baselines_gate_key : the gate memory of the baselines gate for the branch that is checked out
+# (one per branch, so two branches that each carry a line the user left do not reset each other)
+baselines_gate_key() {
+  local b; b="$(git -C "$(project_dir)" symbolic-ref -q --short HEAD 2>/dev/null)"
+  printf 'baselines-%s' "$(printf '%s' "${b:-detached}" | tr -c 'A-Za-z0-9' '_' | cut -c1-60)"
 }
+# gate_seen <key> <hash> : this gate already asked for this hash. gate_mark records that it has.
+# A gate that may be held back by the Stop-hook retry budget looks first (gate_seen), then asks
+# the budget (stop_may_block), and marks only when it is really going to ask: marked before
+# that, a set the budget let go would never be asked about.
+gate_seen() {
+  local f; f="$(project_dir)/.harness/.gate-$1"
+  [ -f "$f" ] && [ ! -L "$f" ] && [ "$(cat "$f" 2>/dev/null)" = "$2" ]
+}
+# gate_mark fails when it cannot write (a linked .harness): a gate that cannot remember having
+# asked must not ask, or it would ask at every stop.
+gate_mark() { harness_dir >/dev/null && hwrite "$(project_dir)/.harness/.gate-$1" "$2"; }
 
 # ---- Evidence: what was run and seen working, filed under the tree it was seen on ---------------
 # /send-it files it with core's scripts/evidence.sh; the review gate reads it.
 
-# tree_hash [path] : the git tree id of the repository's work tree as it is now, tracked changes
-# and untracked files included, without the project's .harness/ and without the given path (the
-# task file: its Status line changes after the review). Unlike work_hash it does not move when
-# the same content is committed, so evidence gathered before a commit still counts after it.
-# Built in a scratch index with a scratch object store: the real index is not touched and
-# nothing is written into .git. The scratch index starts as a copy of the real one, so files
-# that did not change are not read again. Prints nothing when the tree cannot be hashed.
-tree_hash() (
+# work_index <path> <cmd...> : run a git command against a scratch index that holds the
+# repository's work tree as it is now, tracked changes and untracked files included, without the
+# project's .harness/ and without the given path (the task file: its Status line changes after
+# the review; pass "" for none). Prints what the command prints. The scratch index has its own
+# object store: the real index is not touched and nothing is written into .git. It starts as a
+# copy of the real index, so files that did not change are not read again. Prints nothing when
+# the work tree cannot be read. The command runs at the top of the repository with WI_HARNESS
+# and WI_SKIP set to the two left-out paths from there (WI_SKIP empty for none), for a command
+# that compares the index with a commit and must leave them out on that side too.
+work_index() (
+  skip="$1"; shift
   r="$(project_dir)"
   top="$(git -C "$r" rev-parse --show-toplevel 2>/dev/null)" || exit 1
   pre="$(git -C "$r" rev-parse --show-prefix 2>/dev/null)"
@@ -255,18 +286,59 @@ tree_hash() (
   trap 'rm -rf "$t"' EXIT INT TERM HUP
   idx="$(git -C "$r" rev-parse --git-path index 2>/dev/null)"; case "$idx" in /*) ;; *) idx="$r/$idx" ;; esac
   obj="$(git -C "$r" rev-parse --git-path objects 2>/dev/null)"; case "$obj" in /*) ;; *) obj="$r/$obj" ;; esac
-  [ -f "$idx" ] && cp "$idx" "$t/index" 2>/dev/null
+  # -p keeps the index file's own time: git trusts an entry whose file is older than the index,
+  # so a copy stamped "now" would make an edit made in the same second as the last add invisible
+  [ -f "$idx" ] && cp -p "$idx" "$t/index" 2>/dev/null
   mkdir -p "$t/objects"
   # core.looseCompression=0: the blobs are thrown away, so compressing a large untracked file
   # would only spend the hook's time.
   h="$(cd "$top" 2>/dev/null && export GIT_INDEX_FILE="$t/index" GIT_OBJECT_DIRECTORY="$t/objects" \
       GIT_ALTERNATE_OBJECT_DIRECTORIES="$obj${GIT_ALTERNATE_OBJECT_DIRECTORIES:+:$GIT_ALTERNATE_OBJECT_DIRECTORIES}" \
+      WI_HARNESS="${pre}.harness" WI_SKIP="${skip:+${pre}$skip}" \
     && git -c core.looseCompression=0 add -A >/dev/null 2>&1 \
     && git rm -r -q --cached --ignore-unmatch -- "${pre}.harness" >/dev/null 2>&1 \
-    && { [ -z "${1:-}" ] || git rm -q --cached --ignore-unmatch -- "${pre}$1" >/dev/null 2>&1; } \
-    && git write-tree 2>/dev/null)"
+    && { [ -z "$skip" ] || git rm -q --cached --ignore-unmatch -- "${pre}$skip" >/dev/null 2>&1; } \
+    && "$@" 2>/dev/null)"
   printf '%s' "$h"
 )
+
+# tree_hash [path] : the git tree id of that work tree. Unlike work_hash it does not move when
+# the same content is committed, so evidence gathered before a commit still counts after it.
+tree_hash() { work_index "${1:-}" git write-tree; }
+
+# change_base : the commit a change is measured from, as core's scripts/baselines.sh finds it
+# (where the branch left its nearest mainline branch; see find_base there). The hooks ask that
+# script, so there is one rule. Only core's hooks call this. Prints nothing when there is no
+# commit yet or the script is not there.
+change_base() {
+  local bl b
+  bl="$(dirname "${BASH_SOURCE[0]}")/../../scripts/baselines.sh"
+  [ -f "$bl" ] || return 0
+  b="$(bash "$bl" --project "$(project_dir)" base 2>/dev/null)" || return 0
+  case "$b" in *[!0-9a-f]*|'') return 0 ;; esac
+  printf '%s' "$b"
+}
+
+# change_id [path] : an id for the change as it is now, from change_base to the work tree
+# (untracked files included, .harness/ and the given path left out): a hash of which files the
+# change touches and what each now holds (its mode and the id of its content). It is the same
+# before and after the change is committed, amended or squashed, and after a rebase onto a base
+# that did not touch the same files; it moves when the content of the change does, whitespace
+# included, because an indentation-only edit changes what Python and YAML do. Nothing is
+# diffed line by line, so a large file costs no more here than it does to hash once. Prints
+# nothing when there is no change or it cannot be read.
+change_id() {
+  local b; b="$(change_base)"
+  [ -n "$b" ] || return 0
+  # The two left-out paths are left out of the commit's side as well: a task file that was
+  # already there at the base would otherwise read as deleted by the change.
+  # shellcheck disable=SC2016  # the variables are the inner shell's
+  work_index "${1:-}" sh -c 'b="$1"; set -- . ":(exclude,literal)$WI_HARNESS"
+    [ -z "$WI_SKIP" ] || set -- "$@" ":(exclude,literal)$WI_SKIP"
+    d="$(git -c core.quotePath=false diff --cached --no-renames --no-color --no-ext-diff --raw --no-abbrev "$b" -- "$@" \
+      | LC_ALL=C sed -e "s/^:[0-7]* \([0-7]*\) [0-9a-f]* /\1 /")"
+    [ -z "$d" ] || printf "%s\n" "$d" | git hash-object --stdin' sh "$b"
+}
 
 # evidence_state [task path] : "<state> <tree hash>" for the code as it is now.
 #   fresh    a run was filed for this tree and it passed, or was recorded as nothing to run

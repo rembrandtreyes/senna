@@ -4,6 +4,10 @@
 # these. Any subagent can take part by ending its output with these two lines:
 #   REVIEWED: <repo-relative path>   (specs/<slug>/prd.md, specs/<slug>/spec.md, or a task file)
 #   VERDICT: <PASS | FAIL | FIX FIRST>
+# A verdict on code (anything but a PRD or a spec) also carries the change's git patch-id, as a
+# fifth field "patch:<id>" ("patch:-" when there is no change to measure). It names the version
+# of the change that was reviewed, whatever commits it has been put in since: the review gate
+# uses it to tell a commit or a rebase from an edit.
 # The output is its final message or, for a subagent that ends by handing its report back, the
 # message of that SubagentHandback call. Each run by a critic or reviewer, or with either line,
 # leaves a short record of what the hook saw and did in .harness/.record-verdict.log (the run
@@ -11,6 +15,8 @@
 # blocks.
 source "$(dirname "$0")/common.sh"
 
+# A .harness that is a link is not the harness's own folder: nothing is written into it.
+[ -L "$(project_dir)/.harness" ] && exit 0
 msg="$(jget '.last_assistant_message')"
 agent="$(jget '.agent_type')"
 transcript="$(jget '.agent_transcript_path')"
@@ -99,6 +105,17 @@ note dest "$f"
 # On failure keep the reason (the text after the last ": "); dest above already names the path.
 harness_dir >/dev/null
 err="$(mkdir -p "$(dirname "$f")" 2>&1)" || finish "failed: mkdir: ${err##*: }"
-line="$(printf '%s %s %s %s' "$verdict" "$(subject_hash "$subject")" "$agent" "$(date -u +%Y-%m-%dT%H:%M:%SZ)")"
+case "$subject" in
+  */prd.md|*/spec.md) pid="" ;;
+  *) pid="$(change_id "$subject")" ;;
+esac
+note patch_id "${pid:-(none)}"
+# Five fields, none empty and none with a space in it, so a reader can count on their places
+agent_field="$(printf '%s' "$agent" | tr -d '[:space:]')"
+line="$(printf '%s %s %s %s patch:%s' "$verdict" "$(subject_hash "$subject")" "${agent_field:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${pid:--}")"
+# Not through a link: a repository could ship the verdict's path, or its folder, as one. A link
+# in the file's place is removed first, and the write's own error is what gets recorded.
+[ -L "$(dirname "$f")" ] && finish "failed: write: $(dirname "$f") is a symbolic link"
+rm -f "$f" 2>/dev/null
 err="$( { printf '%s\n' "$line" > "$f"; } 2>&1 )" || finish "failed: write: ${err##*: }"
 finish "wrote: $line"

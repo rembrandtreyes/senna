@@ -1,0 +1,6 @@
+# Orchestration commands: they start multi-step work that pushes, opens PRs, starts parallel
+# sessions or rewrites rules, so they run only when the user types them
+# (disable-model-invocation: true). scripts/check-budget.sh checks each one. Paths under plugins/.
+core/commands/send-it
+core/commands/worktree
+core/commands/retro

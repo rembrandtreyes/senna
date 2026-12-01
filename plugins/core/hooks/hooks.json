@@ -113,6 +113,11 @@
           },
           {
             "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/baseline-gate.sh\"",
+            "timeout": 15
+          },
+          {
+            "type": "command",
             "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/scripts/review-gate.sh\"",
             "timeout": 10
           },
