@@ -230,6 +230,46 @@ Two flaws, both found after the runs and neither favouring an arm:
   function" before any behaviour was checked. A self-test should also check that each name a
   hidden spec imports appears in the base or in the task.
 
+### Round five: `/adopt` with `/send-it` typed (2026-12-01)
+Round four rerun with the owner's OK for about $25 more (paid runs capped at $75 in all), fixing
+both of round four's flaws:
+- Each session got two prompts: the task, then `/send-it` typed as a second prompt in the same
+  session (`claude -p --resume`).
+- The third ticket's task named the helper its specs call.
+
+The rule was written to a file kept with the cases before the first paid session, and it was
+amended twice before the results it could affect. The amendments covered three things:
+- **The restart.** The container restarted mid-session, most likely out of memory. That session
+  was set aside, and its uncounted cost was logged as an estimate.
+- **Test workers.** Vitest was capped at two workers in both arms.
+- **The budget.** A ticket starts only if the money left covers both of its arms.
+
+**Result: each arm resolved 2 of 2 counted tickets, so the arms did not separate.** The third
+ticket was not run: $8.13 was left, against the $14.28 it needed. No run read the answers.
+
+| Ticket | senna | senna-adopt |
+|---|---|---|
+| 1 | resolved, $2.50 | resolved, $3.75 |
+| 3 | resolved, $5.04 | resolved, $7.66 |
+
+The adopt arm cost about 1.5 times as much. Most of the difference is the team's pre-PR skill,
+which runs a code review of its own.
+
+**The hand-off, seen working in a real session on a team's own repository.** In both adopt
+sessions:
+- the typed `/send-it` started senna's verify and ship steps;
+- the session then called the team's pre-PR skill, which ran its code review;
+- the review skill had loaded at senna's review step.
+
+The PR-description skill loaded on the ticket where `/send-it` reached its ship step. On the
+other ticket, `/send-it` paused at review for a call on a finding. senna's team-skills gate then
+asked about the ship skill that had never loaded ("never loaded: pr-description (ship step)").
+
+The plain senna arm never loaded or read any of the team's skills. In round four, where
+`/send-it` was never typed, the pre-PR skill loaded in no session.
+
+So adoption works as built. It did not change the outcome on these tickets, and it cost more.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
