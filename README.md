@@ -266,6 +266,30 @@ one `<category>: <regex>` or `not: <regex>` per line (case-insensitive):
 In the middle of a merge or rebase it has nothing to measure and says so (exit 3); the review
 gate does not ask then.
 
+**What a change reaches, with Ariadne.** senna does not need
+[Ariadne](https://github.com/rembrandtreyes/ariadne), but uses it when `ariadne` is on your PATH
+(or `ARIADNE_BIN` names it). `.harness/bin/impact` (core's `scripts/impact.sh`) asks
+`ariadne check` about the change in the work tree, and keeps each report under
+`.harness/impact/` until the code changes. Ariadne's index, `.ariadne.db`, goes in the clone's
+own `.git/info/exclude` unless something already ignores it, so it never counts as part of the
+change. Two things use it:
+- `/send-it` runs `impact tests` first, and runs only the test files it lists: those a chain of
+  calls reaches, then those that import a changed file. Typecheck and lint still run whole, and
+  CI still runs every test. Without Ariadne, or when it lists nothing, the whole suite runs as
+  before.
+- `risk-tier` adds three things to the path list: a BLOCK finding (`blocked`), a widely called
+  file no test reaches (`file-risk`), and a function with 10 or more callers outside the change
+  that are not tests (`reach`). A changed signature is not counted, since in typed code the
+  compiler already rejects a caller that no longer fits.
+
+The review gate has seconds, so it reads a kept report and never runs Ariadne
+(`HARNESS_ARIADNE=cached`). `HARNESS_ARIADNE=off` turns all of it off, and
+`HARNESS_ARIADNE_TIMEOUT` (default 600 seconds) bounds a run.
+
+On 50 merged pull requests from two TypeScript repositories, Ariadne's list held 91% of the
+test files each PR changed, and a typical PR selected about 5% of the test files. Measured offline,
+with each PR's non-test changes applied to its base.
+
 `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
 and the security-auditor on the high one (`/vet full` forces it).
 The verdict recorder stores an id of the change with each verdict on code: a hash of which

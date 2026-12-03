@@ -24,7 +24,11 @@
 #   agents      what a coding agent may run here: its settings, MCP servers, hooks, and the
 #               project's own checks in .harness/ (this list included)
 # It matches names, not what a file does: a file called login-banner.css is high, and risky
-# code under a plain name is not.
+# code under a plain name is not. Where Ariadne is installed (impact.sh), the change in the work
+# tree is also high when it reaches far: a BLOCK finding ("blocked"), a widely called file no
+# test reaches ("file-risk"), or a function with 10 or more callers outside the change that are
+# not tests ("reach"). HARNESS_ARIADNE=off leaves that out; hooks pass cached, which reads a
+# kept report and never runs Ariadne.
 # A project adds to the list, or takes paths off it, in .harness/checks/risk-paths.txt:
 #   <category>: <regex>      a path that matches is high, listed under that category
 #   not: <regex>             a path that matches is never counted
@@ -160,6 +164,21 @@ for cat in $(sed 's/:.*//' "$tmp/rules" | awk '!seen[$0]++'); do
 "
 done
 
+# What the change reaches, from Ariadne when it is installed (impact.sh risks): a BLOCK finding, a
+# file many places call that no test reaches, or a function with 10 or more callers outside the
+# change that are not tests. Only for the change in the work tree: Ariadne compares the work
+# tree with a base, so <base> <head> gets the path list alone. When Ariadne cannot check the
+# change, the tier stays the path list's and a note says so.
+anote=""
+if [ $# -eq 0 ]; then
+  ar="$(bash "$here/impact.sh" --project "$proj" risks 2> "$tmp/ar.err")"
+  case $? in
+    0) [ -z "$ar" ] || hits="${hits}${ar}
+" ;;
+    2) anote="note: Ariadne could not check this change, so the tier is from the path list alone ($(sed 's/^impact: //' "$tmp/ar.err" | tail -n 1))" ;;
+  esac
+fi
+
 if [ -n "$bad" ]; then
   echo "tier: high"
   echo "unreadable: .harness/checks/risk-paths.txt $bad (each line is \"<category>: <regex>\" or \"not: <regex>\"); the list cannot be trusted until it is fixed"
@@ -171,3 +190,4 @@ else
   echo "tier: standard ($total file(s) changed, none on the risk list)"
 fi
 [ "$late" -eq 0 ] || echo "note: $late \"not:\" line(s) in .harness/checks/risk-paths.txt are not in force yet: they count once the list is on the branch this change left"
+[ -z "$anote" ] || echo "$anote"
