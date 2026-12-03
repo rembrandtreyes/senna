@@ -69,7 +69,16 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 8. **Description claims.** If the caller gives you a PR description, check each claim in it
    (the story, decisions, checklist answers, "not handled" rows, the Verified line) against the
    code and the checks you ran: confirmed, unsupported, or contradicted at file:line. A
-   contradicted claim is a blocker; an unsupported one is should fix.
+   contradicted claim is a blocker; an unsupported one is should fix. Two claims have a
+   one-command check; use it, and do not work the answer out from the harness's scripts or the
+   files it keeps:
+   - The change was run and seen working: `.harness/bin/evidence status` says `fresh`,
+     `stale`, `failed` or `missing` for the code as it is now, and names the folder that holds
+     what was run (`run.log`, `verify.md`). Do not recompute tree hashes from `evidence.sh` or
+     `common.sh`.
+   - The local tests were the ones Ariadne selected: `HARNESS_ARIADNE=cached
+     .harness/bin/impact tests` lists them from the kept report without running Ariadne.
+     Compare that with what the description says ran. Do not parse `.harness/impact/*.json`.
 
 9. **Prove each blocker.** A blocker about behaviour (a bug, an unhandled case, a failing
    check, a contradicted claim that can be run) carries a `Repro:` line: one command, run from

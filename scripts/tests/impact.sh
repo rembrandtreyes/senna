@@ -170,6 +170,9 @@ ok ".harness/bin/impact answers from any folder" '[ "$code" -eq 0 ] && line "src
 si="$repo/plugins/core/commands/send-it.md"
 ok "/send-it runs the selected tests, and the whole suite without Ariadne" 'grep -qF ".harness/bin/impact tests" "$si" && grep -qF "CI runs the whole" "$si" && grep -qF "run the whole suite as usual" "$si"'
 ok "the auto template allows .harness/bin/impact" 'grep -qF "Bash(.harness/bin/impact:*)" "$repo/templates/settings.local.auto.json"'
+rv="$repo/plugins/core/agents/reviewer.md"
+ok "the reviewer checks a selected-tests claim with impact tests, from the kept report" 'grep -qF "HARNESS_ARIADNE=cached" "$rv" && grep -qF ".harness/bin/impact tests" "$rv" && grep -qF "Do not parse \`.harness/impact/*.json\`" "$rv"'
+ok "the reviewer checks evidence with evidence status, not the scripts" 'grep -qF ".harness/bin/evidence status" "$rv" && grep -qF "Do not recompute tree hashes" "$rv"'
 
 # ---- A project in a subfolder of its repository -------------------------------------------------
 m="$tmp/mono"; mkdir -p "$m/app" "$m/lib" && git -C "$m" init -q && git -C "$m" symbolic-ref HEAD refs/heads/main && printf 'x\n' > "$m/app/x.ts" \
