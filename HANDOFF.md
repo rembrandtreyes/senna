@@ -1840,4 +1840,14 @@ the change in the work tree and keeps each report in `.harness/impact/` by base 
   risk-tier ran Ariadne (24 s) and answered high with a `reach` line beside the path list's.
   Neither left anything in `git status`, and the evidence tree did not move.
 
-**Not yet shown:** that it saves time or money in a real session. That is the paid replay below.
+**Paid replay (Dec 3; evals README, "Ariadne replay"):** the owner allowed $15–25 for it. Two
+tickets from the work monorepo, `senna` against `senna-ariadne`, each with the task then a typed
+`/send-it`. Both arms resolved both tickets. With Ariadne, `/send-it` ran only the listed tests
+instead of the whole suite (661 test files) and took 21% and 30% less wall time. Its cost was 4%
+lower on one ticket and 20% higher on the other, so under the rule set before the run the result
+is undecided. The extra cost was review, not testing: the reviewer re-derived the selected tests
+from the kept reports to check the description's claim, and in both arms it read `evidence.sh` and
+`common.sh` to work out tree hashes. Two leads for C13 follow:
+- tell the reviewer to check a selected-tests claim with `.harness/bin/impact tests`;
+- tell it to check evidence with `.harness/bin/evidence status`, instead of reading the scripts.
+Spend: $83.10 of the $250 ceiling. The replay cost $16.23, within the $15–25 the owner allowed.
