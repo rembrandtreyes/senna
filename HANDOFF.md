@@ -1847,7 +1847,13 @@ instead of the whole suite (661 test files) and took 21% and 30% less wall time.
 lower on one ticket and 20% higher on the other, so under the rule set before the run the result
 is undecided. The extra cost was review, not testing: the reviewer re-derived the selected tests
 from the kept reports to check the description's claim, and in both arms it read `evidence.sh` and
-`common.sh` to work out tree hashes. Two leads for C13 follow:
-- tell the reviewer to check a selected-tests claim with `.harness/bin/impact tests`;
-- tell it to check evidence with `.harness/bin/evidence status`, instead of reading the scripts.
-Spend: $83.10 of the $250 ceiling. The replay cost $16.23, within the $15–25 the owner allowed.
+`common.sh` to work out tree hashes. Both are fixed in core 0.24.1: the reviewer now checks those two claims with one command each
+(`HARNESS_ARIADNE=cached .harness/bin/impact tests`, `.harness/bin/evidence status`).
+
+**Rerun with the fix (Dec 3, owner-approved, $16.07).** The reviewer's reads of the scripts and
+kept reports fell from 14 to 0. Both arms resolved both tickets again. The Ariadne arm was cheaper
+on both tickets (−1% and −32%) but slower on one (−53% and +9%), so the rule reads undecided again.
+Pooled over both runs, outside the rule, `/send-it` with Ariadne took 23% less time and cost 9%
+less, and never resolved fewer tickets. One arm's cost on one ticket varied by $0.97 between the
+two runs, so two tickets are too few to separate this from noise. A larger set is the next
+measure. Spend: $99.16 of the $250 ceiling. The first replay cost $16.23 and the rerun $16.07.

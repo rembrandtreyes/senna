@@ -302,7 +302,28 @@ other.
 - **A cost in both arms:** the reviewer also spent turns reading `evidence.sh` and `common.sh` to
   work out tree hashes, instead of asking `.harness/bin/evidence status`.
 
-These two sessions cost $16.23.
+These four sessions cost $16.23.
+
+**Rerun with the reviewer fixes (core 0.24.1, same rule and tickets).** The reviewer now checks a
+selected-tests claim with `HARNESS_ARIADNE=cached .harness/bin/impact tests`, and checks evidence
+with `.harness/bin/evidence status`, both in either arm. In the first run it read `evidence.sh` or
+`common.sh`, or parsed the kept reports, 14 times across the four sessions; in the rerun, none.
+
+| Ticket | Arm | Resolved | `/send-it` time | `/send-it` cost |
+|---|---|---|---|---|
+| 1 | senna | yes | 756 s | $0.81 |
+| 1 | senna-ariadne | yes | 357 s (−53%) | $0.80 (−1%) |
+| 3 | senna | yes | 820 s | $2.24 |
+| 3 | senna-ariadne | yes | 894 s (+9%) | $1.53 (−32%) |
+
+**Result: undecided again.** Both arms resolved both tickets, and no run read the answers.
+Ariadne's arm was cheaper on both tickets, but slower on one. Pooled over both runs (eight
+sessions, outside the pre-set rule), `/send-it` with Ariadne took 23% less wall time (2,749 s
+against 3,562 s) and cost 9% less ($5.21 against $5.74). It never resolved fewer tickets.
+
+Two tickets cannot separate this from session-to-session noise: one arm's `/send-it` cost on
+the same ticket ranged from $1.27 to $2.24 between the two runs. A larger set would. The rerun
+cost $16.07.
 
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
