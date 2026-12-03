@@ -1794,3 +1794,50 @@ raised the limit to $75 for it. The hand-off worked, but the arms did not separa
 Spend: $66.87 of the $250 ceiling, within the $75 the owner allowed. That is $59.85 on the five
 pilots (the round-five figure includes a $0.90 estimate for a session a container restart cut
 off), and $7.02 on live checks and small probes.
+
+## Ariadne: what a change reaches (2026-12-01 to 12-03)
+The cost question from the last section: senna cost 1.5 to 2.6 times plain Claude Code for the
+same results, and most of that is `/send-it` running the whole test suite, mutation and a
+reviewer on every change. The owner's own code graph, Ariadne, was tried as a way to run fewer
+tests and to rank risk by what a change reaches instead of by file names.
+
+**Offline study, no model calls.** 50 merged PRs from two TypeScript repositories (the owner's
+scratch app and a work monorepo; cases and results kept outside this repo). For each PR, only its
+non-test changes were applied to its base, and Ariadne was asked which tests the change reaches.
+Recall is the share of the test files the PR itself changed (and that existed at its base) that
+Ariadne listed. The rule, written before the first run: worth building if 90% recall and 30% of
+PRs in a "light" tier.
+
+| Ariadne | Recall | A typical PR selects | Light tier |
+|---|---|---|---|
+| 0.2.0 | 0% (TypeScript tests were not tests to it) | n/a | 4–8% |
+| + TS tests, re-exports, modern syntax | 62% | 1–3% of the test files | 4% |
+| + tests found through imports, risk without tests | 91% (206 of 226) | 5.6% (4.5% within 3 imports) | 4% |
+
+Each gap was found by the study, written up as a prompt, fixed in Ariadne by the owner's session
+and measured again. Recall met the bar; the light tier did not: 19 of 50 PRs are high on the path
+list alone, and most others touch functions that reach more than a few callers. So the owner
+chose a different use than the rule pre-set: run the selected tests on every tier, with CI
+running all of them, and add Ariadne's strongest signals to the risk tier.
+
+**Built (core 0.24.0).** `scripts/impact.sh` (`.harness/bin/impact`) asks `ariadne check` about
+the change in the work tree and keeps each report in `.harness/impact/` by base and tree.
+- `impact tests`: the test files the change reaches. `/send-it` step 1 runs only those, and the
+  PR description says so; without Ariadne (exit 3), or when nothing is listed, the whole suite
+  runs as before.
+- `impact risks`: `blocked` (a BLOCK finding), `file-risk` (high), `reach` (10 or more callers
+  outside the change that are not tests). `risk-tier.sh` adds them in its work-tree mode. A
+  changed signature is not counted: the TypeScript compiler already catches it, and it raised 9
+  of the 50 PRs for nothing.
+- Ariadne's index, `.ariadne.db`, goes in the clone's `.git/info/exclude` unless already ignored:
+  left in the tree it would move the tree hash on every run, making filed evidence stale.
+- The review gate (10-second hook) reads kept reports only (`HARNESS_ARIADNE=cached`); when none
+  is kept for the current code, the newest one for the same base stands in.
+- Test: `scripts/tests/impact.sh`, 39 checks with a stub Ariadne; 11 mutations of the new code,
+  each caught.
+- Live, with the real Ariadne and no model: on a scratch-app PR, `impact tests` listed the same
+  62 test files as the study, in 5 s, and risk-tier answered from the kept report; on a work PR,
+  risk-tier ran Ariadne (24 s) and answered high with a `reach` line beside the path list's.
+  Neither left anything in `git status`, and the evidence tree did not move.
+
+**Not yet shown:** that it saves time or money in a real session. That is the paid replay below.

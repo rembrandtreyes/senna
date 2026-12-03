@@ -64,7 +64,9 @@
       "Bash(.harness/bin/baselines:*)",
       "Bash(./.harness/bin/baselines:*)",
       "Bash(.harness/bin/risk-tier:*)",
-      "Bash(./.harness/bin/risk-tier:*)"
+      "Bash(./.harness/bin/risk-tier:*)",
+      "Bash(.harness/bin/impact:*)",
+      "Bash(./.harness/bin/impact:*)"
     ],
     "deny": [
       "Read(./.env)",

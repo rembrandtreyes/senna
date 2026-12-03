@@ -40,8 +40,11 @@ if [ -f "$v" ]; then
   vpatch="$(tr ' ' '\n' < "$v" | sed -n 's/^patch://p' | head -n 1)"
   if [ "$verdict" = PASS ] && [ -n "$vpatch" ]; then
     # risk-tier.sh: exit 3 is "nothing to measure now" (a merge or rebase stopped half way),
-    # which is no time to ask; any other failure is "could not look", read as high.
-    tier="$(bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)"
+    # which is no time to ask; any other failure is "could not look", read as high. Ariadne's part
+    # of the tier comes from a kept report only (cached): it can take minutes, and this hook has
+    # seconds. /send-it and /vet run it, so the report for the change is usually there.
+    tier="$(a="${HARNESS_ARIADNE:-on}"; [ "$a" = off ] || a=cached
+      HARNESS_ARIADNE="$a" bash "$(dirname "$0")/../../scripts/risk-tier.sh" --project "$root" 2>/dev/null)"
     case $? in
       0) ;;
       3) tier="" ;;
