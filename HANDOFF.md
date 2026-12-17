@@ -1857,3 +1857,26 @@ Pooled over both runs, outside the rule, `/send-it` with Ariadne took 23% less t
 less, and never resolved fewer tickets. One arm's cost on one ticket varied by $0.97 between the
 two runs, so two tickets are too few to separate this from noise. A larger set is the next
 measure. Spend: $99.16 of the $250 ceiling. The first replay cost $16.23 and the rerun $16.07.
+
+## Review benchmark (2026-12-17)
+A comparison of review skills across kits (gstack, Compound Engineering, pstack, Pocock's skills,
+superpowers, Claude Code's own) found senna ahead on proof (blockers carry a command `/vet` reruns),
+gating and scope, but with no measured catch rate and no second model. The owner approved about
+$20–40 to measure the first. Eight bugs were planted in merged PRs of the scratch app, each
+hidden from the PR's own tests, with three clean PRs as controls. `/vet` ran against
+`/code-review high`, with a blind grader and a rule set before the run (evals/README.md, "Review
+benchmark").
+- **Result: no difference shown.** Each arm flagged 6 of 8 planted bugs as must-fix and mentioned
+  all 8.
+- **Noise:** `/vet` presented about half as many other must-fix findings (16 against 33), and one
+  against five on the clean PRs.
+- **Cost:** about 2.3 times as much, at a median of 341 s against 98 s per review.
+- **One miss came from senna's own rule.** `/vet` found the unset-secret auth bug but held it to
+  Should fix, because a bug that shows only when an environment variable is unset could not be
+  reproduced.
+- **Leads, none built:**
+  - let a blocker stand without a Repro when the reviewer names the exact condition that triggers
+    it (an unset variable, a race), marked unproven;
+  - measure a cheaper `/vet` for standard-tier changes;
+  - a larger set, or a second run per case, to separate the arms if they differ.
+Spend: $134.82 of the $250 ceiling, within the $139.16 allowed for this. The benchmark cost $35.65.
