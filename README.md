@@ -292,6 +292,24 @@ with each PR's non-test changes applied to its base.
 
 `/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
 and the security-auditor on the high one (`/vet full` forces it).
+
+**Findings must point at code that is there.** The reviewer names one location for each blocker
+and should-fix (`path:line` from the repository root), and quotes that line exactly. Before
+anything is fixed or reported, core's `scripts/anchor-check.sh` checks each finding against the
+code (with `--ref <head>` for a PR that isn't checked out):
+- the file exists (a bare `route.ts` is matched against the ends of the repository's paths);
+- the line is in it;
+- the quote is on that line, or within 3 lines of it.
+
+When the quote is in the file but elsewhere, the finding is kept as `relocated` and read at the
+line that has the quote: reviewers get line numbers wrong more often than they invent code.
+A finding whose file is not there, or whose quote is nowhere in the file (`no-file`, `no-line`,
+`quote-mismatch`), is not acted on:
+- `/vet` lists it under Dropped;
+- `/send-it` sends it back to the reviewer.
+
+A finding with no quote is kept and marked `no-quote`. This is the cheap, mechanical check
+against invented findings. Proven blockers (`Repro:`) are the expensive one.
 The verdict recorder stores an id of the change with each verdict on code: a hash of which
 files the change touches, from where the branch left its mainline branch, and what each now
 holds. Like `git patch-id` it does not move when the change is committed, amended or squashed;

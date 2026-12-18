@@ -110,8 +110,16 @@ Decision records:      <ID: kept | broken at file:line>  (or "none apply", or "n
 Description claims:    <claim: unsupported | contradicted: evidence>  (or "all confirmed", or "none given")
 Blockers (must fix):
 - <file:line: problem: suggested fix>
+  Quote: `<the code at that line, copied exactly from the file>`
   Repro: <the command you ran that fails now>   (or "Repro: none: <why nothing can be run>")
-Should fix:            ...
+Should fix:
+- <file:line: problem: suggested fix>
+  Quote: `<the code at that line, copied exactly from the file>`
 Nits (optional):       ...
 ```
+Each blocker and should-fix names one location, path:line from the repository root, and quotes
+that line exactly as the file has it (at the head reviewed). The line is the file's, not a line
+of a diff. The caller checks each location mechanically: it drops a finding whose file or quote
+is not there, and moves one whose quote is on another line to that line. For something missing,
+such as a test or a guard, point at the line where it belongs.
 If there's nothing wrong, say PASS and stop. Don't invent issues to look thorough.

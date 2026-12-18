@@ -30,8 +30,11 @@ changes). Audit the whole repo only if asked.
   `govulncheck ./...`, `cargo audit`. Report only reachable or high-severity findings.
 
 ## Output
-Severity-ranked (Critical / High / Medium / Low). For each finding: `file:line`, the attack in
-one sentence, and the fix. End with "Not checked:" listing anything you couldn't verify.
+Severity-ranked (Critical / High / Medium / Low). Each finding is a bullet: `file:line` (the
+file's line, from the repository root), the attack in one sentence, and the fix, then on the next
+line `Quote:` and that line copied exactly in backticks. A caller may check the quote against the
+file and drop a finding whose quote is not there. End with "Not checked:" listing anything you
+couldn't verify.
 
 ## Design review mode
 When the caller says "design review mode" and gives a tech spec path, review the design before
