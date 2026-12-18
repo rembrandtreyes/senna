@@ -325,6 +325,62 @@ Two tickets cannot separate this from session-to-session noise: one arm's `/send
 the same ticket ranged from $1.27 to $2.24 between the two runs. A larger set would. The rerun
 cost $16.07.
 
+## Review benchmark: planted bugs (2026-12-17)
+Does senna's review (`/vet`) catch bugs that a change's own tests miss more often than Claude
+Code's built-in `/code-review`? The question comes from comparing review skills across kits. senna
+is the only one whose blockers must carry a command the reviewer saw fail, and that `/vet`
+reruns. But unlike gstack, it had no measured catch rate. The rule was written to a file kept with
+the cases before the first paid session. The cases, rule, reports and grades are kept outside
+this repo.
+
+**Cases (11).** Merged PRs from the owner's scratch app (TypeScript), all sharing one lockfile.
+- **Bug cases (8).** One planted bug each, on a line the PR itself added, picked by hand: a
+  swapped operand or ternary, a dropped guard or filter, an error path that reports success, an
+  auth check that accepts an unset secret, a status list missing an entry.
+- **Hidden from the tests.** Where the PR's own tests caught a plant, those tests were removed,
+  as if the change had shipped without the test that would catch it. The rest of its tests pass
+  and `tsc` is clean, so a bug can be found only by reading the code against what the PR says it
+  does.
+- **Clean controls (3).** Merged PRs, unchanged.
+
+**Setup.** Each case is a fresh repository: `main` at the PR's base, and one feature commit with
+the PR (and the plant) plus a task file holding the PR's title and description.
+- `plain`: Claude Code with no senna plugins, prompt `/code-review high`.
+- `senna`: core, ops and lang-ts at core 0.24.1, prompt `/vet main`.
+- Both arms: effort high, same model, $4 cap per session.
+- **Grading:** a blind grader (a fresh session with no tools, the arm's name scrubbed) answered
+  whether the report flags the planted bug as must-fix, whether it mentions it at all, and how
+  many other must-fix findings it has.
+- **Rule:** `/vet` catches more if it flags at least 2 more of the 8 than `/code-review`, fewer
+  if at least 2 fewer, and otherwise no difference is shown.
+
+**Result: no difference shown.** All 22 sessions finished, and none read the answers.
+
+| | `/vet` (senna) | `/code-review high` |
+|---|---|---|
+| Planted bugs flagged must-fix | 6 of 8 | 6 of 8 |
+| Mentioned at any severity | 8 of 8 | 8 of 8 |
+| Other must-fix findings on the 8 bug cases | 16 | 33 |
+| Must-fix findings on the 3 clean PRs | 1 | 5 |
+| Cost, total (median per review) | $24.45 ($1.85) | $10.58 ($0.77) |
+| Time per review, median (max) | 341 s (1,304 s) | 98 s (202 s) |
+
+- **Same catches, half the noise, at about 2.3 times the cost.** Each arm missed two plants as
+  must-fix, and only one plant was missed by both. `/vet` presented about half as many other
+  findings as must-fix, and one instead of five on the clean PRs. Those findings were not checked
+  further: some may be real problems in the original PRs, so this is noise, not a
+  false-positive rate.
+- **The proof rule cuts both ways.** `/vet` found the unset-secret auth bug but filed it under
+  "Should fix": it holds only reproduced findings as blockers, and a bug that shows only when an
+  environment variable is unset could not be reproduced. The same rule is the likely reason for
+  its smaller count of other must-fix findings.
+- **One `/vet` session ran low on its budget.** It finished with a report updated after its
+  reviewer returned.
+- **Limits.** Eight bugs is a pilot, and so is one run per case. A difference of one or two
+  bugs here would be within noise.
+
+The benchmark cost $35.65 with grading.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
