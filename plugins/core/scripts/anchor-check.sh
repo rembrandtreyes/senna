@@ -50,11 +50,12 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 143' TERM INT HUP
 if [ $# -gt 0 ]; then cat -- "$1" > "$tmp/report" || exit 2; else cat > "$tmp/report"; fi
 
-# 1. The findings: anchor, quote, first line, one per finding. Separated by \001, not a tab: read
-# collapses runs of a whitespace separator, so an empty quote would vanish.
+# 1. The findings: three lines each, its anchor, quote (maybe empty) and first line. Not one line
+# split on a separator: read collapses runs of a tab, so an empty quote would vanish, and bash 3.2
+# mishandles \001 in IFS (it is the shell's own quoting byte).
 awk '
   function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
-  function flush() { if (have) printf "%s\001%s\001%s\n", anchor, quote, first; have = 0; quote = "" }
+  function flush() { if (have) printf "%s\n%s\n%s\n", anchor, quote, first; have = 0; quote = "" }
   {
     line = $0
     if (line ~ /^[ \t]*([-*]|[0-9]+\.)[ \t]/) {
@@ -96,7 +97,7 @@ fetch() { # fetch <path from the root>: the file's text into $tmp/file
 }
 listed=0
 n=0; bad=0
-while IFS="$(printf '\001')" read -r anchor quote first; do
+while IFS= read -r anchor && IFS= read -r quote && IFS= read -r first; do
   n=$((n + 1))
   path="${anchor%:*}"; ln="${anchor##*:}"; path="${path#"$top"/}"; path="${path#./}"
   # The files the path can mean: itself, from the root or the project; else every file whose path
