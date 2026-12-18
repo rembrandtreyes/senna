@@ -49,11 +49,20 @@ No `REVIEWED:` or `VERDICT:` lines: the caller decides the verdict.
 ```
 Versions:      <package> <installed> (latest <version>), ...   Runtime: <...>
 Skipped:       <packages not checked: why>
-Blockers:      <file:line: problem: what the docs say (URL, version)>
-Should fix:    <file:line: problem: the way that works on <installed version> (URL)>
+Blockers:
+- <file:line: problem: what the docs say (URL, version)>
+  Quote: `<the code at that line, copied exactly>`
+Should fix:
+- <file:line: problem: the way that works on <installed version> (URL)>
+  Quote: `<the code at that line, copied exactly>`
 Upgrade notes: <package installed → latest: what changes for this code; small | migration (URL)>
 Practice:      <file:line: guidance (URL)>
 Not verified:  <what you couldn't confirm: no source found, page unreachable>
 ```
-Every finding cites the code at file:line and a URL you opened. Leave out an empty line. If
+Every finding cites the code at file:line and a URL you opened. The line is the file's, not the
+diff file's: a hunk's `@@ -a,b +c,d @@` header says its first line is line c of the new file,
+and only its context and `+` lines count from there. Quote each blocker's and should-fix's line
+as it reads after the change: the caller checks the quote against the file, drops a finding
+whose quote is not there, and moves one whose line is off to the line that has it. Leave out an
+empty line. If
 nothing is wrong, say so in one line after Versions. Don't invent issues to look thorough.

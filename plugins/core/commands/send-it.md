@@ -69,7 +69,11 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    code). `tier: high` (auth, payments, migrations, CI, agent settings, or a path the project
    lists), or no answer, gets the full set in parallel: the reviewer, the **security-auditor**
    subagent if available, and the **best-practices** subagent with the diff
-   (`git diff -U10 <merge-base>` written to `.harness/vet/<branch, / as __>.diff`). Fix every
+   (`git diff -U10 <merge-base>` written to `.harness/vet/<branch, / as __>.diff`). Save each
+   report under `.harness/vet/` and run `bash <harness scripts dir>/anchor-check.sh <report>` on
+   it first. A finding marked `no-file`, `no-line` or `quote-mismatch` points at code that isn't
+   there: send it back to the reviewer instead of fixing it. One marked `relocated` is at the
+   path:line the script prints. Fix every
    blocker: a claim the code contradicts is corrected in the description, unless the task
    needs what it says. A blocker with a `Repro:` command is fixed when that command, which
    fails before the fix, passes after it: run it both times, and if it already passes before
