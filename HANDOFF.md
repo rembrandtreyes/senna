@@ -1868,8 +1868,10 @@ hidden from the PR's own tests, with three clean PRs as controls. `/vet` ran aga
 benchmark").
 - **Result: no difference shown.** Each arm flagged 6 of 8 planted bugs as must-fix and mentioned
   all 8.
-- **Noise:** `/vet` presented about half as many other must-fix findings (16 against 33), and one
-  against five on the clean PRs.
+- **Other findings:** `/vet` presented about half as many other must-fix findings (16 against 33),
+  and one against five on the clean PRs. Labeled afterwards, most were true in both arms (16 of 17
+  for `/vet`, 40 of 47 for `/code-review`), so `/code-review`'s larger count is mostly more real
+  problems found, not noise. "Real" means the claim is true, not that it must be fixed.
 - **Cost:** about 2.3 times as much, at a median of 341 s against 98 s per review.
 - **One miss came from senna's own rule.** `/vet` found the unset-secret auth bug but held it to
   Should fix, because a bug that shows only when an environment variable is unset could not be
@@ -1880,3 +1882,19 @@ benchmark").
   - measure a cheaper `/vet` for standard-tier changes;
   - a larger set, or a second run per case, to separate the arms if they differ.
 Spend: $134.82 of the $250 ceiling, within the $139.16 allowed for this. The benchmark cost $35.65.
+
+## Anchor check (2026-12-18)
+The first step against invented review findings: core 0.25.0's `scripts/anchor-check.sh` checks
+that each finding's `path:line` exists and that its quoted code is there. `/vet` drops a finding
+whose file or quote isn't there, and `/send-it` sends it back to the reviewer. The reviewer,
+best-practices and (ops 0.3.1) security-auditor now quote each finding's line.
+- **Wrong line numbers are kept, not dropped.** On the benchmark's 22 reports, every wrong line
+  in `/vet`'s reports was a line of the `-U10` diff file the research agent reads, and one was the
+  planted bug itself. So a quote found elsewhere in the file moves the finding there
+  (`relocated`). Only a quote that is nowhere in the file fails.
+- **Bare names resolve.** `route.ts:208` is matched against the ends of the repository's paths.
+  This cleared every `no-file` on the benchmark (36 before, all in `/vet`'s reports).
+- **Not yet measured live:** how often the reviewers quote, and how many findings the check
+  drops in a real `/vet`. The benchmark reports predate the quote rule.
+- **Next steps for reviews (from 2026-12-17's list), not started:** a repro-by-test rule for
+  blockers, a separate validator pass on each must-fix finding, and a second model.

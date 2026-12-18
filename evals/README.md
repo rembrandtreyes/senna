@@ -365,11 +365,11 @@ the PR (and the plant) plus a task file holding the PR's title and description.
 | Cost, total (median per review) | $24.45 ($1.85) | $10.58 ($0.77) |
 | Time per review, median (max) | 341 s (1,304 s) | 98 s (202 s) |
 
-- **Same catches, half the noise, at about 2.3 times the cost.** Each arm missed two plants as
-  must-fix, and only one plant was missed by both. `/vet` presented about half as many other
-  findings as must-fix, and one instead of five on the clean PRs. Those findings were not checked
-  further: some may be real problems in the original PRs, so this is noise, not a
-  false-positive rate.
+- **Same catches, fewer other findings, at about 2.3 times the cost.** Each arm missed two
+  plants as must-fix, and only one plant was missed by both. `/vet` presented about half as many
+  other findings as must-fix, and one instead of five on the clean PRs. Labeling them afterwards
+  (below) showed most of `/code-review`'s extra findings were true, so its larger count is mostly
+  more real problems found, not noise.
 - **The proof rule cuts both ways.** `/vet` found the unset-secret auth bug but filed it under
   "Should fix": it holds only reproduced findings as blockers, and a bug that shows only when an
   environment variable is unset could not be reproduced. The same rule is the likely reason for
@@ -380,6 +380,41 @@ the PR (and the plant) plus a task file holding the PR's title and description.
   bugs here would be within noise.
 
 The benchmark cost $35.65 with grading.
+
+**The other must-fix findings, labeled (2026-12-18).** For each of the 16 reports with other
+must-fix findings, a fresh verifier session (sonnet, read-only tools, the case's code at the PR
+head) labeled each one real, false or unclear against the code. Where a report sorted findings
+by severity it took only the must-fix ones; where it listed bugs without one, it took them all,
+so it counted 47 for `/code-review` where the grader counted 33.
+
+| | `/vet` (senna) | `/code-review high` |
+|---|---|---|
+| Findings labeled | 17 | 47 |
+| Real | 16 | 40 |
+| False | 0 | 5 (2 about the benchmark's own task file) |
+| Unclear | 1 | 2 |
+
+- **Both arms' extra findings are mostly true.** `/code-review` found about 2.5 times as many
+  true problems that the PRs shipped with, at under half the cost. `/vet` had no false
+  must-fix finding; `/code-review` had 3 not caused by the benchmark's setup, about 1 in 15.
+- **"Real" means the claim is true, not that it must be fixed.** Several real labels say the
+  effect is narrow, rare, or intended (a deliberate time cap). The verifier did not judge
+  severity, so neither count is a count of must-fix bugs.
+- **One verifier, one run.** Its reasons cite the code, but a single model labeling can lean
+  toward agreeing with the claim. The labeling cost $2.07.
+
+**The anchor check on the same 22 reports.** The reports predate the quote rule, so this checks
+only that each cited file and line exist (`anchor-check.sh`, with the benchmark's task file left
+out):
+- Every cited file resolved once bare names (`route.ts:208`) were matched against the ends of
+  the repository's paths. Before that, 36 of `/vet`'s 55 locations failed as `no-file`;
+  `/code-review`'s 72 used full paths.
+- 9 lines were past the end of their file: 4 in one `/vet` report and 5 in `/code-review`'s.
+  The 4 `/vet` lines, and 1 of `/code-review`'s, are line numbers in the `-U10` diff file the
+  research agent reads, not in the source file. One of them was the planted bug itself, so a
+  check that only drops findings would have dropped a true one. Since then the agents that
+  report findings quote the line and count lines in the file, and a quote found elsewhere in
+  the file moves the finding to that line (`relocated`) instead of dropping it.
 
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
