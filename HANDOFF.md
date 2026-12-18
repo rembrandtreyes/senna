@@ -1883,6 +1883,21 @@ benchmark").
   - a larger set, or a second run per case, to separate the arms if they differ.
 Spend: $134.82 of the $250 ceiling, within the $139.16 allowed for this. The benchmark cost $35.65.
 
+## Review benchmark: a third arm, `/code-review xhigh` (2026-12-18)
+The owner asked whether the benchmark compared against `/code-review` at extra high. It had
+not (the arm was `high`), so `xhigh` ran as a third arm on the same 11 cases, under a rule set
+before the run (evals/README.md, "A third arm").
+- **No difference shown on planted bugs:** 6 of 8 as graded (7 of 8 on a grader reading that
+  looks wrong), against 6 for both other arms.
+- **More true findings at a higher price:** 53 other must-fix findings (54 of 61 labeled true),
+  at $2.47 and 387 s median per review, more than `/vet` on both.
+- **What it says about senna:** `/code-review high` gives the most true findings per dollar,
+  about 3.8 against `/vet`'s 0.7, and all three arms catch the same planted bugs. `/vet`'s case
+  rests on its gate, its proof rule and its low false rate, not on finding more.
+- **Leads, none built:** run `/code-review high` inside `/vet` as a second source of findings,
+  through the anchor check; normalize `..` in cited paths (one `xhigh` path was garbled).
+Spend: $165.46 of the $250 ceiling, within the $176.89 allowed for this arm.
+
 ## Anchor check (2026-12-18)
 The first step against invented review findings: core 0.25.0's `scripts/anchor-check.sh` checks
 that each finding's `path:line` exists and that its quoted code is there. `/vet` drops a finding

@@ -416,6 +416,40 @@ out):
   report findings quote the line and count lines in the file, and a quote found elsewhere in
   the file moves the finding to that line (`relocated`) instead of dropping it.
 
+**A third arm: `/code-review xhigh` (2026-12-18).** The same 11 cases, the same setup as
+`plain`, with the prompt `/code-review xhigh`, on Claude Code 2.1.352 (the first two arms ran on
+2.1.351). A rule was added to the rule file before the first session: `xhigh` catches more than
+`high` only with 8 of 8, fewer with 4 or fewer. The same grader and verifier were used; the 22
+earlier grades stand.
+
+| | `/vet` | `/code-review high` | `/code-review xhigh` |
+|---|---|---|---|
+| Planted bugs flagged must-fix | 6 of 8 | 6 of 8 | 6 of 8 (7, read as `high`'s was) |
+| Mentioned at any severity | 8 of 8 | 8 of 8 | 8 of 8 |
+| Other must-fix findings on the bug cases | 16 | 33 | 53 |
+| Must-fix findings on the clean PRs | 1 | 5 | 4 |
+| Findings labeled: real / false / unclear | 16 / 0 / 1 | 40 / 5 / 2 | 54 / 2 / 5 |
+| Cost, total (median per review) | $24.45 ($1.85) | $10.58 ($0.77) | $26.65 ($2.47) |
+| Time per review, median (max) | 341 s (1,304 s) | 98 s (202 s) | 387 s (561 s) |
+
+- **No difference shown on planted bugs.** One grade looks wrong: in one case `xhigh` listed the
+  plant as its only finding not marked nit or pre-existing, and the grader said it was not
+  flagged. `high`'s report on that case has the same shape and was counted. Read the same way,
+  `xhigh` has 7 of 8, still short of the rule's 8.
+- **One plant was found by all three and held below must-fix by all three:** a retry that
+  resets a row without checking it is still in the state it claimed, so a concurrent run can
+  post it twice. `xhigh` filed it as a nit.
+- **`xhigh` finds more true problems, at a price.** About 1.6 times `high`'s other must-fix
+  findings, and 54 of the 61 it labeled were true (1 false not caused by the benchmark's
+  setup). It cost 2.5 times as much as `high` and took 4 times as long, more than `/vet` on
+  both. True findings per dollar: about 3.8 for `high`, 2.0 for `xhigh`, 0.7 for `/vet`.
+- **The verifier is not fully consistent.** A claim both `/code-review` arms made about the
+  same code was labeled unclear for `high` and false for `xhigh`.
+- **Anchor check:** `xhigh` cited 114 locations with no wrong line numbers. One path was
+  garbled (`src/lib/actions/actions/../account.ts`), which the check reports as `no-file`.
+
+The third arm cost $28.57: $26.65 for the reviews, $0.42 for grading and $1.50 for labeling.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
