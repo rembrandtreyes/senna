@@ -65,7 +65,7 @@ run() {
   code=$?
   calls="$(cat "$CARGO_LOG" 2>/dev/null)"
 }
-asked() { printf '%s\n' "$err" | grep -q '### no test changed (rust)'; }
+asked() { grep -q '### no test changed (rust)' <<<"$err"; }
 size() { wc -c < "$1" | tr -d ' '; }
 
 # Control: a source change with no test is asked about, so a quiet hook below means a test was seen.

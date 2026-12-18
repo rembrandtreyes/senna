@@ -22,8 +22,8 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
 # and leaves before printf has written its last line, which happens on a busy machine.
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
-has() { printf '%s\n' "$out" | grep -qF -- "$1"; }
-line() { printf '%s\n' "$out" | grep -qxF -- "$1"; }
+has() { grep -qF -- "$1" <<<"$out"; }
+line() { grep -qxF -- "$1" <<<"$out"; }
 calls() { if [ -f "$tmp/stub.log" ]; then grep -c . "$tmp/stub.log"; else echo 0; fi; }
 
 # The stub: logs its arguments, touches .ariadne.db under --path, sleeps if asked, prints the

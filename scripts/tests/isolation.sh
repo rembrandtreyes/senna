@@ -50,8 +50,8 @@ ok "records-sync: reads a team's pages, so it has no shell" 'tool_list "$RS" dis
 # tools by name reads outside text, so it is given nothing to act with.
 bad=""
 for f in "$repo"/plugins/*/agents/*.md; do
-  tool_list "$f" tools | grep -q '^mcp__' || continue
-  tool_list "$f" tools | grep -qE "$acting" && bad="$bad ${f#"$repo"/}"
+  grep -q '^mcp__' < <(tool_list "$f" tools) || continue
+  grep -qE "$acting" < <(tool_list "$f" tools) && bad="$bad ${f#"$repo"/}"
 done
 ok "no agent that is given connector tools is also given a shell or file writes" '[ -z "$bad" ]'
 ok "every agent file still has a name and a description" '(for f in "$repo"/plugins/*/agents/*.md; do [ -n "$(fm "$f" name)" ] && [ -n "$(fm "$f" description)" ] || exit 1; done)'
