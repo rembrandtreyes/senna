@@ -33,7 +33,9 @@ add it with the finders' fields and check it the same way.
   check) when anything else can change that state in between (name it); or does something
   other than what the description says the change does. A rare trigger does not lower this: a
   race with a small window is still `must fix`, and "nothing triggers it today" needs the line
-  that rules out every other writer.
+  that rules out every other writer. Code that only developers run (a local script, a test
+  helper, a dev tool) is `should fix` at most, unless it writes shared data, leaks a secret, or
+  runs in CI, a deploy or production.
 - `should fix`: real harm with a limit on it: a degraded experience with a workaround, a
   misleading log or error message, a slow path off the hot path, a weak or missing test for
   behaviour that works.
