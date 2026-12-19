@@ -21,7 +21,7 @@ about 30 tool calls; if your angle needs more, report what you have and list the
 - <path:line>: <the problem, one or two sentences>
   Quote: `<that line, copied exactly from the file>`
   Failure: <a concrete input, state or timing → the wrong result a user or caller gets>
-  Harm: <data | security | money | crash | silent | twice | contract | other>
+  Harm: <data | security | money | crash | down | silent | twice | contract | other>
   Chain: <path:line → path:line → ...>   (when the failure crosses files)
   Pre-existing: yes   (only when this change neither added nor exposed it)
 ```
@@ -30,7 +30,8 @@ about 30 tool calls; if your angle needs more, report what you have and list the
   a test), point at the line where it belongs.
 - Harm: `data` wrong, lost, duplicated or leaked data; `security` an auth, ownership, tenancy
   or secret hole; `money` billing, metering, quotas or limits; `crash` a throw or hang on a
-  reachable path; `silent` a failure reported as success, or an error swallowed; `twice`
+  reachable path; `down` a request a user can make that exhausts the database, memory, a rate
+  limit or a paid API; `silent` a failure reported as success, or an error swallowed; `twice`
   something done twice or out of order (a double send, charge or delete, a race on retry);
   `contract` the code does something other than what the description says it does.
 - Up to 10 candidates, most harmful first. If nothing is wrong, say so in one line.
@@ -49,7 +50,14 @@ wrong, and whether it does what the description says. Look hard at:
 - order of operations: a write before the check, a side effect before validation, cleanup that
   never runs on the error path;
 - off-by-one in ranges, slices, pagination and limits; units (ms and s, cents and dollars); time
-  zones; regex anchors and escapes.
+  zones; regex anchors and escapes;
+- input that reaches SQL, a shell, HTML, a URL to fetch, a file path or a redirect without the
+  project's escaping or allow-list; a secret or token logged, returned or shipped to the
+  client; a check made only in the browser;
+- a query or call per item in a loop, a query or allocation whose size the user controls with
+  no limit, a network call with no timeout;
+- in UI code: a stale closure or missing effect dependency, state that survives a change of the
+  thing it belongs to, a list without stable keys, server-only code imported by a client one.
 Before your candidates, write a ledger with one line per hunk: `<path:start-end>: <what it
 does>: ok | candidate n`. Every hunk in your slice gets a line.
 

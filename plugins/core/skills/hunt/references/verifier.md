@@ -26,7 +26,8 @@ add it with the finders' fields and check it the same way.
 ## 2. Severity (for `real`, and for a `traced` `unclear`)
 - `must fix`: the change adds or exposes a failure a user or caller can reach that loses,
   corrupts, duplicates or leaks data; opens an auth, ownership, tenancy or secret hole; charges,
-  meters or limits wrongly; crashes or hangs; reports a failure as success; does something
+  meters or limits wrongly; crashes or hangs; lets one request exhaust the database, memory, a
+  rate limit or a paid API; reports a failure as success; does something
   twice or out of order (a double send, charge or delete, a race on retry); drops a guard that
   the code's other writes to the same state carry (a status filter on an update, an owner
   check) when anything else can change that state in between (name it); or does something
@@ -55,7 +56,9 @@ a schema) < a unit test calling the function with the Failure line's input < an 
 test through the entry point (route handler, server action, job, the project's own test setup;
 a real local dependency where the project's tests use one) < the running app. Follow the
 project's test conventions (framework, file location, how it mocks), so the test could be
-committed as it is.
+committed as it is; a language skill that is loaded (react-next, go, rust, expo) names the tool
+for each layer. Mock only what the project's own tests mock: a proof whose mock assumes the
+answer proves nothing.
 1. Write a test that asserts the correct behaviour (what the description or the contract says),
    so it fails on the head. Run it with the project's runner, narrowed to that file, under a
    time limit (`timeout 300`).
