@@ -1,14 +1,16 @@
 ---
 name: hunt
-description: Deep bug hunt on a change, built to miss as few real bugs as possible. Parallel finders read every changed line, follow changed values across files to their callers and callees, compare the change with code that does the same job, and check what the PR says against what the code does; verifiers then check each finding against the code, sort it by harm, and prove each must-fix by running it (a test that fails on the change and passes with the fix, at the cheapest layer: unit, integration or the running app) in a scratch copy. Use when the user types /hunt, asks to "find bugs", "hunt for bugs", "what could break", "deep review", "go through this line by line", wants a second look before merging a risky or large change (auth, money, data, migrations, retries), or when /vet passed but they still doubt it. Read-only; it reports and does not fix. /vet stays the review gate; /hunt is the bug search.
-argument-hint: [base branch | PR number] [focus, e.g. billing]
+description: Deep bug hunt on a change, built to miss as few real bugs as possible. Parallel finders read every changed line, follow changed values across files, compare the change with code that does the same job, and check the PR's claims against the code; with a level first (`/hunt xhigh`), Claude Code's /code-review at that level finds the bugs instead. Verifiers check each finding against the code, sort it by harm, prove each must-fix in a scratch copy (a test that fails on the change and passes with the fix, at the cheapest layer that shows it), and reproduce each one a user would meet in the running app. Use when the user types /hunt, asks to "find bugs", "hunt for bugs", "what could break", "deep review", "go through this line by line", "prove these bugs", wants a second look before merging a risky or large change (auth, money, data, migrations, retries), or when /vet passed but they still doubt it. Read-only; it reports and does not fix. /vet stays the review gate; /hunt is the bug search.
+argument-hint: [high | xhigh] [base branch | PR number] [focus, e.g. billing]
 ---
 
 # Hunt
 
 Find the bugs a change adds, as many real ones as possible, each pinned to a line the reader can
-check. Input: base branch (default `origin/main`, else `main`) or a PR number, then an optional
-focus. Never edit, commit, post or fix: the output is a report.
+check. Input: an optional level (`high`, `xhigh`, or `max` when the user typed it), then a base
+branch (default `origin/main`, else `main`) or a PR number, then an optional focus. Without a
+level, /hunt's own finders search (section 2); with one, `/code-review` at that level does
+(section 2b). Never edit, commit, post or fix: the output is a report.
 
 Finder and verifier briefs are in `references/finders.md` and `references/verifier.md` next to
 this file. Subagents read them themselves: pass the absolute path, never paste the briefs.
@@ -46,13 +48,27 @@ whether the code is checked out; the diff file; the description's path; the rule
 slice (lines finders); what Ariadne printed (contracts, claims); and the focus, if any. Tell each
 it is read-only: no edits, no commits, no installs, nothing posted.
 
+## 2b. Finders from `/code-review` (a level was given)
+Instead of section 2, run Claude Code's built-in review with the Skill tool: skill `code-review`,
+args `<level>`, plus the PR number when the target is a PR (with no target it reviews the
+checked-out branch against its base). Pass no other flag: `--fix` and `--comment` would act on
+the findings, and `--max-findings` stays set for the user's later reviews. Wait for its report.
+- Every finding it does not tag as a nit or pre-existing is a candidate: keep its `path:line`,
+  its wording, and its failure scenario as the Failure line; it was found by `/code-review
+  <level>`.
+- Its nits and pre-existing findings go to the report's Nits and Pre-existing sections as it
+  wrote them, marked `(from /code-review, not checked)`. Verifiers don't spend time on them.
+- If it fails or returns no report, say so and fall back to section 2.
+
 ## 3. Pool
 Merge the candidates. Two candidates are one when they name the same defect at the same place;
 keep the clearer wording and every finder's name. Different defects on one line stay separate.
 Save the pooled list as `.harness/hunt/<name>.candidates.md`, one finding per bullet with its
-`Quote:` line, and run `bash <harness scripts dir>/anchor-check.sh <that file>` (`--ref <head>`
-when not checked out; the scripts dir is in the session context). `no-file`, `no-line` and
-`quote-mismatch` go to Dropped and no further. `relocated`: use the line it prints.
+`Quote:` line when the finder gave one, and run `bash <harness scripts dir>/anchor-check.sh <that
+file>` (`--ref <head>` when not checked out; the scripts dir is in the session context).
+`no-file`, `no-line` and `quote-mismatch` go to Dropped and no further. `relocated`: use the line
+it prints. A candidate with no quote (all of `/code-review`'s) is checked for its file and line
+only; its verifier quotes the line.
 
 ## 4. Verify and prove
 Split the survivors into batches of about 8, grouped by file, and start one `general-purpose`
@@ -61,13 +77,16 @@ details as the finders, its batch number and its batch, and how the project runs
 test script and runner, from the package manifest or README). Each verifier reads the code to
 give every finding `real`, `false` or `unclear` and a severity, then proves each must-fix by
 running it in a scratch copy of its own: a failing test at the cheapest layer (unit,
-integration, the running app) that passes once the fix is applied. Don't review the code
-yourself while finders or verifiers run: wait for them.
+integration, the running app) that passes once the fix is applied. Then each must-fix that a
+user meets in a flow (a page, an API route, a server action, a job, a webhook) is reproduced in
+the running app, started from the scratch copy against local services. Tell the verifiers how
+the project starts locally when its README, package scripts, docker compose or a `run` skill
+say. Don't review the code yourself while finders or verifiers run: wait for them.
 
 ## 5. Report
 ```
 ## Hunt: <branch or PR #n> · <k> must fix
-Scope: <base>..<head>, <files> files, <lines> changed lines; finders: <lines ×n, contracts, state, claims>
+Scope: <base>..<head>, <files> files, <lines> changed lines; finders: <lines ×n, contracts, state, claims | /code-review <level>>
 Reach: <Ariadne's risks, or "Ariadne not installed">
 
 ### Must fix
@@ -77,6 +96,7 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
    Chain: <path:line → path:line → ...>   (only for a finding that crosses files)
    Checked: <real: evidence path:line> · found by <finder(s)>
    Proof: <proven (unit | integration | app): the command and the failing assertion | not proven: why, and what would run it>
+   App: <reproduced: the steps, what the user saw, and the same steps with the fix | not run: why | not a user flow>
 ### Should fix
 ### Needs a look (not settled)
    each with what would settle it, and the test for a disproven one
@@ -84,7 +104,7 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
 ### Pre-existing (this change did not add these)
 ### Dropped
    <finding>: <false: the line that prevents it | no-file | no-line | quote-mismatch>
-Proven: <k of the must-fix findings, by layer> · Not checked: <slices or hunks a finder did not reach, boundaries no one could read>
+Proven: <k of the must-fix findings, by layer> · Reproduced in the app: <m of the n in a user flow> · Not checked: <slices or hunks a finder did not reach, boundaries no one could read>
 
 <details><summary>Proof tests</summary> each test in full, with the path it would live at, and the steps of each app-level proof </details>
 ```

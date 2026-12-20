@@ -1952,3 +1952,39 @@ those cases and kept them sealed. The rule was set before the first held-out ses
 
 Spend: $565.65 of the about $600 the owner approved. The held-out run cost $334.10, and
 building and tuning `/hunt` cost $66.10.
+
+## `/hunt xhigh`: `/code-review` finds, `/hunt` proves (2026-12-20)
+The owner asked for the lead from the benchmark above: `/code-review xhigh` as the finder
+stage, then verifier subagents that prove each bug, in the real app as well. Core 0.27.0.
+- **How it works:** with a level first (`/hunt xhigh`, `/hunt high`), the coordinator runs the
+  built-in `/code-review` at that level through the Skill tool, with no other flag
+  (`--max-findings` would stay set for the user's later reviews).
+  - Every finding it doesn't tag as a nit or pre-existing goes through the anchor check to
+    `/hunt`'s verifiers.
+  - Its nits and pre-existing findings go into the report unverified.
+  - With no level, `/hunt` uses its own finders as before.
+- **App runs:** verifiers now reproduce each must-fix a user would meet (a page, an API route,
+  a server action, a job, a webhook) in the running app, after its test proof. The app starts
+  from the scratch copy against local services only.
+  - They may start a stopped Docker daemon (a cloud session) for the project's own dev
+    containers.
+  - When a service can't run here and the failure doesn't depend on it, they may use a named
+    stand-in at its network boundary.
+- **Smoke run (not evidence), on two earlier cases:**
+  - Both reports flagged the plant must-fix and proved 4 of 5 must-fix findings.
+  - On the unset-secret cron case, the verifier also reproduced the plant in the running app.
+    It started the dev server with `CRON_SECRET` unset and a stand-in for the database, and
+    `curl` with "Bearer undefined" got a 200.
+  - Every other app run failed to start: the Docker daemon was stopped, and the full local
+    Supabase stack can't be pulled here (the image registry it uses refused with "Data limit
+    exceeded"; Docker Hub works). The daemon-start and stand-in rules came from this.
+  - Cost $7.46 and $5.54, about the same as `/hunt`'s own finders, not cheaper.
+- **Not measured:** whether `/hunt xhigh` beats `/hunt` or `/code-review xhigh` alone. That needs
+  new held-out cases, since the 15 above are now read. They should be cases where reading isn't
+  enough. Running `/hunt xhigh`, `xhigh`, gstack and `high` on 15 such cases would cost about
+  $200.
+- **For app runs of a Supabase project in a cloud session:** an environment whose setup script
+  installs the Supabase CLI and points it at Docker Hub images, or a sandbox script in the
+  project that starts its local services.
+
+Spend: $578.64 of the about $600 approved.

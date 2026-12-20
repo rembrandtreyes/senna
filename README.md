@@ -73,10 +73,12 @@ with you, so you never ship alone.
   with code that already does the same job, and hold the PR's claims against the code. Then
   verifiers prove each must-fix by running it in a scratch copy: a test at the cheapest layer
   (unit, integration, or the running app) that fails on the change and passes with the fix.
-  The tests come back in the report for the author to keep. On 15 held-out cases it flagged
-  all 12 planted bugs, as did gstack's `/review` and `/code-review xhigh`, at several times
-  their cost. Its edge is the proof: 33 of its 42 must-fix findings came with a failing test
-  (evals/README.md, "Review benchmark 2").
+  The tests come back in the report for the author to keep, and each must-fix a user would
+  meet (a page, an API route, a job) is also reproduced in the running app, against local
+  services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
+  `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
+  must-fix findings came with a failing test (evals/README.md, "Review benchmark 2").
 - **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
   behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
   blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
@@ -189,6 +191,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
                   fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
+/hunt xhigh       the same proof, with /code-review xhigh finding the bugs; user-facing ones
+                  are also reproduced in the running app
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
 /test-audit       quarterly: classify recent fix commits by the test layer that would have caught them
