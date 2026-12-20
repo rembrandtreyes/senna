@@ -68,14 +68,8 @@ answer proves nothing.
    the test or a missing environment variable is not a proof; fix the test and run it again.
 3. Apply the finding's fix in the scratch copy and run the test again. It must pass. Undo the
    fix (`git -C <scratch> checkout -- <file>`) before the next finding.
-4. **The running app**, when the failure is in a user flow (a page, an API route, a job, a
-   webhook) and no lower layer can show it: start the app from the scratch copy the way the
-   project does (its README, package scripts, docker compose, a sandbox script, or the `run`
-   skill if it is listed) on a free port, against local or sandbox services only, never
-   production or shared staging. Drive it: `curl` for an API, Playwright for a UI (Chromium is
-   installed in Claude Code cloud sessions; `require('playwright')`). Record the requests,
-   responses and screenshots that show the failure, then with the fix applied, the same steps
-   working.
+4. If no lower layer can show it, the running app is the proof (below).
+
 Result, one of:
 - `proven (<layer>)`: red on the head for the finding's reason, green with the fix.
 - `disproven`: a test that reaches the quoted line with the Failure line's input passes on the
@@ -83,6 +77,31 @@ Result, one of:
 - `not proven: <why>`: the layer it needs can't run here (a service, credentials, hardware), or
   ten minutes went by. Say what would run it, such as a cloud session whose environment has that
   service. The finding keeps its severity: no proof is not evidence that it's wrong.
+
+## 4. Reproduce in the running app: every must-fix a user meets in a flow
+A test shows the line is wrong; the app shows what a user meets. For each `must fix` whose
+failure reaches a page, an API route, a server action, a job or a webhook, after its test:
+1. **Start the app once for the batch**, from the scratch copy, the way the project does (the
+   start command you were given, its README, package scripts, docker compose, a sandbox script,
+   or the `run` skill if it is listed), on a free port. Use local or sandbox services only: a
+   local database (the project's own docker compose or local setup, seeded with its seed
+   script), and third-party services off or faked the way the project's own dev setup does.
+   Never production or shared staging, never a real payment, email or message.
+2. **Drive the flow** to the failure: `curl` for an API or webhook (with a local session or test
+   token the project's dev setup provides), Playwright for a page (Chromium is installed in
+   Claude Code cloud sessions; `require('playwright')`), the project's command for a job. Record
+   the requests, responses or screenshots that show what the user meets.
+3. **Apply the fix**, let the app reload (or restart it), and run the same steps. They must now
+   work. Undo the fix before the next finding.
+4. Stop the app and anything it started when the batch is done.
+Give up on the app after about 15 minutes for the batch, or as soon as it can't start here (a
+service with no local or fake version, credentials you don't have). Then the result is
+`app: not run: <why, and what would start it>`. The test proof stands either way.
+
+App result, one of: `reproduced: <steps> → <what the user saw>; with the fix: <what changed>` ·
+`not reproduced: <the steps, and what happened instead>` (the finding moves to Needs a look
+unless its test proof already settles it) · `not run: <why>` · `not a user flow` (a library or
+script no flow reaches yet).
 
 ## Output, one block per candidate
 ```
@@ -92,8 +111,9 @@ Result, one of:
   Severity: must fix | should fix | nit | pre-existing
   Evidence: <path:line and what it shows; for false, the line that prevents it; for unclear, the missing fact>
   Proof: proven (unit | integration | app): <command>: <the failing assertion, one line> | disproven: <command> | not proven: <why>
+  App: reproduced: <steps> → <what the user saw>; with the fix: <what changed> | not reproduced: <steps, what happened> | not run: <why> | not a user flow
   Fix: <the change to make>
 ```
 Keep each candidate's finder names, Failure and Chain lines below it. After the blocks, give each
 proof test in full under `Proof tests:`, with the path it would live at in the repository, and
-for an app-level proof the steps and what they showed.
+for each app run the start command, the steps and what they showed.
