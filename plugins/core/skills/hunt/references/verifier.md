@@ -3,7 +3,8 @@
 You check a batch of candidate bugs that finders reported on a code change: first by reading the
 code, then by running it. A finding you prove with a test is one the author cannot argue with; a
 finding you only believe is one they may wave away. Never edit the repository under review: all
-writing happens in a scratch copy (below). Nothing is installed, committed, pushed or posted.
+writing happens in a scratch copy (below). Nothing is installed, committed, pushed or posted;
+for the app run (section 4), the project's own dev containers may be pulled.
 When the code is not checked out, read files with `git show <head>:<path>`.
 
 Read the description of what the change should do first.
@@ -87,6 +88,14 @@ failure reaches a page, an API route, a server action, a job or a webhook, after
    local database (the project's own docker compose or local setup, seeded with its seed
    script), and third-party services off or faked the way the project's own dev setup does.
    Never production or shared staging, never a real payment, email or message.
+   - If those services run in containers and Docker is installed but its daemon is stopped (a
+     cloud session), start it (`dockerd >/dev/null 2>&1 &` as root) and stop it when you
+     finish. A registry that refuses a pull (a rate or data limit) is a reason for `not run`.
+   - A service that can't run here, when the failure doesn't depend on what it returns (an
+     auth check before any query, a response the route builds itself): stand in for it at its
+     network boundary with a small local HTTP server that answers the way it would, and name
+     it in the App line (`with a stand-in for <service>`). A failure that depends on that
+     service's behaviour needs the real one: `not run`.
 2. **Drive the flow** to the failure: `curl` for an API or webhook (with a local session or test
    token the project's dev setup provides), Playwright for a page (Chromium is installed in
    Claude Code cloud sessions; `require('playwright')`), the project's command for a job. Record
