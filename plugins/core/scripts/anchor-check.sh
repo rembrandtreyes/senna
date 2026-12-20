@@ -78,8 +78,22 @@ awk '
     } else { q = line }
     if (have && q ~ /^[ \t]*Quote:/) {
       sub(/^[ \t]*Quote:[ \t]*/, "", q)
-      if (q ~ /^`/) { sub(/^`+/, "", q); sub(/`+[ \t]*$/, "", q) }
+      if (q ~ /^`/) {
+        match(q, /^`+/); n = RLENGTH; t = q; sub(/[ \t]+$/, "", t)
+        if (t ~ /`$/) { sub(/^`+/, "", q); sub(/`+[ \t]*$/, "", q) }
+        else {
+          # text after the code span ("Quote: `x` · found by ..."): the span ends at the first run
+          # of exactly as many backticks as opened it, as in Markdown
+          rest = substr(q, n + 1); body = ""; q = rest
+          while (match(rest, /`+/)) {
+            if (RLENGTH == n) { q = body substr(rest, 1, RSTART - 1); break }
+            body = body substr(rest, 1, RSTART + RLENGTH - 1); rest = substr(rest, RSTART + RLENGTH)
+          }
+        }
+      }
       else if (q ~ /^"/) { sub(/^"/, "", q); sub(/"[ \t]*$/, "", q) }
+      # an ellipsis at either end marks part of a line, and is not in the code
+      sub(/^[ \t]*(…|\.\.\.)[ \t]*/, "", q); sub(/[ \t]*(…|\.\.\.)[ \t]*$/, "", q)
       gsub(/\t/, " ", q); quote = q
     }
   }

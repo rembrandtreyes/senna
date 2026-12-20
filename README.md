@@ -68,6 +68,15 @@ with you, so you never ship alone.
   decision records (read where the team keeps them, such as Notion, and listed at every session
   start), and whether the code follows what its dependencies' docs say today, for the versions
   it uses and the latest ones.
+- **`/hunt`** is the bug search, where `/vet` is the gate. Parallel finders read every changed
+  line, follow each changed value across files to its callers and callees, compare the change
+  with code that already does the same job, and hold the PR's claims against the code. Then
+  verifiers prove each must-fix by running it in a scratch copy: a test at the cheapest layer
+  (unit, integration, or the running app) that fails on the change and passes with the fix.
+  The tests come back in the report for the author to keep. On 15 held-out cases it flagged
+  all 12 planted bugs, as did gstack's `/review` and `/code-review xhigh`, at several times
+  their cost. Its edge is the proof: 33 of its 42 must-fix findings came with a failing test
+  (evals/README.md, "Review benchmark 2").
 - **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
   behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
   blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
@@ -109,7 +118,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -179,6 +188,7 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
                   fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
+/hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
 /test-audit       quarterly: classify recent fix commits by the test layer that would have caught them
@@ -518,7 +528,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /send-it /vet /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /send-it /vet /hunt /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop

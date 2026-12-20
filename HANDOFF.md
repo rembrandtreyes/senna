@@ -1883,6 +1883,21 @@ benchmark").
   - a larger set, or a second run per case, to separate the arms if they differ.
 Spend: $134.82 of the $250 ceiling, within the $139.16 allowed for this. The benchmark cost $35.65.
 
+## Review benchmark: a third arm, `/code-review xhigh` (2026-12-18)
+The owner asked whether the benchmark compared against `/code-review` at extra high. It had
+not (the arm was `high`), so `xhigh` ran as a third arm on the same 11 cases, under a rule set
+before the run (evals/README.md, "A third arm").
+- **No difference shown on planted bugs:** 6 of 8 as graded (7 of 8 on a grader reading that
+  looks wrong), against 6 for both other arms.
+- **More true findings at a higher price:** 53 other must-fix findings (54 of 61 labeled true),
+  at $2.47 and 387 s median per review, more than `/vet` on both.
+- **What it says about senna:** `/code-review high` gives the most true findings per dollar,
+  about 3.8 against `/vet`'s 0.7, and all three arms catch the same planted bugs. `/vet`'s case
+  rests on its gate, its proof rule and its low false rate, not on finding more.
+- **Leads, none built:** run `/code-review high` inside `/vet` as a second source of findings,
+  through the anchor check; normalize `..` in cited paths (one `xhigh` path was garbled).
+Spend: $165.46 of the $250 ceiling, within the $176.89 allowed for this arm.
+
 ## Anchor check (2026-12-18)
 The first step against invented review findings: core 0.25.0's `scripts/anchor-check.sh` checks
 that each finding's `path:line` exists and that its quoted code is there. `/vet` drops a finding
@@ -1898,3 +1913,42 @@ best-practices and (ops 0.3.1) security-auditor now quote each finding's line.
   drops in a real `/vet`. The benchmark reports predate the quote rule.
 - **Next steps for reviews (from 2026-12-17's list), not started:** a repro-by-test rule for
   blockers, a separate validator pass on each must-fix finding, and a second model.
+
+## `/hunt` and the held-out benchmark (2026-12-19 to 12-20)
+The owner asked for a review skill that beats the others, with each bug confirmed by running
+it. `/vet` stays the quality gate. Core 0.26.0 adds `/hunt`:
+- parallel finders: lines, contracts (changed values traced two hops), state and claims;
+- the anchor check;
+- verifiers that prove each must-fix with a test that fails on the PR head and passes with the
+  fix, at the cheapest layer that shows it.
+
+It was tuned on the first benchmark's 11 cases, then frozen (33fec19) and run against
+`/code-review` (high and xhigh) and five other kits on 15 held-out cases. A separate agent built
+those cases and kept them sealed. The rule was set before the first held-out session
+(evals/README.md, "Review benchmark 2").
+- **Result: no better.** `/hunt` flagged all 12 planted bugs as must-fix. So did gstack's
+  `/review`, and so did `/code-review xhigh` once one grader misread is corrected. Two more arms
+  flagged 11. On the 4 cross-layer cases every arm flagged all 4.
+- **What it adds:** 33 of its 42 must-fix findings came with a test that proves them, and
+  none of its 29 other must-fix findings was labeled false.
+- **What it costs:** $110.86 for 15 reviews (median $6.84, about 9 minutes), against $16.37 for
+  gstack and $37.88 for `xhigh`.
+- **Where the others are ahead:** `xhigh` found the most true problems beyond the plants (69).
+  `/code-review high` gives the most true findings per dollar (2.5, against `/hunt`'s 0.26).
+- **Fixed from it:** core 0.26.1's anchor check no longer fails a true quote that has a note
+  after it or an ellipsis at either end. That cleared all 9 mismatches in `/hunt`'s reports.
+  `/hunt` now names full paths.
+- **Not answered:** whether value tracing helps. Its ablation, Pocock's arm and `/vet` didn't
+  fit after Compound Engineering ran about $16 over its estimate.
+- **Leads, none built:**
+  - Use `/code-review xhigh` (or `high`) as `/hunt`'s finder stage, and keep `/hunt`'s anchor
+    check and proving verifiers. Finders were about 60% of `/hunt`'s cost, and `xhigh` found
+    more true problems for less.
+  - Build a held-out set where reading is not enough: bugs that show only when the code runs
+    (a race, a database constraint or policy, an environment setting). The planted one-line
+    edits here didn't separate the strong reviews.
+  - Tell the grader that `/code-review`'s untagged findings are its blocking ones.
+  - Have the anchor check accept backslash-escaped backticks inside a quote.
+
+Spend: $565.65 of the about $600 the owner approved. The held-out run cost $334.10, and
+building and tuning `/hunt` cost $66.10.
