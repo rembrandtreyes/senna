@@ -94,6 +94,29 @@ printf -- '- `src/auth.ts:5`: top finding\n  - a detail that cites src/auth.ts:9
 A "$tmp/nested.md"
 ok "a nested bullet is part of its finding, not a finding" '[ "$code" -eq 0 ] && grep -qF "1 finding(s), 0 whose" <<<"$out" && [ "$(st "top finding")" = ok ]'
 
+# ---- Text after the quote's closing backticks is not part of the quote -----------------------------
+cat > "$tmp/trailing.md" <<'EOF'
+- `src/auth.ts:8`: a note after the quote on the same line
+  Quote: `return true;` · found by lines-1 and state
+- `src/auth.ts:27`: a sentence after the quote
+  Quote: `if (!secret || !header`. Found by state.
+- `src/auth.ts:4`: a double-backtick quote holding backticks, then a note
+  Quote: ``const expected = `Bearer ${secret}`;`` · Checked: real
+- `src/auth.ts:5`: the quote is still checked after the note is cut off
+  Quote: `return secret.length > 0;` · found by claims
+- `src/auth.ts:5`: an ellipsis marks a partial quote
+  Quote: `… !timingSafeEqual(header, expected)) {`
+- `src/auth.ts:4`: three dots at the end mark one too
+  Quote: `const expected = ...`
+EOF
+A "$tmp/trailing.md"
+ok "an ellipsis at the start of a quote: ok" '[ "$(st "an ellipsis marks")" = ok ]'
+ok "three dots at the end of a quote: ok" '[ "$(st "three dots at the end")" = ok ]'
+ok "a note after the closing backtick: ok" '[ "$(st "a note after the quote")" = ok ]'
+ok "a sentence after the closing backtick: relocated to the quoted line" 'grep -qF "relocated	src/auth.ts:5	" <<<"$out" && [ "$(st "a sentence after the quote")" = relocated ]'
+ok "a double-backtick quote that holds backticks: ok" '[ "$(st "double-backtick quote")" = ok ]'
+ok "a wrong quote followed by a note: still quote-mismatch" '[ "$(st "still checked after")" = quote-mismatch ] && grep -qF "6 finding(s), 1 whose" <<<"$out"'
+
 # ---- A short path: the files whose paths end with it ----------------------------------------------
 cat > "$tmp/short.md" <<'EOF'
 - `route.ts:2`: a bare name; the quote says which file

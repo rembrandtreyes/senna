@@ -96,6 +96,9 @@ Proven: <k of the must-fix findings, by layer> · Not checked: <slices or hunks 
 - `disproven` (a test that reaches the line passes on the head) goes under Needs a look with
   the test. `false` goes to Dropped with the line that prevents it. Never drop a finding for
   being unlikely: a reachable failure stays at the severity of its harm.
+- Name each file by its path from the repository root, as `git diff` names it, in every section
+  (`src/lib/actions/voice-profile-lifecycle.ts:621`, not `lifecycle.ts:621`), and keep `Quote:`
+  on its own line: the anchor check reads both.
 - If no must-fix survives, say so plainly. Don't pad any section.
 - The proof tests are the author's to keep: offer to add them to the branch as regression
   tests, and add them only when the user says so.
