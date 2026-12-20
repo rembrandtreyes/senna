@@ -450,6 +450,121 @@ earlier grades stand.
 
 The third arm cost $28.57: $26.65 for the reviews, $0.42 for grading and $1.50 for labeling.
 
+## Review benchmark 2: `/hunt` against the field (2026-12-19 to 12-20)
+The owner asked for a review skill that beats the others, with each bug confirmed by running
+it. `/hunt` (core 0.26.0) was built for that.
+- **Finders, in parallel:** they read every changed line, trace changed values two hops across
+  files, check state handling, and hold the PR's claims against the code.
+- **The anchor check:** drops any finding whose file, line or quote isn't there.
+- **Verifiers:** they prove each must-fix with a test that fails on the PR head and passes with
+  the fix.
+
+`/hunt` was tuned on the 11 cases above, so it was measured on new ones. The rule, the arms and
+the budget were written to a file before the first held-out session.
+
+**Cases (15), held out.** A separate agent built them from other merged PRs of the same app,
+and the plants stayed sealed until every arm was graded.
+- **12 bug cases.** 4 of them cross layers: a value goes wrong in one file and does its harm in
+  another.
+- **3 clean controls.**
+- **Checks on every case:** it builds, the plant is on a line the PR added, `tsc` and the
+  remaining tests pass, and a proof test shows the plant.
+- **Weakness:** the task files copy each PR's description word for word, so some mention tests
+  the case no longer has.
+
+**Arms.** Every arm ran with effort high, the same model and Claude Code 2.1.353. Each session
+had its own empty home folder and a $15 cap, and nothing was posted.
+- `hunt`: senna core frozen at 33fec19, with the prompt `/hunt main`.
+- `xhigh` and `plain`: `/code-review xhigh` and `/code-review high`.
+- Five other kits, each pinned to a commit and run with its own review command: gstack
+  (`/review`), Compound Engineering, superpowers, pstack and Matt Pocock's skills.
+- `hunt-notrace`: `/hunt` without value tracing, on the 4 cross-layer cases.
+- **Grading:** the same blind grader and labeling verifier as above.
+- **Rule:**
+  - `/hunt` "beats the field" if it flags at least 2 more of the 12 than every other arm, and
+    its false rate is within 5 points of `/code-review high`'s.
+  - It is "no better" if any arm comes within 1 of it.
+
+**Result: no better.** Pocock's arm, `hunt-notrace` and `/vet` did not fit the budget (below).
+Every other session finished, and none read the answers.
+
+| | `/hunt` | `xhigh` | `high` | gstack | CE | superpowers | pstack |
+|---|---|---|---|---|---|---|---|
+| Planted bugs flagged must-fix, as graded | 12 | 11 | 9 | 12 | 11 | 11 | 9 |
+| The same, read consistently | 12 | 12 | 11 | 12 | 11 | 11 | 9 |
+| Of the 4 cross-layer, read consistently | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
+| Mentioned at any severity | 12 | 12 | 11 | 12 | 12 | 12 | 12 |
+| Other must-fix findings, bug cases | 28 | 57 | 24 | 2 | 8 | 19 | 6 |
+| Must-fix findings, clean PRs | 1 | 6 | 2 | 0 | 1 | 3 | 0 |
+| Labeled real / false / unclear | 29 / 0 / 0 | 69 / 2 / 2 | 32 / 3 / 1 | 2 / 0 / 0 | 13 / 0 / 0 | 26 / 0 / 1 | 6 / 0 / 0 |
+| Cost, total (median) | $110.86 ($6.84) | $37.88 ($2.27) | $12.74 ($0.63) | $16.37 ($1.00) | $98.27 ($7.18) | $25.54 ($1.54) | $22.86 ($1.20) |
+| Time, median (max) | 539 s (904 s) | 417 s (707 s) | 115 s (241 s) | 140 s (915 s) | 576 s (894 s) | 344 s (806 s) | 219 s (452 s) |
+
+- **The plants didn't separate the strong reviews.** Three arms flagged all 12 and three more
+  flagged 11. Read consistently, only one plant split the field: a sentence splitter that still
+  treats the pronoun "I" as an initial.
+  - `/hunt`, gstack and `xhigh` flagged it must-fix.
+  - Compound Engineering, superpowers and pstack ranked it below must-fix.
+  - `/code-review high` missed it.
+- **Neither did the cross-layer cases.** Every arm flagged all 4, so the case for tracing values
+  across files is not shown. The ablation that would test it was not run.
+- **The grader misread three `/code-review` grades.** Those reports number each finding and tag
+  only nits and pre-existing ones. The grader read an untagged finding as must-fix in most
+  reports. In three it did not, though the plant was finding #1: `high` on two cases and `xhigh`
+  on one. "Read consistently" counts those three as flagged. Every other grade below must-fix
+  was checked against its report and stands.
+- **What `/hunt` adds is proof, at about 7 times gstack's cost.**
+  - 33 of its 42 must-fix findings came with a test that fails on the PR head and passes with
+    the fix. One is an integration test and one a component test; the rest are unit tests.
+  - The report hands those tests over.
+  - None of its other must-fix findings was labeled false.
+  - gstack flagged the same 12 plants for $16.37, and `xhigh` for $37.88.
+- **True findings per dollar:**
+
+  | `high` | `xhigh` | superpowers | `/hunt` | pstack | CE | gstack |
+  |---|---|---|---|---|---|---|
+  | 2.5 | 1.8 | 1.0 | 0.26 | 0.26 | 0.13 | 0.12 |
+
+  `xhigh` found the most true problems beyond the plants, with 69.
+- **False must-fix findings were rare in every arm.** There were 5 in all.
+  - 4 claim that the benchmark's own task file breaks a docs-location rule. In the reports the
+    verifier saw, the arm-name scrub had also changed the path that rule names.
+  - 1 is a true misreading, by `xhigh`.
+- **Two kits edit code during review, by design.** Only the report is graded.
+  - gstack edited files in 3 cases.
+  - superpowers edited files in 7: source, tests, the task file, or package.json and the
+    lockfile.
+- **Not run, for budget:**
+  - Compound Engineering cost $98.27, against an estimate of about $82.
+  - That left too little for Pocock's 15 reviews (about $45) or for the 4 `hunt-notrace`
+    reviews, and an arm counts only if it completes every case.
+  - `/vet` was last in line.
+- **Limits.**
+  - Twelve bugs and one run per case make this a pilot.
+  - The plants are small edits that reading alone can find. That favours cheap readers over a
+    review that runs code.
+  - A benchmark where proof matters needs bugs that show only when run: a race, a database
+    constraint, an environment setting.
+
+**The anchor check on all 105 reports.** It found a bug in the check itself.
+- **The bug:** a quote line with a note after it (`` Quote: `x` · found by state ``) kept the
+  note as part of the quote. So did a quote that starts with an ellipsis. Both failed as
+  `quote-mismatch`.
+- **The fix:** core 0.26.1 ends the quote at its closing backticks and ignores an ellipsis at
+  either end. That clears all 9 mismatches in `/hunt`'s reports.
+- **What's left in `/hunt`'s reports:** of 226 locations, 76 match their quote and 147 have
+  none. 3 name `lifecycle.ts` for `voice-profile-lifecycle.ts`, so its report now names full
+  paths.
+- **During its runs,** `/hunt` hit false mismatches on its own candidates in two cases: the same
+  note after the quote, and backslash-escaped backticks inside one. Both times it checked again
+  and dropped nothing.
+- **The other kits** don't quote their findings. A few of their locations miss: a line in
+  `node_modules` (gstack), or a reviewer's diff line that the kit itself corrected (Compound
+  Engineering).
+
+**Cost:** the held-out run cost $334.10: $324.52 for the reviews, $2.78 for grading and $6.80
+for labeling. Building and tuning `/hunt` before it cost $66.10.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour

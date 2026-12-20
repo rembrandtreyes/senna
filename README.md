@@ -73,7 +73,10 @@ with you, so you never ship alone.
   with code that already does the same job, and hold the PR's claims against the code. Then
   verifiers prove each must-fix by running it in a scratch copy: a test at the cheapest layer
   (unit, integration, or the running app) that fails on the change and passes with the fix.
-  The tests come back in the report for the author to keep.
+  The tests come back in the report for the author to keep. On 15 held-out cases it flagged
+  all 12 planted bugs, as did gstack's `/review` and `/code-review xhigh`, at several times
+  their cost. Its edge is the proof: 33 of its 42 must-fix findings came with a failing test
+  (evals/README.md, "Review benchmark 2").
 - **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
   behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
   blocker whose command passes. A change that touches auth, payments, migrations, CI or agent
