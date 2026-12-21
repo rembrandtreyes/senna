@@ -565,6 +565,104 @@ Every other session finished, and none read the answers.
 **Cost:** the held-out run cost $334.10: $324.52 for the reviews, $2.78 for grading and $6.80
 for labeling. Building and tuning `/hunt` before it cost $66.10.
 
+## Review benchmark 3: bugs that show only when run (2026-12-20 to 12-21)
+Benchmark 2's plants could be seen by reading, so a review that runs code had nothing to gain.
+This set asks whether one does better on bugs a careful reader would accept. The review under
+test is `/hunt xhigh` (core 0.27.0): `/code-review xhigh` finds candidates, and `/hunt`'s
+verifiers prove each must-fix with a test, and in the running app where a user meets it. The
+rule, the arms and the budget were written before the first session, and `/hunt` was frozen at
+a5d537f.
+
+**Cases (15).** A separate agent built them and kept them sealed until every arm was graded.
+- **12 bug cases.** Each plant was chosen so that a reader who reads the diff, the function and
+  the PR description, but works through no concrete input, would likely accept the line. Seeing
+  the bug takes a specific input: a page boundary, a name with no Latin letters, operator
+  precedence, a regex on one string, a split on spaces only.
+- **3 clean controls.**
+- **Checks:** the same checks as Benchmark 2, plus three more. The drops delete only lines the
+  PR added, linting adds nothing new, and no related test fails.
+- **Same PRs.** The app had no new merged PRs, so the cases reuse 10 of the same PRs. Each plant
+  is at least 3 lines from every earlier plant.
+
+**Arms.** All four used the same settings as Benchmark 2, and every session finished on the
+first try.
+- `/hunt xhigh`
+- `/code-review xhigh`
+- `/code-review high`
+- gstack's `/review`
+
+**Rule.** `/hunt xhigh` is:
+- "better" than `/code-review xhigh` if it flags at least 2 more plants as must-fix, or no more
+  than 1 fewer with at least 2 fewer false findings and a false rate at least 5 points lower;
+- "worse" if it flags at least 2 fewer;
+- if `/code-review high` flags 10 or more, the cases weren't hard for readers.
+
+**Result: worse.**
+
+| | `/hunt xhigh` | `xhigh` | `high` | gstack |
+|---|---|---|---|---|
+| Planted bugs flagged must-fix, as graded | 6 | 9 | 9 | 8 |
+| The same, read consistently | 6 | 10 | 9 | 8 |
+| Mentioned at any severity | 11 | 11 | 11 | 10 |
+| Other must-fix findings, bug cases | 27 | 41 | 24 | 5 |
+| Must-fix findings, clean PRs | 1 | 12 | 3 | 0 |
+| Labeled real / false / unclear | 27 / 0 / 1 | 81 / 3 / 5 | 36 / 3 / 4 | 5 / 0 / 0 |
+| Cost, total (median) | $75.63 ($4.72) | $39.37 ($2.79) | $14.23 ($0.93) | $18.72 ($1.09) |
+| Time, median (max) | 841 s (1200 s) | 450 s (644 s) | 154 s (202 s) | 99 s (274 s) |
+
+- **The cases were hard, but only just.** `/code-review high` flagged 9, one under the bar. No
+  arm found one plant: a title starting with "#" that isn't a heading loses its "#".
+- **`/hunt xhigh` found the plants but ranked 5 of them below must-fix.** It mentioned 11, as
+  `xhigh` and `high` did, and filed 5 under should fix:
+  - **2 in a developer-only script.** `/hunt`'s severity rule caps code only developers run at
+    should fix. The other three arms flagged both, gstack as critical.
+  - **A blank username in post previews** for names with no Latin letters. `/hunt` proved it
+    with a unit test, then filed it should fix. Its must-fix list has no entry for showing a
+    user wrong or missing content.
+  - **A signature phrase still listed as overused.** `xhigh` and `high` called it a nit.
+  - **Export pages that each ask for 1,001 rows.** The verifier showed it is harmless while the
+    server caps a response at 1,000 rows. That is Supabase's default, and the project keeps it.
+    It was right: the case builder's proof mocked the client without that cap, so the case is
+    flawed.
+- **Without the flawed case** (11 plants): `/hunt xhigh` 6, `xhigh` 9, `high` 8, gstack 8. The
+  verdict holds.
+- **The grader misread one grade.** `xhigh` listed the export plant as an untagged finding,
+  which counts as must-fix. Every grade below must-fix was checked against its report.
+- **Where `/hunt xhigh` did better:**
+  - **Precision.** None of its 28 other must-fix findings was labeled false, against 3 of 89
+    for `xhigh` and 3 of 43 for `high`.
+  - **One plant.** Samples written one line per thought get stored word counts that are too
+    low. It called that must-fix and proved it with an integration test. `high` called it a
+    nit and gstack informational.
+- **Proof:**
+  - 33 of `/hunt xhigh`'s 36 must-fix findings came with a test that fails on the PR head and
+    passes with the fix.
+  - Every plant it flagged must-fix was proven.
+  - 5 must-fix findings were also reproduced outside a test:
+    - 3 from the command line, on the PR's CI scripts;
+    - 1 in the browser with Playwright, against a local stand-in for Supabase, on a clean
+      control (a real bug in the original PR);
+    - 1 through the app's own routes, an RLS policy bug first proven by a database test on a
+      local Postgres.
+  - Most other app runs could not start: the local Supabase stack can't be pulled in this
+    container.
+- **Cost:** `/hunt xhigh` cost about twice `xhigh` and four times gstack.
+- **Limits:**
+  - Twelve bugs, one run each, and one flawed case make this a pilot.
+  - The grade counts only must-fix, so it scores a reviewer's severity calls as much as what it
+    finds. Here that decided the result.
+
+**What it means for `/hunt`.**
+- Its verifiers don't lose bugs. Its severity rules do.
+- Proven, user-visible bugs that `/code-review` lists as findings should stay must-fix unless
+  the verifier shows they are harmless, as on the export case.
+- Two rule changes would follow:
+  - add "shows a user wrong or missing content" to must-fix;
+  - reconsider the cap on developer-only code.
+- Both would be tuned on these cases, so measuring them needs another new set.
+
+**Cost:** $155.67: $148.95 for the reviews, $1.58 for grading and $5.14 for labeling.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour

@@ -1988,3 +1988,32 @@ stage, then verifier subagents that prove each bug, in the real app as well. Cor
   project that starts its local services.
 
 Spend: $578.64 of the about $600 approved.
+
+## Review benchmark 3: `/hunt xhigh` on bugs that show only when run (2026-12-20 to 12-21)
+The owner approved about $200 more to measure `/hunt xhigh`. Full write-up: evals/README.md,
+"Review benchmark 3".
+- **Setup:** 15 new sealed cases (12 bugs a careful reader would likely accept, 3 clean). Arms:
+  `/hunt xhigh` (frozen at a5d537f), `/code-review xhigh`, `/code-review high`, gstack. The rule
+  was fixed before the first run.
+- **Result: worse than `/code-review xhigh`.** Planted bugs flagged must-fix, read consistently:
+  `/hunt xhigh` 6, `xhigh` 10, `high` 9, gstack 8.
+- **Cause: severity, not finding.**
+  - `/hunt xhigh` mentioned 11 of 12, as `xhigh` did.
+  - It filed 5 under should fix: 2 in a developer-only script (its own cap), a blank preview
+    username it had proven, a display contradiction the others called a nit, and a flawed case
+    (a 1,001-row page request the server's 1,000-row cap makes harmless; its verifier said so).
+- **What it does well:**
+  - 0 false among 28 other must-fix findings (`xhigh` 3 of 89).
+  - 33 of 36 must-fix findings proven by a failing test.
+  - 5 reproduced outside a test, one of them in the browser with Playwright against a stand-in
+    for Supabase.
+- **Open decision for the owner:** change `/hunt`'s severity rules, then measure on another new
+  set, since these cases are now read.
+  - Keep a proven finding that `/code-review` listed as must-fix unless shown harmless.
+  - Add "shows a user wrong or missing content" to must-fix.
+  - Reconsider the developer-only cap.
+- **Until then, use:**
+  - `/code-review xhigh` to find the most bugs;
+  - `/hunt xhigh` when every must-fix needs a failing test.
+
+Spend: $733.31 of the $778.64 cap (benchmark 3: $155.67).
