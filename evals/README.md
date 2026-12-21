@@ -660,6 +660,13 @@ first try.
   - add "shows a user wrong or missing content" to must-fix;
   - reconsider the cap on developer-only code.
 - Both would be tuned on these cases, so measuring them needs another new set.
+- Core 0.28.0 makes those changes (2026-12-21), not yet measured:
+  - wrong, missing or self-contradicting content a user sees is must fix;
+  - the developer-only cap skips a script the change delivers;
+  - a should fix names the limit on its harm, and a harm with no limit to name is must fix.
+- Most app-level proofs here were `not run` because local Supabase couldn't start. Docker Hub and
+  ECR Public refused anonymous pulls. GitHub's registry needed one more allowed host. With that
+  host allowed, the Supabase CLI's whole stack starts in a cloud session.
 
 **Cost:** $155.67: $148.95 for the reviews, $1.58 for grading and $5.14 for labeling.
 

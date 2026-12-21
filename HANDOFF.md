@@ -2007,12 +2007,23 @@ The owner approved about $200 more to measure `/hunt xhigh`. Full write-up: eval
   - 33 of 36 must-fix findings proven by a failing test.
   - 5 reproduced outside a test, one of them in the browser with Playwright against a stand-in
     for Supabase.
-- **Open decision for the owner:** change `/hunt`'s severity rules, then measure on another new
-  set, since these cases are now read.
-  - Keep a proven finding that `/code-review` listed as must-fix unless shown harmless.
-  - Add "shows a user wrong or missing content" to must-fix.
-  - Reconsider the developer-only cap.
-- **Until then, use:**
+- **Severity rules changed in core 0.28.0** (owner's call, 2026-12-21), in
+  `hunt/references/verifier.md` §2:
+  - "Shows a user wrong, missing or self-contradicting content" for input real users give is
+    must fix.
+  - The developer-only cap no longer applies to a script or tool the change delivers: a wrong
+    answer its developers would act on is must fix.
+  - A should fix names the limit on its harm in its Severity line; a harm with no limit to
+    name is must fix. Severity follows the harm, not the size of the fix.
+  - Not measured yet. These cases are now read, so measuring needs another new set (about
+    $150, past the cap).
+- **App runs in cloud sessions** (same release): verifiers may run a dev CLI the project's
+  scripts call through `npx`, use the Supabase CLI's other registry
+  (`SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io`) when the default refuses a pull, and point a
+  project's pinned Playwright at `/opt/pw-browsers/chromium`. Docker Hub and ECR Public refuse
+  anonymous pulls from cloud sessions (rate and data limits); `ghcr.io` works once the
+  environment allows `pkg-containers.githubusercontent.com`.
+- **Until it is measured, use:**
   - `/code-review xhigh` to find the most bugs;
   - `/hunt xhigh` when every must-fix needs a failing test.
 
