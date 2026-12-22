@@ -660,7 +660,7 @@ first try.
   - add "shows a user wrong or missing content" to must-fix;
   - reconsider the cap on developer-only code.
 - Both would be tuned on these cases, so measuring them needs another new set.
-- Core 0.28.0 makes those changes (2026-12-21), not yet measured:
+- Core 0.28.0 makes those changes (2026-12-21), measured in Benchmark 4:
   - wrong, missing or self-contradicting content a user sees is must fix;
   - the developer-only cap skips a script the change delivers;
   - a should fix names the limit on its harm, and a harm with no limit to name is must fix.
@@ -669,6 +669,87 @@ first try.
   host allowed, the Supabase CLI's whole stack starts in a cloud session.
 
 **Cost:** $155.67: $148.95 for the reviews, $1.58 for grading and $5.14 for labeling.
+
+## Review benchmark 4: `/hunt`'s new severity rules (2026-12-22)
+Benchmark 3 found that `/hunt xhigh` sees the bugs but ranks too many below must-fix. Core 0.28.0
+changed its severity rules. This set measures the change on new cases. The rule, the arms and the
+budget were written before the first session, and `/hunt` was frozen at a03e842.
+
+**Cases (15).** Built and sealed by a separate agent with Benchmark 3's checks: 12 bugs meant to
+show only when the code runs, and 3 clean controls. Every plant is new, and each was proved to
+reach a user or change what a script reports.
+
+**Arms.** All ran on the same model and Claude Code version (2.1.354), one case at a time.
+- `/hunt xhigh`, new rules (core 0.28.0)
+- `/hunt xhigh`, old rules (core 0.27.0)
+- `/code-review xhigh`
+- `/code-review high`
+
+The old-rules arm was added during the run, before any grade was read. Claude Code had moved to a
+newer default model since Benchmark 3, so a better score alone could not have been credited to
+the rules.
+
+**Rule.** Benchmark 3's thresholds. For new rules against old:
+- they "help" if they flag at least 2 more plants and the false rate isn't 5 points higher;
+- they "hurt" if they flag at least 2 fewer, or the false rate is 5 points higher with no more
+  plants.
+
+**Result: the new rules help, and close the gap to `/code-review xhigh`. They don't pass it.**
+
+| | `/hunt xhigh`, new | `/hunt xhigh`, old | `xhigh` | `high` |
+|---|---|---|---|---|
+| Planted bugs flagged must-fix, as graded | 12 | 7 | 10 | 11 |
+| The same, audited | 12 | 7 | 11 | 11 |
+| Mentioned at any severity | 12 | 12 | 12 | 11 |
+| Other must-fix findings, bug cases | 49 | 31 | 65 | 56 |
+| Must-fix findings, clean PRs | 22 | 11 | 15 | 20 |
+| Labeled real / false / unclear | 67 / 0 / 4 | 41 / 0 / 1 | 79 / 0 / 1 | 75 / 0 / 1 |
+| Cost, total (median) | $84.45 ($5.04) | $83.97 ($5.52) | $22.40 ($1.45) | $11.77 ($0.78) |
+| Time, median (max) | 1350 s (2894 s) | 1447 s (2332 s) | 212 s (424 s) | 83 s (186 s) |
+
+- **The cases weren't hard for readers.** `/code-review high` flagged 11, over the bar of 10 set
+  beforehand. The set can show what the rules changed, not which review is best on hard bugs.
+- **New rules against old: "help".** Five more plants, with no false finding in either arm. The old
+  rules mentioned all 12, but filed four under should fix and one as a nit.
+- **`/hunt xhigh` against `/code-review xhigh`: "no difference shown"**, 12 to 11. As first graded
+  it was 12 to 10, which would read "better". The audit found that `xhigh` had listed one plant
+  first with no severity, which counts as must-fix.
+- **The newer model didn't close the gap by itself.** The old rules flag 4 fewer than `xhigh` here,
+  the same distance as in Benchmark 3.
+- **The gain is in the kinds of bug the rules name.** 7 of the 12 plants show a user wrong content
+  or make a delivered script give a wrong answer. The builder's brief named both kinds, and all 5
+  gains are among them. On the other 5 plants every arm flags all 5.
+- **The must-fix list got longer.** The new rules list 71 other must-fix findings, the old ones 42,
+  and twice as many on the clean PRs (22 to 11).
+  - None was labeled false. Some are findings the old rules filed lower, such as a mistyped
+    dry-run flag that merges for real; others the old run didn't report.
+  - The labels check that a finding is true, not that it deserves must-fix. Whether some are now
+    ranked too high is not measured.
+- **Proof, by `/hunt`'s own reports (new rules):**
+  - 79 of 83 must-fix findings came with a failing test, all 12 plants among them.
+  - 71 of the 77 it counted as user-facing were reproduced in the running app, including all 9
+    plants a user can meet.
+  - Verifiers now start local Supabase in most sessions. In Benchmark 3 it couldn't be pulled.
+- **Cost:** `/hunt xhigh` cost nearly 4 times `/code-review xhigh` and took 6 times as long.
+- **Limits:**
+  - Twelve bugs and one run each make this a pilot.
+  - No arm had a false label in 269 findings, so the false rate can't separate them. The labeler
+    is a newer model than Benchmark 3's may have been, and it could be lenient.
+  - The two `/hunt` arms ran hours apart.
+  - 0.28.0 also changed how verifiers start the app. Severity explains the result all the same,
+    since the old rules mentioned every plant.
+
+**What it means.**
+- `/code-review high` is the default for a quick look: 11 of 12 for about $0.80, in under two
+  minutes.
+- `/hunt xhigh` is for a risky change, or when each must-fix needs a failing test. It buys proof,
+  not more bugs found.
+- **A trap in headless runs:** `/hunt`'s verifiers may run in the background, and `claude -p`
+  stops background work 10 minutes after the last turn. The first session here ended with an
+  interim note instead of a report. Set `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`.
+
+**Cost:** $224.22: $202.59 for the 60 reviews, $7.35 for two sessions cut short and three probes
+(part of it an estimate), $2.61 for grading and $11.67 for labeling.
 
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,

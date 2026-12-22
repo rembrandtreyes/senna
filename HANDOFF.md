@@ -2015,16 +2015,38 @@ The owner approved about $200 more to measure `/hunt xhigh`. Full write-up: eval
     answer its developers would act on is must fix.
   - A should fix names the limit on its harm in its Severity line; a harm with no limit to
     name is must fix. Severity follows the harm, not the size of the fix.
-  - Not measured yet. These cases are now read, so measuring needs another new set (about
-    $150, past the cap).
+  - Measured on a new set: they help (see "Review benchmark 4" below).
 - **App runs in cloud sessions** (same release): verifiers may run a dev CLI the project's
   scripts call through `npx`, use the Supabase CLI's other registry
   (`SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io`) when the default refuses a pull, and point a
   project's pinned Playwright at `/opt/pw-browsers/chromium`. Docker Hub and ECR Public refuse
   anonymous pulls from cloud sessions (rate and data limits); `ghcr.io` works once the
   environment allows `pkg-containers.githubusercontent.com`.
-- **Until it is measured, use:**
-  - `/code-review xhigh` to find the most bugs;
-  - `/hunt xhigh` when every must-fix needs a failing test.
+- **Which review to use:** see "Review benchmark 4" below.
 
 Spend: $733.31 of the $778.64 cap (benchmark 3: $155.67).
+
+## Review benchmark 4: `/hunt`'s new severity rules (2026-12-22)
+The owner approved measuring 0.28.0's rules, then a direct before/after arm (cap raised to
+$1,010). Full write-up: evals/README.md, "Review benchmark 4".
+- **Setup:** 15 new sealed cases (12 bugs, 3 clean). Arms, all on one model: `/hunt xhigh` with the
+  new rules (a03e842) and the old ones (a5d537f), `/code-review xhigh`, `/code-review high`.
+- **Result: the new rules help.** Planted bugs flagged must-fix, audited: new rules 12, old rules 7,
+  `xhigh` 11, `high` 11. No arm had a finding labeled false.
+- **`/hunt xhigh` is now level with `/code-review xhigh`, not better** ("no difference shown"), at
+  nearly 4 times the cost and 6 times the time. The cases weren't hard for readers.
+- **All 5 gains are the kinds of bug the rules name** (wrong content shown, a delivered script's
+  wrong answer).
+- **App proof works in cloud sessions now:** `/hunt` reports 71 of 77 user-facing must-fix findings
+  reproduced in the running app, and a failing test for 79 of 83.
+- **Which review to use:**
+  - `/code-review high` by default;
+  - `/hunt xhigh` for a risky change, or when each must-fix needs a failing test.
+- **Headless `/hunt`** needs `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, or a long run can end with an
+  interim note instead of the report.
+- **Not measured:**
+  - whether the longer must-fix list ranks some findings too high (71 other must-fix findings
+    against 42 with the old rules);
+  - which review is best on bugs that are hard for readers. It needs harder cases than this set.
+
+Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
