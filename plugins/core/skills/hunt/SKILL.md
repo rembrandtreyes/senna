@@ -123,6 +123,7 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
    Proof: <proven (static | unit | integration | app): the command and the failing assertion | not proven: why, and what would run it>
    App: <reproduced: the steps, what the user saw, and the same steps with the fix | not run: why | not a user flow>
 ### Should fix
+   each with the limit on its harm (the workaround, or the developer-only cap)
 ### Needs a look (not settled)
    each with what would settle it, and the test for a disproven one
 ### Nits

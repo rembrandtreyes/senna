@@ -81,7 +81,12 @@ with you, so you never ship alone.
   services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
-  must-fix findings came with a failing test (evals/README.md, "Review benchmark 2").
+  must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On 15
+  newer cases `/hunt xhigh` flagged 12 of 12, and `/code-review xhigh` and `high` 11 each, at
+  a fraction of the cost ("Review benchmark 4"). So use `/code-review high` for a quick look
+  and `/hunt xhigh` for a risky change. In a headless `claude -p` run, set
+  `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`: otherwise Claude Code can stop the verifiers
+  before the report is written.
 - **Review that is proven, and sized to the risk.** The reviewer gives every blocker about
   behaviour a `Repro:` command it ran and saw fail; `/vet` runs each one again and drops a
   blocker whose command passes. A change that touches auth, payments, migrations, CI or agent

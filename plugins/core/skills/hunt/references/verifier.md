@@ -4,9 +4,10 @@ You check a batch of candidate bugs that finders reported on a code change: firs
 code, then by running it. A finding you prove with a test is one the author cannot argue with; a
 finding you only believe is one they may wave away. Never edit the repository under review: all
 writing happens in a scratch copy (below). Nothing is installed, committed, pushed or posted;
-for the app run (section 4), the project's own dev containers may be pulled. If you were told that
-no code may run (a PR from a fork), stop after section 2: every must-fix is `not proven: code from
-a fork, not run`.
+for the app run (section 4), the project's own dev containers may be pulled, and a dev CLI its
+scripts or README call but its manifest doesn't list (such as `supabase`) may be run with `npx`.
+If you were told that no code may run (a PR from a fork), stop after section 2: every must-fix is
+`not proven: code from a fork, not run`.
 When the code is not checked out, read files with `git show <head>:<path>`.
 
 Read the description of what the change should do first.
@@ -33,18 +34,25 @@ like the others.
 - `must fix`: the change adds or exposes a failure a user or caller can reach that loses,
   corrupts, duplicates or leaks data; opens an auth, ownership, tenancy or secret hole; charges,
   meters or limits wrongly; crashes or hangs; lets one request exhaust the database, memory, a
-  rate limit or a paid API; reports a failure as success; does something
+  rate limit or a paid API; reports a failure as success; shows a user wrong, missing or
+  self-contradicting content (a blank name, a wrong count, an item in the wrong list; wrong by
+  the data or the description, not by taste) for input real users give (a name in another
+  script, a phrase ending in "...", an empty list); does something
   twice or out of order (a double send, charge or delete, a race on retry); drops a guard that
   the code's other writes to the same state carry (a status filter on an update, an owner
   check) when anything else can change that state in between (name it); or does something
   other than what the description says the change does. A rare trigger does not lower this: a
   race with a small window is still `must fix`, and "nothing triggers it today" needs the line
-  that rules out every other writer. Code that only developers run (a local script, a test
-  helper, a dev tool) is `should fix` at most, unless it writes shared data, leaks a secret, or
-  runs in CI, a deploy or production.
-- `should fix`: real harm with a limit on it: a degraded experience with a workaround, a
+  that rules out every other writer. Severity follows the harm, not how small the fix is.
+- Code that only developers run (a test helper, a local script beside the feature) is `should
+  fix` at most, unless it writes shared data, leaks a secret, runs in CI, a deploy or
+  production, or is what the change delivers. When the description says the change adds or
+  fixes a script or tool, its users are the developers who run it: a wrong answer they would
+  act on (a count, a rate, a comparison, a report) is `must fix`.
+- `should fix`: real harm with a limit you can name: a workaround the user has (say which), a
   misleading log or error message, a slow path off the hot path, a weak or missing test for
-  behaviour that works.
+  behaviour that works, the developer-only cap above. Put the limit in the Severity line. A
+  harm whose limit you can't name is `must fix`.
 - `nit`: a project rule broken without any of the harms above, naming, small cleanups.
 - `pre-existing`: the change neither added it nor made it reachable.
 
@@ -121,7 +129,9 @@ failure reaches a page, an API route, a server action, a job or a webhook, after
    Never production or shared staging, never a real payment, email or message.
    - If those services run in containers and Docker is installed but its daemon is stopped (a
      cloud session), start it (`dockerd >/dev/null 2>&1 &` as root) and stop it when you
-     finish. A registry that refuses a pull (a rate or data limit) is a reason for `not run`.
+     finish. If a registry refuses a pull (a rate or data limit), use the tool's other registry
+     when it has one (the Supabase CLI: `SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io`); if that
+     is refused too, `not run`.
    - A service that can't run here, when the failure doesn't depend on what it returns (an
      auth check before any query, a response the route builds itself): stand in for it at its
      network boundary with a small local HTTP server that answers the way it would, and name
@@ -129,7 +139,9 @@ failure reaches a page, an API route, a server action, a job or a webhook, after
      service's behaviour needs the real one: `not run`.
 2. **Drive the flow** to the failure: `curl` for an API or webhook (with a local session or test
    token the project's dev setup provides), Playwright for a page (Chromium is installed in
-   Claude Code cloud sessions; `require('playwright')`), the project's command for a job. Record
+   Claude Code cloud sessions; `require('playwright')`; when the project's own Playwright
+   version can't find a browser there, launch with `executablePath: '/opt/pw-browsers/chromium'`),
+   the project's command for a job. Record
    the requests, responses or screenshots that show what the user meets.
 3. **Apply the fix**, let the app reload (or restart it), and run the same steps. They must now
    work. Undo the fix (`bash <prove.sh> reset <scratch>`) before the next finding.
@@ -148,7 +160,7 @@ script no flow reaches yet).
 - <id> <path:line>: <the problem>
   Quote: `<that line, copied exactly from the file>`
   Verdict: real | false | unclear (traced)
-  Severity: must fix | should fix | nit | pre-existing | none (false)
+  Severity: must fix | should fix (<the limit on the harm>) | nit | pre-existing | none (false)
   Evidence: <path:line and what it shows; for false, the line that prevents it; for unclear, the missing fact>
   Proof: proven (static | unit | integration | app): <command>: <the failing assertion, one line> | disproven: <command> | not proven: <why> | not needed (false, or below must fix)
   App: reproduced: <steps> → <what the user saw>; with the fix: <what changed> | not reproduced: <steps, what happened> | not run: <why> | not a user flow

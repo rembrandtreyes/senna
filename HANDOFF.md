@@ -1989,9 +1989,71 @@ stage, then verifier subagents that prove each bug, in the real app as well. Cor
 
 Spend: $578.64 of the about $600 approved.
 
+## Review benchmark 3: `/hunt xhigh` on bugs that show only when run (2026-12-20 to 12-21)
+The owner approved about $200 more to measure `/hunt xhigh`. Full write-up: evals/README.md,
+"Review benchmark 3".
+- **Setup:** 15 new sealed cases (12 bugs a careful reader would likely accept, 3 clean). Arms:
+  `/hunt xhigh` (frozen at a5d537f), `/code-review xhigh`, `/code-review high`, gstack. The rule
+  was fixed before the first run.
+- **Result: worse than `/code-review xhigh`.** Planted bugs flagged must-fix, read consistently:
+  `/hunt xhigh` 6, `xhigh` 10, `high` 9, gstack 8.
+- **Cause: severity, not finding.**
+  - `/hunt xhigh` mentioned 11 of 12, as `xhigh` did.
+  - It filed 5 under should fix: 2 in a developer-only script (its own cap), a blank preview
+    username it had proven, a display contradiction the others called a nit, and a flawed case
+    (a 1,001-row page request the server's 1,000-row cap makes harmless; its verifier said so).
+- **What it does well:**
+  - 0 false among 28 other must-fix findings (`xhigh` 3 of 89).
+  - 33 of 36 must-fix findings proven by a failing test.
+  - 5 reproduced outside a test, one of them in the browser with Playwright against a stand-in
+    for Supabase.
+- **Severity rules changed in core 0.28.0** (owner's call, 2026-12-21), in
+  `hunt/references/verifier.md` §2:
+  - "Shows a user wrong, missing or self-contradicting content" for input real users give is
+    must fix.
+  - The developer-only cap no longer applies to a script or tool the change delivers: a wrong
+    answer its developers would act on is must fix.
+  - A should fix names the limit on its harm in its Severity line; a harm with no limit to
+    name is must fix. Severity follows the harm, not the size of the fix.
+  - Measured on a new set: they help (see "Review benchmark 4" below).
+- **App runs in cloud sessions** (same release): verifiers may run a dev CLI the project's
+  scripts call through `npx`, use the Supabase CLI's other registry
+  (`SUPABASE_INTERNAL_IMAGE_REGISTRY=ghcr.io`) when the default refuses a pull, and point a
+  project's pinned Playwright at `/opt/pw-browsers/chromium`. Docker Hub and ECR Public refuse
+  anonymous pulls from cloud sessions (rate and data limits); `ghcr.io` works once the
+  environment allows `pkg-containers.githubusercontent.com`.
+- **Which review to use:** see "Review benchmark 4" below.
+
+Spend: $733.31 of the $778.64 cap (benchmark 3: $155.67).
+
+## Review benchmark 4: `/hunt`'s new severity rules (2026-12-22)
+The owner approved measuring 0.28.0's rules, then a direct before/after arm (cap raised to
+$1,010). Full write-up: evals/README.md, "Review benchmark 4".
+- **Setup:** 15 new sealed cases (12 bugs, 3 clean). Arms, all on one model: `/hunt xhigh` with the
+  new rules (a03e842) and the old ones (a5d537f), `/code-review xhigh`, `/code-review high`.
+- **Result: the new rules help.** Planted bugs flagged must-fix, audited: new rules 12, old rules 7,
+  `xhigh` 11, `high` 11. No arm had a finding labeled false.
+- **`/hunt xhigh` is now level with `/code-review xhigh`, not better** ("no difference shown"), at
+  nearly 4 times the cost and 6 times the time. The cases weren't hard for readers.
+- **All 5 gains are the kinds of bug the rules name** (wrong content shown, a delivered script's
+  wrong answer).
+- **App proof works in cloud sessions now:** `/hunt` reports 71 of 77 user-facing must-fix findings
+  reproduced in the running app, and a failing test for 79 of 83.
+- **Which review to use:**
+  - `/code-review high` by default;
+  - `/hunt xhigh` for a risky change, or when each must-fix needs a failing test.
+- **Headless `/hunt`** needs `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0`, or a long run can end with an
+  interim note instead of the report.
+- **Not measured:**
+  - whether the longer must-fix list ranks some findings too high (71 other must-fix findings
+    against 42 with the old rules);
+  - which review is best on bugs that are hard for readers. It needs harder cases than this set.
+
+Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
+
 ## `/hunt`: proofs made by a script (2026-12-22)
 The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:
-fix its defects, and make its proofs mechanical. Core 0.28.0.
+fix its defects, and make its proofs mechanical. Core 0.29.0, on top of 0.28.0's severity rules.
 - **`scripts/prove.sh` decides what is proven,** not the verifier. It runs the test without the fix,
   with it, and without it again, and requires the named failure text in both runs without. It
   keeps the test, the fix and the logs in `.harness/hunt/<name>.proofs/<id>/`. `/hunt` then repeats
@@ -2019,9 +2081,11 @@ fix its defects, and make its proofs mechanical. Core 0.28.0.
     Two were in the proof itself: a file the first run left could make the second pass (hence the
     third run), and a new hunt took over the last one's proofs by id (hence `prove.sh begin`).
 - **Not checked:** a whole `/hunt` run since these changes, on a branch or a fork's PR; macOS, except
-  through CI.
+  through CI. Benchmarks 3 and 4 ran before them, so their proof counts are the verifiers' own.
 - **Next, not started:**
-  - `/code-review high` as the default finder; a list of what must stay true, written before the
-    search; one finder that runs code; a script that checks the finders' ledger against the diff.
+  - `/code-review high` as the default finder (benchmark 4: 11 of 12 for $11.77); a list of what must
+    stay true, written before the search; one finder that runs code; a script that checks the
+    finders' ledger against the diff.
   - A live test with a real bug and a decoy.
-  - A benchmark of bugs that show only when the code runs (about $200, needs a new budget).
+  - A benchmark of bugs that are hard for readers, which those in benchmark 4 were not (needs a new
+    budget).
