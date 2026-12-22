@@ -2051,12 +2051,24 @@ $1,010). Full write-up: evals/README.md, "Review benchmark 4".
 
 Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
 
-## `/hunt`: the proofs put to the test (2026-12-22, in progress)
+## `/hunt`: the proofs put to the test (2026-12-22)
+**Outcome.** On seven sealed cases every proof held when auditors rebuilt it from the report: 26 of 26
+with the script (0.31.0), and 31 of 31 without it (0.28.0). So the script did not make the proofs
+truer there; it adds a record that can be run again, and the same change stopped `/hunt` from running a
+fork's code unasked, which 0.28.0 did. 0.31.0 broke two of the six conditions set in advance (it stopped
+to ask in an unattended run and reviewed nothing; hand-made copies stayed in the temp folder); core
+0.32.0 mends both, shown in three more runs. On made-up wrong proofs the script alone still accepts 5 of
+40 that a run could catch. Two blind readers with step 3's instruction caught all of those and threw out
+no true one, so that step stays.
+
+**Next, if anything:** not more work on the script. Both versions found all 12 planted bugs wherever
+they looked, so a harder benchmark comes before new finders.
+
 The owner asked for proof that this is the right thing to build. The rule was written first
-(`evals/README.md`, "Proof test"). **0.29.0 and 0.30.0 both failed its first part.** 0.29.0 accepted 2
+(`evals/README.md`, "Proof test"). **0.29.0, 0.30.0 and 0.31.0 all failed its first part.** 0.29.0 accepted 2
 of 12 detectable bogus proofs, and an agent that had read the script found 9 more, 29 true ones it
 could not take, and 8 ways to harm the user's project or machine. 0.30.0, on proofs it had not seen,
-accepted 8 of 15. What `prove.sh` does since, in core 0.31.0:
+accepted 8 of 15, and 0.31.0 3 of 13. What `prove.sh` does now, in core 0.32.0:
 - Each run gets a new copy: a repository of its own that borrows the project's objects, so nothing
   an earlier run left can decide a later one, and a test's `git tag` stays in the copy.
 - A file that is only taken for the fix (a fixture, a helper, a new file, what the last finding left)
@@ -2070,8 +2082,12 @@ accepted 8 of 15. What `prove.sh` does since, in core 0.31.0:
 - Known limits: it can't see a test that asserts the wrong thing or a fix that knows only the test's
   input. It names what to look at, and `/hunt` reads each test and fix for that. The home folder,
   databases and containers are not isolated.
-- `scripts/validate.sh` runs its test files at once, one per processor. One after the other they had
-  outgrown the 15 minutes CI gives them on macOS, so 0.29.0 and 0.30.0 were never confirmed there.
+- `scripts/validate.sh` runs its test files at once, one per processor: 2 minutes in place of 5.
+- CI on macOS: a run that shows as `cancelled` after 15 minutes with no steps never got a machine
+  ("not acquired by Runner"). That happened to 0.29.0, 0.30.0 and the first push of 0.32.0. The commit
+  message of 606ef79 says the tests had grown too slow for it: that was a wrong guess. In the one
+  run that did start (0.31.0) every test passed on macOS, and its newer shellcheck found two pipes
+  into `grep -q` in `prove.sh`, fixed in 0.32.0.
 
 ## `/hunt`: proofs made by a script (2026-12-22)
 The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:

@@ -236,10 +236,10 @@ ok "--keep carries a folder over from run to run" '[ "$code" -eq 0 ] && grep -qx
 long=$((100000 + $$)); longer=$((9000000 + $$))   # how long to sleep: numbers no other process has
 running() { grep -qx "sleep $1" < <(ps ax -o command= 2>/dev/null); }
 t='. src/limit.sh; git tag from-the-test; git config user.name "from the test"; git branch b
-perl -e '"'print \"Ctrl-C: \", \$SIG{INT} || \"default\", \"\\n\"'"'
+sh -c '"'kill -s INT \$\$; echo Ctrl-C is ignored'"'; echo "after Ctrl-C"
 nohup sleep '"$long"' >/dev/null 2>&1 & limit 10 || { echo "10 should be allowed"; exit 1; }'; both; before="$(git -C "$r" for-each-ref; git -C "$r" config --local -l)"; R F16
 ok "a test that uses git does not reach the project's repository" '[ "$code" -eq 0 ] && [ "$before" = "$(git -C "$r" for-each-ref; git -C "$r" config --local -l)" ]'
-ok "a command starts with Ctrl-C as it is in a terminal, not ignored" 'grep -qx "Ctrl-C: default" "$pd/F16/red.log"'
+ok "a command starts with Ctrl-C as it is in a terminal, not ignored" 'grep -qx "after Ctrl-C" "$pd/F16/red.log" && ! grep -q "is ignored" "$pd/F16/red.log"'
 ok "a process a run leaves is stopped" '! running "$long"'
 t='touch started; echo "10 should be allowed"; sleep '"$longer"'; exit 1'; both
 (cd "$r" && exec "$sh_bin" "$pv" run "$w" F17 --test test/limit.test.sh --expect "10 should be allowed" -- sh test/limit.test.sh) > "$tmp/killed" 2>&1 & k=$!

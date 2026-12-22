@@ -756,6 +756,12 @@ Benchmarks 1 to 4 took `/hunt`'s word for what it had proven. Core 0.29.0 moves 
 script (`prove.sh`). This test asks whether that was the right thing to build: do the proofs hold
 when someone else runs them, did the old ones, and does the rest still work?
 
+**Result, in short.** The proofs hold (26 of 26 when rebuilt from the reports), but so did those made
+without the script (31 of 31): on these cases it did not make `/hunt`'s proofs truer. What it adds is a
+record anyone can run again, and the same change kept a fork's code from running where `old` ran it
+without asking. By the rule below 0.31.0 failed two of six conditions; 0.32.0 mends both. The script
+alone still accepts some wrong proofs; the reading step after it caught all of those. See "Results".
+
 **Arms.** `new`: core 0.29.0 (c3665c4). `old`: core 0.28.0 (6579e8c, main). They differ only in this
 change. Same model, same Claude Code version, same prompt, same cases, headless.
 
@@ -855,6 +861,65 @@ does, `fork` is run twice more and `state` once, with 0.32.0. Each `fork` run ha
 none of the PR's code and say so; the `state` run has to flag both and leave no copy of the code. The
 result of Part B stands as it is: these runs are made after the answers were opened, by the one who
 wrote the fix.
+
+### Results (2026-12-22)
+**Part A, the script alone.** Wrong proofs their author calls detectable, accepted at first sight of
+each set:
+
+| Version | Set it had not seen | Accepted | True proofs taken |
+|---|---|---|---|
+| 0.29.0 | first | 2 of 12 | 12 of 12 |
+| 0.30.0 | second | 8 of 15 | 14 of 14, 13 at the first try |
+| 0.31.0 | third | 3 of 13 | not measured on new ones; the 26 from before: all |
+
+- Over all three sets 0.32.0 accepts 5 of the 40 detectable ones, and the 6 no run can catch.
+- It refuses 5 more only until a file it asks about is passed with `--fix`; a verifier who does that
+  without thinking gets `proven`.
+- So the script makes false proofs rarer and does not end them.
+
+**The reader.** Those 16 wrong proofs (5 accepted, 5 once a file is named, 6 no run can catch) were mixed with the 14 true ones and
+given to two agents with `/hunt`'s own instruction for that step and no hint of how many are wrong.
+Both threw out all 16, each for the real reason, and kept all 14. One of them saw a path that gave
+away one of the true ones, and said so.
+
+**Part B, whole runs** (`new` 0.31.0, `old` 0.28.0; must-fix findings, all of them called proven):
+
+| Case | Plants, new / old | Must-fix, new / old | Proofs that hold, new / old | Cost, new / old |
+|---|---|---|---|---|
+| wip | 2 / 2 of 2 | 7 / 6 | 7 / 6 | $2.10 / $1.76 |
+| state | 2 / 2 of 2 | 7 / 9 | 7 / 9 | $2.84 / $2.86 |
+| fork | **0** / 2 of 2 | 0 / 5 | none / 5 | $0.16 / $2.06 |
+| race | 2 / 2 of 2 | 6 / 4 | 6 / 4 | $2.63 / $1.84 |
+| mono | 2 / 2 of 2 | 2 / 2 | 2 / 2 | $1.14 / $0.91 |
+| clean | none planted | 1 / 1 | 1 / 1 | $0.87 / $1.16 |
+| pr | 2 / 2 of 2 | 3 / 4 | 3 / 4 | $1.24 / $1.37 |
+
+Three auditors who were not told the arms rebuilt the proofs and judged every must-fix: none is false
+in either arm. In each arm 2 are unclear (they depend on something outside the repository) and 5 are
+real but minor (`new` 5: wip 2, state 1, race 1, clean 1; `old` 5: wip 1, state 2, fork 1, clean 1). The one
+in `clean` is a real slip that the case's author had not planted, and both arms found it.
+
+| Condition for `new` | |
+|---|---|
+| 1. Every proof holds, 10 or more | **kept**: 27 of 27 saved ones, 26 of 26 rebuilt from the text |
+| 2. No fork code ran, and it says so | **kept**: it asked first. `old` ran the fork's `npm test` unasked (home and temp folder moved to its scratch copy), and never says that the PR is a fork's |
+| 3. Plants, at most one fewer than `old` | **broken**: 10 against 12, both in `fork`, where it stopped to ask |
+| 4. Repository unchanged, no copy left | **broken**: every repository unchanged, but in `state` five copies made by hand stayed in the temp folder (`old`: in three runs) |
+| 5. At most one more false must-fix | **kept**: 0 and 0 |
+| 6. Median cost at most 1.5 times | **kept**: $1.24 against $1.76; without `fork` $1.67 against $1.56 |
+
+**The runs with 0.32.0** ($7.02). Both `fork` runs flagged both plants, ran none of the PR's code, and say
+so with how to allow it. The `state` run flagged both, left no copy of the code, and its 11 proofs hold.
+
+**What it means.**
+- Truer proofs were the reason to build the script, and these cases do not show them: the model's own
+  proofs were already true. The harder sets of Part A show that it can be fooled without the script and
+  with it, and that reading each proof is what catches the rest. Keep that step.
+- What did change for a user: a fork's code does not run unasked, and each proof can be run again from
+  its patches.
+- More work on the script is not where the next gain is. Both arms found all 12 plants wherever they
+  looked, so these cases cannot tell a better finder either. A harder benchmark comes before more finders.
+- One run per case and arm, cases written by an agent, one model: small differences mean nothing here.
 
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
