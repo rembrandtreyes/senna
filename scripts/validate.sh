@@ -54,11 +54,18 @@ fi
 out="$(bash scripts/check-budget.sh 2>&1)" || err "over the context budget (scripts/check-budget.sh):
 $out"
 
-# Script tests: each builds its own scratch repo and exits non-zero on failure.
+# Script tests: each builds its own scratch repo and exits non-zero on failure. One after the other they
+# take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first.
+logs="$(mktemp -d)" || exit 1
+trap 'rm -rf "${logs:?}"' EXIT
+jobs="${VALIDATE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
+# shellcheck disable=SC2011,SC2012  # plain names, and find cannot sort by size
+ls -S scripts/tests/*.sh | xargs -P "$jobs" -I{} \
+  sh -c 'n="$2/${1##*/}"; bash "$1" > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs"
 for t in scripts/tests/*.sh; do
-  [ -f "$t" ] || continue
-  out="$(bash "$t" 2>&1)" || err "test failed: $t
-$out"
+  n="$logs/${t##*/}"; code="$(cat "$n.exit" 2>/dev/null)"
+  [ "$code" = 0 ] || err "test failed: $t (exit ${code:-unknown})
+$(cat "$n.log" 2>/dev/null)"
 done
 
 # Architecture model (only when the likec4 dev dependency is installed).

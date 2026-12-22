@@ -2053,20 +2053,25 @@ Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
 
 ## `/hunt`: the proofs put to the test (2026-12-22, in progress)
 The owner asked for proof that this is the right thing to build. The rule was written first
-(`evals/README.md`, "Proof test"). **0.29.0 failed its first part:** `prove.sh` accepted 2 of 12
-detectable bogus proofs, and an agent that had read it found 9 more, 29 true proofs it refused or
-could not take, and 8 ways to harm the user's project or machine. Core 0.30.0 rewrites its runs:
+(`evals/README.md`, "Proof test"). **0.29.0 and 0.30.0 both failed its first part.** 0.29.0 accepted 2
+of 12 detectable bogus proofs, and an agent that had read the script found 9 more, 29 true ones it
+could not take, and 8 ways to harm the user's project or machine. 0.30.0, on proofs it had not seen,
+accepted 8 of 15. What `prove.sh` does since, in core 0.31.0:
 - Each run gets a new copy: a repository of its own that borrows the project's objects, so nothing
   an earlier run left can decide a later one, and a test's `git tag` stays in the copy.
 - A file that is only taken for the fix (a fixture, a helper, a new file, what the last finding left)
   is refused until it is named with `--test` or `--fix`.
-- A test file that did not load or was skipped, and a message found only in a traceback's copy of the
-  test's source, prove nothing.
-- What a run starts is stopped, and what tools write into `node_modules` stays in the copy.
+- A test file that did not load, was skipped or ended early proves nothing. Neither does a quoted
+  failure that is only the test's name, a count, or the test's own source in a traceback.
+- The run with the fix is repeated, up to 8 times in 10 seconds.
+- What a run starts is stopped. What tools write into `node_modules` or `.venv` stays in the copy, and
+  when something does get through a link to the project's packages, it says so.
 - New options for what the runs need: `--copy .env`, `--setup`, `--keep`, `--inline`, `--load-failure`.
 - Known limits: it can't see a test that asserts the wrong thing or a fix that knows only the test's
-  input (`/hunt` now reads each test and fix for that); an edit to an installed package in the copy
-  changes the user's; the home folder, databases and containers are not isolated.
+  input. It names what to look at, and `/hunt` reads each test and fix for that. The home folder,
+  databases and containers are not isolated.
+- `scripts/validate.sh` runs its test files at once, one per processor. One after the other they had
+  outgrown the 15 minutes CI gives them on macOS, so 0.29.0 and 0.30.0 were never confirmed there.
 
 ## `/hunt`: proofs made by a script (2026-12-22)
 The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:

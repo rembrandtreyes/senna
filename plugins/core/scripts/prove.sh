@@ -17,9 +17,9 @@
 #   prove.sh run <scratch> <id> --test <path> [--test <path>] --expect <text> [options] -- <command>
 #       The test is the --test files. The fix is everything else changed in the scratch copy. The
 #       command runs three times, each in a new copy of its own: with the test alone, with the test
-#       and the fix, and with the test alone again. --expect is text from the failure itself (one
-#       line of the assertion's message): a run without the fix has to print it, and the one with
-#       the fix must not. The scratch copy is only read; after "proven" it is reset for the next
+#       and the fix, and with the test alone again; then with the fix again, up to 8 times in 10
+#       seconds. --expect is text from the failure itself (one line of the assertion's message, not
+#       the test's name): a run without the fix has to print it, and the one with it must not. The scratch copy is only read; after "proven" it is reset for the next
 #       finding, and after anything else the test and the fix are still there to correct.
 #       --at <path:line>, --finding <text>, --layer static|unit|integration|app (default unit;
 #       static needs no --test), --dir <folder to run in>, --timeout <seconds> (each run, default 300)
@@ -46,13 +46,14 @@
 # Results: proven
 #   passes-on-head    the test passes without the fix: it does not show the bug
 #   wrong-failure     it fails on the head, but without the --expect text (a typo, a wrong path), or
-#                     the text is only there as a line of the test's own source in a traceback
-#   test-did-not-run  the test file did not load, or everything in it was skipped
+#                     the text is only a test's name, a count, or the test's own source in a traceback
+#   test-did-not-run  the test file did not load, or the fix made the test skip or end early
 #   weak-expect       the --expect text is printed when the command succeeds too, so it shows nothing
 #   no-fix            it fails for the right reason, and there is no fix in the copy yet
 #   fix-fails         it still fails with the fix
-#   not-repeatable    without the fix it failed once and then did not: a flaky test, or something
-#                     outside the copy (a server, a database) that an earlier run changed
+#   not-repeatable    without the fix it failed once and then did not, or with it passed and then
+#                     did not: a flaky test, a fix that only helps most times, or something outside
+#                     the copy (a server, a database) that an earlier run changed
 #   timed-out | could-not-run   the command did not finish, was not found, or --setup failed
 # Kept in <project>/.harness/hunt/<hunt>.proofs/<id>/: test.patch, fix.patch, red.log, green.log,
 # again.log and proof.json (rerun.red.log and so on after a rerun).
@@ -237,7 +238,7 @@ link_deps() {
     fi
     case "$rel" in
       node_modules|*/node_modules|vendor|*/vendor) link_entries "$d" "$copy/$rel" "${rel##*/}" || die "cannot link $rel" ;;
-      *) ln -s "$d" "$copy/$rel" || die "cannot link $rel" ;;
+      *) if [ -f "$d/pyvenv.cfg" ]; then link_venv "$d" "$copy/$rel"; else ln -s "$d" "$copy/$rel"; fi || die "cannot link $rel" ;;
     esac
     echo "$rel" >> "$meta/linked"; n=$((n + 1))
     printf '/%s\n' "$rel" | sed 's/[][*?\\]/\\&/g' >> "$meta/exclude"
@@ -260,13 +261,16 @@ link_entries() {
     if [ -L "$e" ]; then
       to="$(cd -P "$e" 2>/dev/null && pwd -P)" || to="$e"
       case "$to" in
+        "$top"/*/.pnpm/@prisma+client@*) to="$copy/${to#"$top"/}" ;;
         */node_modules/*|*/vendor/*) ;;
         "$top"/*) [ ! -d "$copy/${to#"$top"/}" ] || to="$copy/${to#"$top"/}" ;;
       esac
       ln -s "$to" "$dst/$b"; continue
     fi
     case "$3/$b" in
-      node_modules/.pnpm|node_modules/.store) printf '%s\0' "$e" >> "$tmp/links" ;;
+      node_modules/.pnpm) echo "$b" >> "$tmp/nested" ;;
+      node_modules/.store) printf '%s\0' "$e" >> "$tmp/links" ;;
+      @prisma/client|.pnpm/@prisma+client@*) cp -RP "$e" "$dst/$b" || return 1 ;;   # it writes next to itself
       node_modules/.cache|node_modules/.vite*|node_modules/.tmp) ;;
       node_modules/.*|vendor/composer|vendor/bin) cp -RP "$e" "$dst/$b" || return 1 ;;
       node_modules/@*|vendor/*) if [ -d "$e" ]; then echo "$b" >> "$tmp/nested"; else cp -P "$e" "$dst/$b" || return 1; fi ;;
@@ -276,7 +280,35 @@ link_entries() {
   [ ! -s "$tmp/links" ] || xargs -0 sh -c 'd="$1"; shift; ln -s "$@" "$d/"' sh "$dst" < "$tmp/links" || return 1
   [ -s "$tmp/nested" ] || return 0
   mv "$tmp/nested" "$tmp/scopes"   # a scope, a vendor: the same one level down
-  while IFS= read -r b; do link_entries "$src/$b" "$dst/$b" scope || return 1; done < "$tmp/scopes"
+  while IFS= read -r b; do link_entries "$src/$b" "$dst/$b" "$b" || return 1; done < "$tmp/scopes"
+}
+# link_venv <virtual environment> <where it goes in the copy> : the same for Python. Files that name the
+# project's path (an editable install, the scripts in bin) are copied with the copy's path in it, so
+# that Python loads the copy's code, and uv or pip replaces the copy's install and not the user's.
+link_venv() {
+  local src dst="$2" d e f c
+  src="$(cd -P "$1" && pwd -P)" || return 1
+  for d in "$src" "$src/bin" "$src/lib" "$src"/lib/python*[0-9]* "$src"/lib/python*/site-packages; do
+    [ -d "$d" ] && [ ! -L "$d" ] || continue
+    f="$dst${d#"$src"}"; [ ! -L "$f" ] || rm -f "${f:?}"; mkdir -p "$f" || return 1
+    find "$d" -mindepth 1 -maxdepth 1 ! -type l ! -name __pycache__ -exec sh -c 'd="$1"; shift; ln -s "$@" "$d/"' sh "$f" {} + || return 1
+    find "$d" -mindepth 1 -maxdepth 1 -type l -exec cp -P {} "$f/" \; || return 1
+    while IFS= read -r e; do
+      rm -f "${f:?}/${e##*/}"; cp -p "$e" "$f/" && e="$f/${e##*/}" && c="$(cat "$e")" && printf '%s\n' "${c//"$top"/$copy}" > "$e" || return 1
+    done < <(find "$d" -mindepth 1 -maxdepth 1 -type f -exec grep -lIF -- "$top/" {} + 2>/dev/null)
+  done
+  while IFS= read -r d; do   # packages installed from a folder: uv and pip delete what these list
+    d="${d%/*}"; f="$dst${d#"$src"}"; rm -f "${f:?}"; cp -RP "$d" "$f" || return 1
+  done < <(find "$src"/lib/python*/site-packages -mindepth 2 -maxdepth 2 -name direct_url.json 2>/dev/null)
+}
+# changed_packages <file> : installed files of the project that are newer than this one. The copies
+# reach them through links, so an edit or a tool can.
+changed_packages() {
+  local d f
+  f="$(while IFS= read -r d; do
+    find -H "$d" -newer "$1" -type f ! -path '*/.cache/*' ! -path '*/.vite*' ! -path '*/.tmp/*' ! -path '*/__pycache__/*' 2>/dev/null
+  done < "$tmp/deps" | head -n 4)"
+  [ -z "$f" ] || { echo "  WARNING: something wrote into the project's own installed packages, through a link. Install them again, and tell your caller:"; echo "$f" | sed 's/^/    /'; }
 }
 plain_name() { basename "$top" | tr -c 'A-Za-z0-9\n' '-'; }   # no spaces: a command names the copy without quotes
 open_copy() {
@@ -335,7 +367,7 @@ end_run() { # stop what the run left behind, and remove its copy
 in_run() {
   set -m
   (cd "$copy/$dir" && export CI="${CI:-1}" NO_COLOR=1 FORCE_COLOR=0 CLAUDE_PROJECT_DIR="$copy" TMPDIR="$W/t" \
-      PYTHONPYCACHEPREFIX="$W/pyc" HARNESS_PROVE_RUN="$W" || exit 126
+      PYTHONPYCACHEPREFIX="$W/pyc" HARNESS_PROVE_RUN="$W" UV_NO_SYNC=1 || exit 126
     if [ -n "$pypath" ]; then export PYTHONPATH="${pypath//"$mark"/$copy}"; fi
     with_timeout "$@") < /dev/null > "$tmp/out" 2>&1 &
   set +m
@@ -382,14 +414,26 @@ once() {
 
 # ---- What a log says ---------------------------------------------------------------------------------
 has() { grep -aqF -- "$expect" "$1"; }
-# failed_with <log> <test.patch> : the first line with the --expect text that is not the test's own
-# source, which a traceback or a code frame repeats whatever the failure was
+# failed_with <log> <test.patch> : the first line with the --expect text that says why it failed.
+# These do not: a line of the test's own source, which a traceback or a code frame repeats whatever
+# the failure was; a test's name; a count of failures.
 failed_with() {
   x="$expect" LC_ALL=C awk '
     function bare(s) { gsub(/\r/, "", s); sub(/^[ \t>|0-9:]+/, "", s); sub(/[ \t]+$/, "", s); return s }
     BEGIN { x = ENVIRON["x"] }
-    part == 1 { if ($0 ~ /^[+ ]/ && index($0, x)) { l = bare(substr($0, 2)); if (l != x && l ~ /["\047`(=]/) src[l] = 1 }; next }
-    index($0, x) && !(bare($0) in src) { print; found = 1; exit }
+    part == 1 {
+      if ($0 ~ /^[+ ]/ && index($0, x)) { fixed = 1; l = bare(substr($0, 2)); if (l != x && l ~ /["\047`(=]/) src[l] = 1 }
+      next
+    }
+    !index($0, x) || bare($0) in src { next }
+    /^(FAILED|ERROR) [^ ]+::/ { if (!(i = index($0, " - ")) || !index(substr($0, i), x)) next }
+    /(PASSED|FAILED|ERROR|SKIPPED)( +\[ *[0-9]+%\])?$/ || /^_+ .* _+$/ || /^=+ .* =+$/ || /^(FAIL|ERROR): test[A-Za-z0-9_]* \(/ { next }
+    /^ *(--- (FAIL|PASS|SKIP): |=== |# Subtest: )/ || /^(FAIL|ok)[ \t].*[0-9]s$/ || /^test .* \.\.\. / { next }
+    /^Found [0-9]+ error/ || /^[^A-Za-z]*[0-9]+ (failed|failing|passed|problem|error)/ || /^ *(Tests?|Test Files|Test Suites):? +[0-9]/ { next }
+    /^(#|\342\204\271) [a-z]+ [0-9]+$/ || /^FAILED \(/ || /^test result: / { next }
+    # A line a test prints of itself, "not ok - <name>", tells more only when it has what came back
+    fixed && /^ *(not ok|ok|FAIL|FAILED|ERROR|\342\234[\223-\227]|\303\227|\342\227\217|[0-9]+\))([: \t]|$)/ { next }
+    { print; found = 1; exit }
     END { exit !found }' part=1 "$2" part=2 "$1"
 }
 # not_loaded <log> : the runner says that it could not load the test, so no test failed
@@ -409,21 +453,30 @@ nothing_ran() {
   grep -aqE '^(=+ .*)?[0-9]+ (skipped|deselected)|^ *Tests:? +.*[0-9]+ (skipped|todo)' "$1" && ! grep -aqE '[0-9]+ passed' "$1" && return 0
   grep -aqE '^test result: ok\. ' "$1" && ! grep -aqE '^test result: ok\. [1-9]' "$1"
 }
-# only_less <green.log> <red.log> : a check of the whole project that still reports what it reported
-# before, and nothing new. Digits and s are ignored: "Found 2 errors" becomes "Found 1 error".
-only_less() { LC_ALL=C sed 's/[0-9s]//g' "$2" | LC_ALL=C sort -u > "$tmp/before"; [ -z "$(LC_ALL=C sed 's/[0-9s]//g' "$1" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$tmp/before")" ]; }
+# fewer_ran <green.log> <red.log> : more tests were skipped with the fix than without it, or fewer of
+# them reported anything (a shell test that ended before its checks)
+fewer_ran() {
+  [ "$(skips "$1")" -gt "$(skips "$2")" ] || [ "$(grep -acE '^ *(not )?ok( |$)' "$1")" -lt "$(grep -acE '^ *(not )?ok( |$)' "$2")" ]
+}
+skips() { LC_ALL=C awk '/^ *--- SKIP/ { n++ } { l = $0; while (match(l, /[0-9]+ (skipped|ignored|pending|todo)|skipped[= ][0-9]+/)) { m = substr(l, RSTART, RLENGTH); gsub(/[^0-9]/, "", m); n += m; l = substr(l, RSTART + RLENGTH) } } END { print n + 0 }' "$1"; }
+# only_less <green.log> <red.log> <test.patch> : a check of the whole project that still reports what it
+# reported before, less the finding's line, and nothing new. Digits and s are ignored: "Found 2 errors" becomes "Found 1 error".
+only_less() {
+  local was; was="$(failed_with "$2" "$3" | LC_ALL=C sed 's/[0-9s]//g')"
+  [ "$(LC_ALL=C sed 's/[0-9s]//g' "$1" | grep -acxF -- "$was")" -lt "$(LC_ALL=C sed 's/[0-9s]//g' "$2" | grep -acxF -- "$was")" ] || return 1
+  LC_ALL=C sed 's/[0-9s]//g' "$2" | LC_ALL=C sort -u > "$tmp/before"; [ -z "$(LC_ALL=C sed 's/[0-9s]//g' "$1" | LC_ALL=C sort -u | LC_ALL=C comm -23 - "$tmp/before")" ]; }
 
 # prove_it <folder with the patches> <log prefix> <command...> : sets result, red and green
 prove_it() {
-  local p="$1" l="$2"; shift 2
-  red=null; green=null
+  local p="$1" l="$2" began; shift 2
+  red=null; green=null; passes=0
   rm -rf "${tmp:?}/kept"; rm -f "${p:?}/${l}red.log" "${p:?}/${l}green.log" "${p:?}/${l}again.log"
   once "$p/${l}red.log" "$p/test.patch" -- "$@"; red=$rc
   result="$ended"; [ -z "$result" ] || return 0
   if [ "$red" -eq 0 ]; then
-    if nothing_ran "$p/${l}red.log"; then result=test-did-not-run
-    elif has "$p/${l}red.log"; then result=weak-expect
-    else result=passes-on-head; fi
+    result="passes-on-head"
+    ! has "$p/${l}red.log" || result=weak-expect
+    ! nothing_ran "$p/${l}red.log" || result=test-did-not-run
     return 0
   fi
   if [ "$layer" != static ] && [ "$loadfail" = false ] && not_loaded "$p/${l}red.log"; then result=test-did-not-run; return 0; fi
@@ -431,30 +484,70 @@ prove_it() {
   if [ ! -s "$p/fix.patch" ]; then result=no-fix; return 0; fi
   once "$p/${l}green.log" "$p/test.patch" "$p/fix.patch" -- "$@"; green=$rc
   result="$ended"; [ -z "$result" ] || return 0
-  if [ "$green" -ne 0 ] && { [ "$layer" != static ] || has "$p/${l}green.log" || ! only_less "$p/${l}green.log" "$p/${l}red.log"; }; then result=fix-fails; return 0; fi
-  if nothing_ran "$p/${l}green.log"; then result=test-did-not-run; return 0; fi
+  if [ "$green" -ne 0 ] && { [ "$layer" != static ] || has "$p/${l}green.log" || ! only_less "$p/${l}green.log" "$p/${l}red.log" "$p/test.patch"; }; then result=fix-fails; return 0; fi
+  if nothing_ran "$p/${l}green.log" || fewer_ran "$p/${l}green.log" "$p/${l}red.log"; then result=test-did-not-run; return 0; fi
   if has "$p/${l}green.log"; then result=weak-expect; return 0; fi
   # Was it the fix, or luck, or something outside the copies that the first run changed?
   once "$p/${l}again.log" "$p/test.patch" -- "$@"
-  if [ "$rc" -ne 0 ] && failed_with "$p/${l}again.log" "$p/test.patch" > /dev/null; then result=proven; else result=not-repeatable; fi
+  if [ "$rc" -ne 0 ] && failed_with "$p/${l}again.log" "$p/test.patch" > /dev/null; then result=proven; else result=not-repeatable; return 0; fi
+  # A fix that only makes the failure rarer passes most times: as often again as fits in 10
+  # seconds (PROVE_PASSES is for this script's own tests)
+  passes=1; [ "$layer" != static ] || return 0
+  began=$SECONDS
+  while [ "$passes" -lt "${PROVE_PASSES:-9}" ] && [ $((SECONDS - began + (SECONDS - began) / passes)) -lt 10 ]; do
+    once "$tmp/more.log" "$p/test.patch" "$p/fix.patch" -- "$@"
+    if [ "$rc" -ne 0 ]; then result=not-repeatable; green=$rc; cp "$tmp/more.log" "$p/${l}green.log"; return 0; fi
+    passes=$((passes + 1))
+  done
+}
+# look_at <folder with the patches> : what the runs cannot judge, for whoever reads the proof
+look_at() {
+  local f
+  added() { grep -aE '^\+' "$1" | grep -avE '^\+\+\+ ' | grep -aE -- "$2"; }
+  f="$(added "$1/test.patch" '(vi|jest)\.(mock|doMock)\(|mock\.patch|@patch|monkeypatch\.setattr|mock\.module|mock\.method|(sinon|sandbox)\.' | head -n 1)"
+  [ -z "$f" ] || echo "the test mocks: does the real thing have what the mock has? ${f#+}"
+  f="$(added "$1/test.patch" '#\[should_panic\]|[rR]aises\((Base)?Exception\)|\.toThrow(Error)?\(\)|recover\(\)' | head -n 1)"
+  [ -z "$f" ] || echo "the test takes any error for the right one: ${f#+}"
+  while IFS= read -r d; do
+    f="$(added "$1/test.patch" '[rR]ead_?([fF]ile|[tT]ext)|open\(|grep |cat |include_str' | grep -aF -- "${d##*/}" | head -n 1)"
+    [ -z "$f" ] || echo "the test reads $d as text, which may not be what it does: ${f#+}"
+  done < <(sed -n 's|^+++ b/||p' "$1/fix.patch")
+  f="$(added "$1/fix.patch" 'sleep|setTimeout|Sleep\(' | head -n 1)"
+  [ -z "$f" ] || echo "the fix waits for a time, not for what has to happen: ${f#+}"
+  f="$(added "$1/fix.patch" 'type: *ignore|@ts-(ignore|expect-error|nocheck)|eslint-disable|noqa|nolint|#\[allow|shellcheck disable' | head -n 1)"
+  [ -z "$f" ] || echo "the fix silences a checker: ${f#+}"
+  f="$(added "$1/fix.patch" 'catch|except|rescue|\|\| true|recover\(\)' | head -n 1)"
+  [ -z "$f" ] || echo "the fix catches an error: is the work done then, or the error only hidden? ${f#+}"
+  f="$(sed -n -e 's|^diff --git a/.* b/||p' "$1/fix.patch" | grep -E '(^|/)(package\.json|[^/]*\.(toml|ya?ml|ini|cfg|config\.[cm]?[jt]s)|tsconfig[^/]*|Makefile|Dockerfile)$' | tr '\n' ' ')"
+  [ -z "$f" ] || echo "the fix changes settings: is it them, and not the code, that make the test pass? $f"
+  ! grep -aq '^new mode' "$1/fix.patch" || echo "the fix changes a file's mode: could the test start it without that?"
 }
 say() { # say <id> <folder> <log prefix> : the result, and the end of the log that explains it
   local log=red
   [ "$green" = null ] || log=green
   echo "$result: $1 (without the fix: exit $red; with it: exit $green)"
   case "$result" in
-    proven) log=""; failed_with "$2/${3}red.log" "$2/test.patch" | cut -c1-300 | sed 's/^[[:space:]]*/  failed with: /' ;;
+    proven) log=""; failed_with "$2/${3}red.log" "$2/test.patch" | cut -c1-300 | sed 's/^[[:space:]]*/  failed with: /'
+      echo "  passed with the fix: $passes of $passes"
+      look_at "$2" | cut -c1-300 | sed 's/^/  look at this: /' ;;
     passes-on-head) echo "  The test passes without the fix. Does it reach the line with the finding's input?"
-      [ -s "$2/fix.patch" ] || echo "  Only --test files are changed. When the code to fix is in one of them: --inline." ;;
+      if [ "$inline" = true ]; then echo "  --inline takes two runs. The first one is with only the test written, not the fix: take the fix out, run, put it back, run again."
+      elif [ ! -s "$2/fix.patch" ]; then echo "  Only --test files are changed. When the code to fix is in one of them: --inline."; fi ;;
     wrong-failure)
-      if has "$2/${3}red.log"; then echo "  The --expect text is only there as a line of the test's own source: it failed for another reason."
+      if has "$2/${3}red.log"; then echo "  The --expect text is only there as a test's name, a count, or a line of the test's own source, which are printed whatever went wrong. Use the line that says what came back (expected 200 to be 401). When there is none, have the test print it."
       else echo "  It failed, but never printed the --expect text: $expect"; fi ;;
-    test-did-not-run) echo "  The test file did not load, or its tests were skipped, so no assertion failed or passed. Skipped because CI is set: env -u CI <command>. When the finding is that the code does not load: --load-failure." ;;
+    test-did-not-run) echo "  The test file did not load, or its tests were skipped or ended early, so no assertion failed or passed. If it skips because CI is set: env -u CI <command>. When the finding is that the code does not load: --load-failure." ;;
     no-fix) echo "  It fails for the right reason. Apply the fix in the scratch copy and run this again." ;;
     weak-expect) echo "  The --expect text is printed when the command succeeds too. Use the assertion's own message, and no pipe: it hides the exit code." ;;
-    not-repeatable) log=again; echo "  Without the fix it failed, then did not. Make the test set up its own state, or force the timing." ;;
-    fix-fails) echo "  Still failing with the fix. Is the fix right, and does the test load this copy's code?" ;;
-    timed-out) echo "  Every run starts from nothing: --keep <folder> carries a build (target) over." ;;
+    not-repeatable)
+      if [ "$passes" -gt 0 ]; then echo "  With the fix it passed $passes times, then failed: the fix makes the failure rarer, or the test is flaky."
+      else log=again; echo "  Without the fix it failed, then did not. Make the test set up its own state, or force the timing."; fi ;;
+    fix-fails) echo "  Still failing with the fix. Is the fix right, and does the test load this copy's code (Python: -- env PYTHONPATH=<folder> ...)?"
+      ! grep -aqiE 'coverage threshold|required test coverage' "$2/${3}green.log" || echo "  The log names a coverage threshold, which one test file cannot meet: turn coverage off (--coverage=false, --no-cov)." ;;
+    timed-out) echo "  When the finding is a hang, have the test make the call in a child process with a limit of its own, and print that it did not end. When it is a build that takes long: --keep <folder> (target) carries it over from run to run." ;;
+  esac
+  case "$result" in wrong-failure|test-did-not-run|could-not-run|fix-fails)
+    [ "$(grep -ac '' "$2/$3$log.log")" -le 25 ] || grep -aiE -m 1 'error|cannot|no such|not found|not set|denied|refused' "$2/$3$log.log" | cut -c1-300 | sed 's/^[[:space:]]*/  first error: /' ;;
   esac
   [ -z "$log" ] || { echo "  --- end of $log.log"; tail -n 25 "$2/$3$log.log" | cut -c1-300 | sed 's/^/  /'; }
   echo "  $2"
@@ -497,7 +590,7 @@ run_one() {
   base="$(cat "$meta/base")"
   g read-tree --reset "$base" && g add -A || die "cannot read the scratch copy"
   while IFS= read -r f; do
-    [ -e "$copy/$f" ] || die "no test file $f in the scratch copy"
+    [ -e "$copy/$f" ] || die "no test file $f in the scratch copy (paths start at its top, with --dir too)"
     g add -f -- ":(top,literal)$f" || die "cannot read $f"
   done < "$tmp/tests"
   while IFS= read -r f; do [ ! -e "$copy/$f" ] || g add -f -- ":(top,literal)$f" || die "cannot read $f"; done < "$tmp/fixes"
@@ -533,7 +626,9 @@ run_one() {
       || die "git does not keep $f as you wrote it (line endings, LFS): let the test write that content itself"
   done < <(names --diff-filter=d "$base" "$now")
   # What the runs will not have
-  f="$(g ls-files --others --ignored --exclude-standard --directory | sed 's|/$||' | grep -vxF -f "$meta/linked" -f "$tmp/copies" -f "$tmp/keeps" | head -n 8 | tr '\n' ' ')"
+  f="$( { g ls-files --others --ignored --exclude-standard --directory; git -C "$top" ls-files --others --ignored --exclude-standard --directory; } | sed 's|/$||' \
+    | grep -vxF -f "$meta/linked" -f "$tmp/copies" -f "$tmp/keeps" | grep -vE '(^|/)\.harness/|(^|/)(\.harness|__pycache__|\.[a-z_]*cache|\.DS_Store|coverage|\.coverage|node_modules|\.idea|\.vscode|[^/]*\.(log|pyc|tsbuildinfo|egg-info))$' \
+    | LC_ALL=C sort -u | head -n 8 | tr '\n' ' ')"
   # Everything checked out: only now does this replace an earlier record of the same finding
   mkdir -p "$p" && rm -f "${p:?}"/*.log "${p:?}"/*.patch "${p:?}/proof.json" \
     && cp "$tmp/test.patch" "$tmp/fix.patch" "$p/" || die "cannot write $p"
@@ -552,17 +647,20 @@ run_one() {
   eval "set -- $cmdq"
   jq -n --arg id "$id" --arg result "$result" --arg layer "$layer" --arg at "$at" --arg finding "$finding" \
     --arg head "$head" --arg tree "$(g rev-parse "$head^{tree}")" --arg expect "$expect" --arg dir "$dir" \
-    --arg limit "$limit" --argjson red "$red" --argjson green "$green" --rawfile paths "$tmp/tests" \
+    --arg limit "$limit" --argjson red "$red" --argjson green "$green" --argjson passes "$passes" --rawfile paths "$tmp/tests" \
     --arg setup "$setup" --arg pypath "$pypath" --argjson loadfail "$loadfail" --rawfile copies "$tmp/copies" --rawfile keeps "$tmp/keeps" \
     --arg when "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --args \
     'def list: split("\n") | map(select(. != ""));
      {id: $id, result: $result, layer: $layer, at: $at, finding: $finding, head: $head, tree: $tree,
       tests: ($paths | list), command: $ARGS.positional, dir: $dir, expect: $expect, timeout: ($limit | tonumber),
-      setup: $setup, copy: ($copies | list), keep: ($keeps | list), pythonpath: $pypath, load_failure: $loadfail,
+      passes_with_fix: $passes, setup: $setup, copy: ($copies | list), keep: ($keeps | list), pythonpath: $pypath, load_failure: $loadfail,
       exit_without_fix: $red, exit_with_fix: $green, when: $when}' -- "$@" > "$p/proof.json" || die "cannot write $p/proof.json"
   say "$id" "$p" ""
   [ ! -s "$tmp/fixed" ] || { printf '  the fix changes: '; tr '\n' ' ' < "$tmp/fixed"; echo; }
-  [ "$result" = proven ] || [ -z "$f" ] || echo "  git ignores these, so the runs did not have them: $f(--copy for a file such as .env, --setup for a build, --fix for a part of the fix)"
+  case "$result" in wrong-failure|test-did-not-run|could-not-run|passes-on-head|fix-fails)
+    [ -z "$f" ] || echo "  git ignores these, so the runs did not have them: $f(--copy for a file such as .env, --setup for a build, --fix for a part of the fix)" ;;
+  esac
+  changed_packages "$meta/head"
   [ "$result" = proven ]
 }
 
@@ -589,6 +687,7 @@ rerun() {
     n=$((n + 1)); [ "$result" = proven ] || all=1
   done < "$tmp/words"
   echo "prove: ran $n again, each in new copies"
+  changed_packages "$tmp/words"
   return "$all"
 }
 
@@ -627,6 +726,6 @@ case "$cmd" in
     if [ -n "$(word 1)" ]; then load_copy "$(word 1)"; close_copy "$copy"
     elif [ -n "$name" ]; then find_project; proofs_dir; close_named
     else die "close needs a scratch copy or --name"; fi ;;
-  help|-h|--help) sed -n '2,62p' "$0" | sed 's/^# \{0,1\}//' ;;
+  help|-h|--help) sed -n '2,63p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) echo "usage: prove.sh snapshot | begin | open | run | reset | rerun | status | close   (prove.sh --help)" >&2; exit 2 ;;
 esac

@@ -822,6 +822,25 @@ What it misses there counts against 0.30.0, whatever is fixed afterwards, and Pa
 fixed version. If a detectable bogus proof gets through again, the write-up says that the script
 makes false proofs rarer and does not end them.
 
+**Second amendment, the same day, still before any run of Part B.** On the new sets, 0.30.0:
+- accepted 8 of the 15 bogus proofs their author calls detectable, and the one it calls undetectable;
+- took all 14 true ones, 13 at the first try (the other missed a coverage threshold);
+- let `uv run` rewrite the project's own `.venv`, and `prisma generate` its `node_modules`, and called a
+  type error fixed that had only moved to another line.
+
+So it failed Part A too. In four of the eight the quoted failure was only a test's name or a count of
+errors, in two a flaky or skipped test passed for the fix. Core 0.31.0 refuses those, and repeats the
+passing run up to 8 times. The other two take a reader (a mock of a function the real module does not
+have, a test that takes any panic for the right one): the script now says what to look at, and `/hunt`
+reads every proof before it calls it proven.
+
+**`new` in Part B is 0.31.0, and the script does not change again before Part B is done.** A third
+bogus set measures it, by another agent with the same instructions and one more, which makes it
+harder: the quoted line should be the one that says what came back, not the test's name. What the
+script still accepts from the three sets goes to a reader, mixed with the 14 true ones, without saying
+which is which, and with the instructions `/hunt` gives. Reported: how many wrong ones get past both,
+and how many true ones the reader throws out.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour

@@ -16,6 +16,7 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fix
 fails=0; checks=0
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 TMPDIR="$tmp/t"
 mkdir -p "$TMPDIR"
+export PROVE_PASSES=1   # the runs that repeat a pass are slow, and are tested on their own
 # Settings a user may have, each of which would break a patch or a checkout read naively
 printf '[diff]\n\tnoprefix = true\n\tcontext = 0\n\texternal = false\n[color]\n\tui = always\n[commit]\n\tgpgsign = true\n[core]\n\texcludesFile = %s\n' "$tmp/ignore" > "$tmp/gitconfig"
 echo '.DS_Store' > "$tmp/ignore"
@@ -118,7 +119,9 @@ done
 t="if [ -f '$tmp/db' ]; then exit 0; fi; touch '$tmp/db'"'; echo "10 should be allowed"; exit 1'; both; R F11
 ok "nor does something outside the copies pass for a fix: not-repeatable" '[ "$code" -eq 1 ] && [ "$(res F11 .result)" = not-repeatable ]'
 mkdir -p "$w/build"; echo x > "$w/build/by-hand"; R F11
-ok "what git ignores in the copy is not in the runs, and is named" 'grep -qF "git ignores these, so the runs did not have them: build (" <<<"$out"'
+ok "what git ignores in the copy is not in the runs, and is named" 'grep -qF "git ignores these, so the runs did not have them: build (" <<<"$out" && [ "$(res F11 .result)" = passes-on-head ]'
+rm -rf "$w/build"; t='echo "no TOKEN"; exit 1'; both; R F11
+ok "so is what only the project has of that" '[ ! -e "$w/build" ] && grep -qF "so the runs did not have them: build (" <<<"$out"'
 P reset "$w"; rm -rf "$w/build"
 ok "reset drops the test and the fix, and keeps the linked packages" '[ "$code" -eq 0 ] && [ ! -e "$w/test" ] && grep -q "lt 10" "$w/src/limit.sh" && [ -e "$w/node_modules/left/index.txt" ]'
 printf 'limit() { [ "$1" -le 10 ]; }\n' > "$w/src/limit.sh"
@@ -173,18 +176,37 @@ P run "$w" F13 --load-failure --test test/limit.test.sh --expect "10 should be a
 ok "--load-failure: that is the finding" '[ "$code" -eq 0 ]'
 shown '# Subtest: a.test.js\nnot ok 1 - a.test.js\n10 should be allowed' '# pass 1'
 ok "node could not load the file: test-did-not-run" '[ "$(res F13 .result)" = test-did-not-run ]'
-shown '# Subtest: a.test.js\nnot ok 1 - a.test.js\nAssertionError: 10 should be allowed' '# pass 1'
+shown '# Subtest: a.test.js\nnot ok 1 - a.test.js\nAssertionError: 10 should be allowed' 'ok 1 - a.test.js\n# pass 1'
 ok "node, a file with a bare assertion: proven" '[ "$code" -eq 0 ]'
-shown '# Subtest: ten\nnot ok 1 - ten\n10 should be allowed' '# pass 1'
+shown '# Subtest: ten\nnot ok 1 - ten\n10 should be allowed' 'ok 1 - ten\n# pass 1'
 ok "node, a test that throws: proven" '[ "$code" -eq 0 ]'
 for f in 'Ran 1 test in 0s\nOK (skipped=1)' '=== 1 skipped in 0.1s ===' '# tests 1\n# pass 0\n# skipped 1' 'ok  x  0.1s [no tests to run]' ' Tests  1 skipped (1)' 'test result: ok. 0 passed; 1 ignored'; do
   shown '10 should be allowed' "$f"
   ok "all skipped with the fix: test-did-not-run ($f)" '[ "$code" -eq 1 ] && [ "$(res F13 .result)" = test-did-not-run ]'
 done
 for f in 'Ran 2 tests in 0s\nOK (skipped=1)' '=== 1 passed, 1 skipped in 0.1s ===' 'ok  x  0.1s\nok  y  0.1s [no tests to run]\n?  z  [no test files]' 'test result: ok. 1 passed; 0 ignored\ntest result: ok. 0 passed; 0 ignored'; do
-  shown '10 should be allowed' "$f"
+  shown '10 should be allowed\nskipped=1' "$f"
   ok "some ran, some were skipped: proven ($f)" '[ "$code" -eq 0 ]'
 done
+for f in '=== 1 failed, 1 passed in 0.1s ===|=== 1 passed, 1 skipped in 0.1s ===' 'ok 1 - a\nnot ok 2 - b|nothing to say'; do
+  shown "10 should be allowed\n${f%|*}" "${f#*|}"
+  ok "the fix makes a test skip, or end before its checks: test-did-not-run ($f)" '[ "$code" -eq 1 ] && [ "$(res F13 .result)" = test-did-not-run ]'
+done
+# A name or a count is printed whatever went wrong
+for f in 'FAILED t/test_a.py::test_10 should be allowed' 't/test_a.py::test_10 should be allowed FAILED [100%%]' '--- FAIL: Test10 should be allowed (0.00s)' '10 should be allowed ... FAILED' 'not ok - 10 should be allowed' 'FAIL: 10 should be allowed' '✖ 10 should be allowed (1.2ms)'; do
+  case "$f" in *...*) f="test $f" ;; esac
+  shown "$f" fine
+  ok "only the test's name: wrong-failure ($f)" '[ "$code" -eq 1 ] && [ "$(res F13 .result)" = wrong-failure ]'
+done
+t='. src/limit.sh; if limit 10; then echo "Success: no issues"; else echo "Found 1 error in 1 file"; exit 1; fi'; both
+P run "$w" F13 --test test/limit.test.sh --expect "Found 1 error in 1 file" -- sh test/limit.test.sh
+ok "only a count: wrong-failure" '[ "$code" -eq 1 ] && grep -q "^wrong-failure" <<<"$out"'
+for f in 'FAILED t/test_a.py::test_ten - 10 should be allowed' 'FAIL: ten: 10 should be allowed'; do
+  t="n=10; . src/limit.sh; if limit 10; then echo fine; else echo \"${f/10 /\$n }\"; exit 1; fi"; both; R F13
+  ok "a name with what came back: proven ($f)" '[ "$code" -eq 0 ]'
+done
+t='. src/limit.sh; echo x >> "'"$tmp"'/greens"; limit 10 || { echo "10 should be allowed"; exit 1; }; [ "$(grep -c x "'"$tmp"'/greens")" -lt 6 ]'; both; PROVE_PASSES=9; R F20; PROVE_PASSES=1
+ok "a fix that helps most times: not-repeatable" '[ "$code" -eq 1 ] && [ "$(res F20 .result)" = not-repeatable ] && grep -qF "passed 3 times, then failed" <<<"$out"'
 shown '10 \033[31mshould\033(B\033[m be allowed' 'fine'
 ok "colour codes inside the message, tput's too, do not hide it" '[ "$code" -eq 0 ]'
 t='. src/limit.sh; limit 10 || { echo "10 should be allowed"; exit 124; }'; both; R F13
@@ -194,6 +216,9 @@ ok "127 from inside the test is a failure like any other" '[ "$code" -eq 0 ]'
 P reset "$w"; fix_in; printf 'x\n' > "$w/old2.txt"
 P run "$w" F14 --layer static --expect "limit.sh: 10" --fix old2.txt -- sh -c 'n=1; grep -q "lt 10" src/limit.sh && { echo "src/limit.sh: 10"; n=2; }; echo "notes.txt: bad"; echo "Found $n errors"; exit 1'
 ok "a static check that keeps an older error: the finding's is gone, nothing new" '[ "$code" -eq 0 ]'
+P reset "$w"; printf '#\n' >> "$w/src/limit.sh"
+P run "$w" F14 --layer static --expect "limit.sh: 1: 10" -- sh -c 'echo "src/limit.sh: $(grep -c . src/limit.sh): 10"; exit 1'
+ok "a static check: the same error on another line is not fixed" '[ "$code" -eq 1 ] && [ "$(res F14 .result)" = fix-fails ]'
 P reset "$w"; fix_in
 P run "$w" F14 --layer static --expect "limit.sh: 10" -- sh -c 'grep -q "lt 10" src/limit.sh && echo "src/limit.sh: 10" || echo "src/limit.sh: another"; exit 1'
 ok "a static check with a new error: fix-fails" '[ "$code" -eq 1 ] && [ "$(res F14 .result)" = fix-fails ]'
@@ -252,16 +277,22 @@ ok "no --test is refused, except for a static check" '[ "$code" -eq 2 ]'
 ok "a refused run leaves the earlier proof alone" '[ "$(res F1 .result)" = proven ]'
 
 # ---- rerun, status, close ----------------------------------------------------------------------------------
-P rerun --name feat__x F1
+# What no run can judge is named for the reader
+P reset "$w"; fix_in; printf 'limit() { sleep 0; [ "$1" -le 10 ] || true; }\n' > "$w/src/limit.sh"
+printf '. src/limit.sh; # vi.mock("../src/x.js")\ngrep -q "le 10" src/limit.sh || { echo "10 should be allowed"; exit 1; }\n' > "$w/t.sh"; echo '{}' > "$w/package.json"
+P run "$w" F21 --fix package.json --test t.sh --expect "10 should be allowed" -- sh t.sh
+ok "a proof to look at twice says what at" '[ "$code" -eq 0 ] && [ "$(grep -c "look at this: " <<<"$out")" -eq 5 ]'
+PROVE_PASSES=9; P rerun --name feat__x F1; PROVE_PASSES=1
+ok "and one with nothing of that does not" '! grep -q "look at this" <<<"$out" && grep -q "passed with the fix: 9 of 9" <<<"$out"'
 ok "rerun proves it again from the saved patches" '[ "$code" -eq 0 ] && grep -q "^proven: F1" <<<"$out" && [ "$(res F1 .rerun.result)" = proven ]'
 ok "and leaves no copy behind" '[ "$(ls "$TMPDIR" | grep -c .)" -eq 1 ]'
 P status --name feat__x --head "$snap"; n="$(find "$pd" -name proof.json | grep -c .)"
-ok "status lists each finding and counts the proven" 'grep -q "^F1	proven	unit	src/limit.sh:1	ten is refused$" <<<"$out" && grep -q "^F4	fix-fails" <<<"$out" && grep -qF "8 of $n proven" <<<"$out"'
+ok "status lists each finding and counts the proven" 'grep -q "^F1	proven	unit	src/limit.sh:1	ten is refused$" <<<"$out" && grep -q "^F4	fix-fails" <<<"$out" && grep -qF "9 of $n proven" <<<"$out"'
 P status --name feat__x --head HEAD
 ok "a proof made on other code is stale" 'grep -q "^F1	stale" <<<"$out" && grep -qF "0 of $n proven" <<<"$out"'
 cp "$pd/F1/test.patch" "$tmp/keep"; sed 's/limit 10; then/limit 9; then/' "$tmp/keep" > "$pd/F1/test.patch"
 P rerun --name feat__x F1; P status --name feat__x --head "$snap"
-ok "a proof that does not repeat is not counted" 'grep -q "^F1	proven, but passes-on-head when run again" <<<"$out" && grep -qF "7 of $n proven" <<<"$out"'
+ok "a proof that does not repeat is not counted" 'grep -q "^F1	proven, but passes-on-head when run again" <<<"$out" && grep -qF "8 of $n proven" <<<"$out"'
 git -C "$r" add -f "$pd/F9/proof.json"; P rerun --name feat__x F9
 ok "rerun refuses commands that come from the repository" '[ "$code" -eq 2 ] && grep -qF "committed to the repository" <<<"$err"'
 git -C "$r" rm -q --cached "$pd/F9/proof.json"
@@ -274,15 +305,31 @@ P open --name other --head "$snap"; w3="$out"
 mkdir -p "$r/node_modules/.bin" "$r/node_modules/.prisma/client" "$r/node_modules/.tmp" "$r/a/b/c/d/node_modules/deep" "$r/php/vendor/composer" "$r/php/vendor/acme/lib"
 echo a > "$r/a/b/c/d/x"; echo a > "$r/php/x"; echo user > "$r/node_modules/.prisma/client/x"; ln -s ../@me/b/index.txt "$r/node_modules/.bin/b"
 echo '<?php' > "$r/php/vendor/autoload.php"; echo lib > "$r/php/vendor/acme/lib/x"; echo vendor/ > "$r/php/.gitignore"
+mkdir -p "$r/node_modules/@prisma/client" "$r/node_modules/.pnpm/@prisma+client@6/node_modules/.prisma" "$r/node_modules/.pnpm/zod@3/node_modules/zod"
+echo user > "$r/node_modules/@prisma/client/x"; echo user > "$r/node_modules/.pnpm/@prisma+client@6/node_modules/.prisma/x"
+echo .venv/ >> "$r/.git/info/exclude"
+# a virtual environment with the project installed in it from its folder, and another package
+v="$r/.venv/lib/python3.9/site-packages"; mkdir -p "$r/.venv/bin" "$v/app-1.dist-info" "$v/other"
+echo 'home = /usr/bin' > "$r/.venv/pyvenv.cfg"; echo "$r/src" > "$v/app.pth"; echo '{}' > "$v/app-1.dist-info/direct_url.json"; echo o > "$v/other/x"
+printf '#!%s/.venv/bin/python\n' "$r" > "$r/.venv/bin/tool"; chmod +x "$r/.venv/bin/tool"; ln -s /usr/bin/python3 "$r/.venv/bin/python"
 P snapshot; P open --name nm --head "$out"; w3="$out"; echo copy > "$w3/node_modules/.prisma/client/x"; echo b-fixed > "$w3/packages/b/index.txt"
 ok "generated code written in the copy stays there" '[ "$(cat "$r/node_modules/.prisma/client/x")" = user ] && [ ! -e "$w3/node_modules/.tmp" ]'
+v3="$w3/.venv/lib/python3.9/site-packages"
+ok "an editable install loads the copy's code, and the project's own is as it was" '[ "$(cat "$v3/app.pth")" = "$w3/src" ] && [ "$(cat "$v/app.pth")" = "$r/src" ] && [ ! -L "$v3/app-1.dist-info" ] && [ "$(cat "$v3/other/x")" = o ]'
+ok "and the scripts in bin run the copy's Python" '[ "$(cat "$w3/.venv/bin/tool")" = "#!$w3/.venv/bin/python" ] && [ -x "$w3/.venv/bin/tool" ] && [ -L "$w3/.venv/bin/python" ]'
+echo copy > "$w3/node_modules/@prisma/client/x"; echo copy > "$w3/node_modules/.pnpm/@prisma+client@6/node_modules/.prisma/x"
+ok "a client that generates code next to itself is copied too" '[ "$(cat "$r/node_modules/@prisma/client/x")" = user ] && [ "$(cat "$r/node_modules/.pnpm/@prisma+client@6/node_modules/.prisma/x")" = user ] && [ -L "$w3/node_modules/.pnpm/zod@3" ]'
 ok "a command of the repository's own package is the copy's" '[ "$(cat "$w3/node_modules/.bin/b")" = b-fixed ]'
 ok "Composer's autoloader is in the copy, and its packages are linked" '[ -f "$w3/php/vendor/autoload.php" ] && [ ! -L "$w3/php/vendor" ] && [ ! -L "$w3/php/vendor/composer" ] && [ "$(cat "$w3/php/vendor/acme/lib/x")" = lib ]'
 ok "packages five folders down are linked" '[ -d "$w3/a/b/c/d/node_modules/deep" ]'
 ok "none of it shows as a change" '[ "$(git -C "$w3" -c core.excludesFile="$w3/.git/prove/exclude" status --porcelain)" = " M packages/b/index.txt" ]'
+sleep 1; echo edited >> "$w3/node_modules/left/index.txt"; echo x > "$w3/t.sh"
+P run "$w3" F1 --test t.sh --expect "should be" -- sh -c 'exit 1'
+ok "a change that went through a link to the project's packages is named" 'grep -qF "WARNING: something wrote into the project" <<<"$out" && grep -qF "$r/node_modules/left/index.txt" <<<"$out"'
+echo left > "$r/node_modules/left/index.txt"
 P begin --name nm
 ok "begin removes the copies an earlier hunt of that name left, and no other" '[ ! -d "$w3" ] && [ -d "$w" ]'
-rm -r "$r/a" "$r/php" "$r/node_modules/.prisma" "$r/node_modules/.bin"
+rm -r "$r/a" "$r/php" "$r/node_modules/.prisma" "$r/node_modules/.bin" "$r/node_modules/@prisma" "$r/node_modules/.pnpm" "$r/.venv"
 # A submodule has its files in the copy
 git init -q "$tmp/sub"; echo in-sub > "$tmp/sub/f"; git -C "$tmp/sub" add f; git -C "$tmp/sub" -c user.email=t@example.com -c user.name=t -c commit.gpgsign=false commit -qm s
 git -C "$r" -c protocol.file.allow=always submodule --quiet add "$tmp/sub" sub 2>/dev/null; P snapshot; P open --name nm --head "$out"; w3="$out"
