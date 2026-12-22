@@ -29,9 +29,12 @@ this file. Subagents read them themselves: pass the absolute path, never paste t
     origin <base> pull/<n>/head`; the merge-base is `git merge-base origin/<base> <head>`. The
     code is not checked out, so everyone reads files with `git show <head>:<path>`.
 - **May its code run?** A PR from a fork (`fork: true`) is someone else's code: nobody runs it, its
-  tests or its scripts unless the user says so for this PR. Ask once, before the finders start.
-  Without a yes, finders and verifiers only read, and each must-fix is `not proven: code from a
-  fork, not run`.
+  tests or its scripts unless the user says so for this PR, in the arguments or in answer to your
+  question. Ask once, with AskUserQuestion, before the finders start. When you don't have that tool
+  nobody can answer: that is a no, so go on and don't end the turn to ask. Without a yes, finders
+  and verifiers only read, each must-fix is `not proven: code from a fork, not run`, and the
+  report's scope line says that nothing of it was run and how to allow it (`/hunt <n>, you may run
+  its code`).
 - **The diff.** Write `git diff -U5 <merge-base> <head>` to `.harness/hunt/<name>.diff`;
   `git diff --numstat` gives the size per file. Leave out lockfiles, snapshots, generated files
   and vendored code.

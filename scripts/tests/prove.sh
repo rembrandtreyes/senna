@@ -234,7 +234,7 @@ t='. src/limit.sh; echo x >> build/runs; if limit 10; then echo "runs: $(grep -c
 P run "$w" F15 --keep build --setup 'mkdir -p build' --test test/limit.test.sh --expect "10 should be allowed" -- sh test/limit.test.sh
 ok "--keep carries a folder over from run to run" '[ "$code" -eq 0 ] && grep -qx "runs: 2" "$pd/F15/green.log"'
 long=$((100000 + $$)); longer=$((9000000 + $$))   # how long to sleep: numbers no other process has
-running() { ps ax -o command= 2>/dev/null | grep -qx "sleep $1"; }
+running() { grep -qx "sleep $1" < <(ps ax -o command= 2>/dev/null); }
 t='. src/limit.sh; git tag from-the-test; git config user.name "from the test"; git branch b
 perl -e '"'print \"Ctrl-C: \", \$SIG{INT} || \"default\", \"\\n\"'"'
 nohup sleep '"$long"' >/dev/null 2>&1 & limit 10 || { echo "10 should be allowed"; exit 1; }'; both; before="$(git -C "$r" for-each-ref; git -C "$r" config --local -l)"; R F16
@@ -285,7 +285,7 @@ ok "a proof to look at twice says what at" '[ "$code" -eq 0 ] && [ "$(grep -c "l
 PROVE_PASSES=9; P rerun --name feat__x F1; PROVE_PASSES=1
 ok "and one with nothing of that does not" '! grep -q "look at this" <<<"$out" && grep -q "passed with the fix: 9 of 9" <<<"$out"'
 ok "rerun proves it again from the saved patches" '[ "$code" -eq 0 ] && grep -q "^proven: F1" <<<"$out" && [ "$(res F1 .rerun.result)" = proven ]'
-ok "and leaves no copy behind" '[ "$(ls "$TMPDIR" | grep -c .)" -eq 1 ]'
+ok "and leaves no copy behind" '[ "$(ls "$TMPDIR" | grep -cv "\.tmp$")" -eq 1 ]'
 P status --name feat__x --head "$snap"; n="$(find "$pd" -name proof.json | grep -c .)"
 ok "status lists each finding and counts the proven" 'grep -q "^F1	proven	unit	src/limit.sh:1	ten is refused$" <<<"$out" && grep -q "^F4	fix-fails" <<<"$out" && grep -qF "9 of $n proven" <<<"$out"'
 P status --name feat__x --head HEAD
@@ -348,8 +348,10 @@ P reset "$r"
 ok "reset refuses the checkout" '[ "$code" -eq 2 ] && [ "$(cat "$r/notes.txt")" = "$(printf "one\nTWO")" ]'
 P close "$r"
 ok "close refuses a folder open did not make" '[ "$code" -eq 2 ] && [ -f "$r/notes.txt" ]'
+ok "a folder for what else a verifier makes is next to the copy" '[ -d "$w.tmp" ]'
+mkdir -p "$w.tmp/second copy"; echo x > "$w.tmp/second copy/x"
 P close "$w"
-ok "close removes the copy and none of the packages it linked" '[ "$code" -eq 0 ] && [ ! -d "$w" ] && [ -f "$r/node_modules/left/index.txt" ] && [ -f "$r/packages/b/index.txt" ]'
+ok "close removes the copy, that folder, and none of the packages it linked" '[ "$code" -eq 0 ] && [ ! -d "$w" ] && [ ! -e "$w.tmp" ] && [ -f "$r/node_modules/left/index.txt" ] && [ -f "$r/packages/b/index.txt" ]'
 P begin --name feat__x; P status --name feat__x --head "$snap"
 ok "a new hunt starts without the last one's proofs, which are kept aside" 'grep -qF "0 of 0 proven" <<<"$out" && ls "$pd".2*/F1/proof.json >/dev/null'
 ok ".harness/ stays out of git" '! git -C "$r" status --porcelain | grep -q harness'

@@ -68,7 +68,9 @@ bash <prove.sh> open --name <name> --head <head>      # prints its path
 ```
 It holds the head exactly, uncommitted work under review included, with the project's installed
 dependencies linked in. Edit files only there. Never commit in it, and never edit or install
-anything in its `node_modules`, `.venv` or `vendor`: they lead to the user's own.
+anything in its `node_modules`, `.venv` or `vendor`: they lead to the user's own. Whatever else
+you make (a second copy, a database, the app's output, a helper script) goes in `<scratch>.tmp`:
+start those Bash calls with `export TMPDIR=<scratch>.tmp`. It is removed with the copy.
 
 **For each finding, the cheapest layer that can show it:** a static check (the type checker,
 a schema) < a unit test calling the function with the Failure line's input < an integration

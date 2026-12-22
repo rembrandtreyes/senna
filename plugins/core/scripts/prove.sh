@@ -13,14 +13,16 @@
 #       (moved to <hunt>.proofs.<time>, not deleted), and remove the scratch copies it left.
 #   prove.sh open --name <hunt> --head <commit>
 #       Make a scratch copy of that commit outside the repository, with the project's installed
-#       dependencies linked in, and print its path. Write the test and the fix there.
+#       dependencies linked in, and print its path. Write the test and the fix there. Next to it is
+#       a folder <path>.tmp for anything else you make; it goes when the copy is closed.
 #   prove.sh run <scratch> <id> --test <path> [--test <path>] --expect <text> [options] -- <command>
 #       The test is the --test files. The fix is everything else changed in the scratch copy. The
 #       command runs three times, each in a new copy of its own: with the test alone, with the test
 #       and the fix, and with the test alone again; then with the fix again, up to 8 times in 10
 #       seconds. --expect is text from the failure itself (one line of the assertion's message, not
-#       the test's name): a run without the fix has to print it, and the one with it must not. The scratch copy is only read; after "proven" it is reset for the next
-#       finding, and after anything else the test and the fix are still there to correct.
+#       the test's name): a run without the fix has to print it, and the one with it must not. The
+#       scratch copy is only read; after "proven" it is reset for the next finding, and after
+#       anything else the test and the fix are still there to correct.
 #       --at <path:line>, --finding <text>, --layer static|unit|integration|app (default unit;
 #       static needs no --test), --dir <folder to run in>, --timeout <seconds> (each run, default 300)
 #       --fix <path>    this file is part of the fix, although it is new, looks like a test's helper,
@@ -317,12 +319,13 @@ open_copy() {
   copy="$(mktemp -d "${TMPDIR:-/tmp}/hunt-$(plain_name).XXXXXX")" || die "cannot make a folder"
   copy="$(cd "$copy" && pwd -P)"
   printf '%s\n' "$copy" >> "$proj/.harness/hunt/.copies"
+  mkdir "$copy.tmp" || die "cannot make $copy.tmp"
   make_copy "$copy"
 }
 remove() { # remove <folder> : also when a tool left folders in it that cannot be written (Go's module cache)
   rm -rf "${1:?}" 2>/dev/null || { find "$1" -type d ! -perm -u+w -exec chmod u+w {} + 2>/dev/null; rm -rf "${1:?}"; }
 }
-close_copy() { is_copy "$1" && remove "$1" || { echo "prove: could not remove $1" >&2; return 1; }; }
+close_copy() { is_copy "$1" && remove "$1" && remove "$1.tmp" || { echo "prove: could not remove $1" >&2; return 1; }; }
 close_named() {
   local p rc=0
   [ -f "$proj/.harness/hunt/.copies" ] || return 0
@@ -440,7 +443,7 @@ failed_with() {
 not_loaded() {
   grep -aqE 'unittest\.loader\._FailedTest|Failed to import test module|ERROR collecting |errors? during collection|Test suite failed to run|Failed Suites [0-9]|\[(build|setup) failed\]|^error: could not compile|errors? occurred outside of examples' "$1" && return 0
   # node --test: all that failed is the file itself, and not by an assertion of its own
-  grep -aqE "$node_file" "$1" && ! grep -aqE 'AssertionError|ERR_ASSERTION' "$1" && ! grep -aE '^ *(# Subtest: |✖ |✔ )' "$1" | grep -avE 'failing tests:' | grep -aqvE "$node_file"
+  grep -aqE "$node_file" "$1" && ! grep -aqE 'AssertionError|ERR_ASSERTION' "$1" && ! grep -aqvE "$node_file" < <(grep -aE '^ *(# Subtest: |✖ |✔ )' "$1" | grep -avE 'failing tests:')
 }
 node_file='^ *(# Subtest: |✖ |✔ ).*\.[cm]?[jt]sx?( \([0-9.]+ms\))?$'
 # nothing_ran <log> : by the runner's own count, no test ran
@@ -449,7 +452,7 @@ nothing_ran() {
   grep -aqE '^(#|ℹ) pass 0$|^Ran 0 tests|^NO TESTS RAN|no tests ran|No tests? (files? )?found|^ *0 passing|^0 examples' "$1" && return 0
   ran="$(sed -n 's/^Ran \([0-9]*\) test.*/\1/p' "$1" | tail -n 1)"
   [ -n "$ran" ] && [ "$(sed -n 's/^OK (skipped=\([0-9]*\).*/\1/p' "$1" | tail -n 1)" = "$ran" ] && return 0
-  grep -aqE '\[no tests to run\]$' "$1" && ! grep -aE '^ok ' "$1" | grep -qv 'no tests to run' && return 0
+  grep -aqE '\[no tests to run\]$' "$1" && ! grep -qv 'no tests to run' < <(grep -aE '^ok ' "$1") && return 0
   grep -aqE '^(=+ .*)?[0-9]+ (skipped|deselected)|^ *Tests:? +.*[0-9]+ (skipped|todo)' "$1" && ! grep -aqE '[0-9]+ passed' "$1" && return 0
   grep -aqE '^test result: ok\. ' "$1" && ! grep -aqE '^test result: ok\. [1-9]' "$1"
 }

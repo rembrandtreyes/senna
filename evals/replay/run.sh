@@ -147,7 +147,9 @@ if [ "$mode" = selftest ]; then
     tree_at "$(cfg "$id" MERGE)" "$tmp/$id-merge" || { echo "BAD  $id: could not build the merge tree"; bad=1; continue; }
     if grade "$id" "$tmp/$id-base" "$tmp/$id-base.log"; then
       echo "BAD  $id: the hidden tests pass on the base commit, so doing nothing would resolve it"; bad=1
-    elif ! grade "$id" "$tmp/$id-merge" "$tmp/$id-merge.log"; then
+    # Twice before it counts: the tests are as they shipped, and PR #3's lose a race between printf and
+    # `grep -q` now and then on a busy machine.
+    elif ! grade "$id" "$tmp/$id-merge" "$tmp/$id-merge.log" && ! grade "$id" "$tmp/$id-merge" "$tmp/$id-merge.log"; then
       echo "BAD  $id: the hidden tests fail on the merge commit, so the real PR would not resolve it"; bad=1
       tail -n 5 "$tmp/$id-merge.log" | sed 's/^/       /'
     else

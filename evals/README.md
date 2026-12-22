@@ -841,6 +841,21 @@ script still accepts from the three sets goes to a reader, mixed with the 14 tru
 which is which, and with the instructions `/hunt` gives. Reported: how many wrong ones get past both,
 and how many true ones the reader throws out.
 
+**Third amendment, after Part B, before the runs it asks for.** Part B ran as written (14 runs, $22.93),
+and 0.31.0 breaks two of the six conditions:
+- **3:** `new` flagged 10 of the 12 plants, `old` all 12. Both misses are in the fork case: the skill
+  says to ask before running a fork's code, nobody can answer a `claude -p` run, and it ended there
+  without looking at the code.
+- **4:** the script removed all its copies, but in one run (state) the verifiers left five copies of the
+  code they had made themselves. (`old` left some in three runs.)
+
+Core 0.32.0 changes that: where nobody can answer, the hunt goes on without running the code, and
+`prove.sh open` gives verifiers a folder for what they make, which goes with the copy. To show that it
+does, `fork` is run twice more and `state` once, with 0.32.0. Each `fork` run has to flag both plants, run
+none of the PR's code and say so; the `state` run has to flag both and leave no copy of the code. The
+result of Part B stands as it is: these runs are made after the answers were opened, by the one who
+wrote the fix.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
