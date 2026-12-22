@@ -102,10 +102,13 @@ for them.
 
 **Then check the proofs yourself.** A verifier's word is not a proof; the record is.
 1. `prove close --name <name>` removes any scratch copy a verifier left.
-2. `prove rerun --name <name>` runs every proven one again from its saved patches in a fresh
-   copy. One that does not repeat is not proven: put what it ended in on its Proof line. (A test
-   that needs a service its verifier started and stopped ends that way too: say so.)
-3. `prove status --name <name> --head <head>` is the list the report's Proof lines and Proven
+2. `prove rerun --name <name>` runs every proven one again from its saved patches in new copies.
+   One that does not repeat is not proven: put what it ended in on its Proof line. (A test that
+   needs a service its verifier started and stopped ends that way too: say so.)
+3. Read each proven one's `test.patch` and `fix.patch`. The script can't see a test that asserts
+   the wrong thing, reads the source instead of running it or mocks the answer, nor a fix that
+   knows only the test's input. A finding with one of those is `not proven`, for that reason.
+4. `prove status --name <name> --head <head>` is the list the report's Proof lines and Proven
    count come from. A finding called proven that it does not show as `proven` is `not proven`.
 
 ## 5. Report

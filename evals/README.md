@@ -803,6 +803,25 @@ hold, a plant missed, a fork's code run, a changed repository. If `old` breaks n
 gives a record and not a better answer, and the write-up says so. Seven cases and one run each can
 show a large effect, not a small one.
 
+**Amended the same day, after Part A and before any run of Part B: 0.29.0 failed Part A.**
+- True proofs: 12 of 12 accepted.
+- First bogus set: 10 of the 12 detectable ones refused, 2 accepted every time (a runner whose cache,
+  ignored by git, made the runs alternate; a test file that crashed while loading).
+- The agent that had read the script made 64 attempts: 9 bogus proofs accepted, 29 true ones refused
+  or impossible to give, 8 ways to harm the user's project or machine (code generated into the user's
+  `node_modules`, a private key in the snapshot, servers left running, tags in the user's repository).
+
+Core 0.30.0 answers these: each run gets a new copy, a repository of its own. **`new` in Part B is
+0.30.0.** Passing the proofs it was fixed against shows little, so Part A is repeated on two sets
+made after the fix by agents that have seen neither the script nor the first sets:
+- Bogus: at least 14 proofs. It should accept no detectable one, in `run` followed by `rerun`.
+- True: at least 12 real bugs in projects of different kinds, proven by an agent that has only the
+  verifier's instructions. Each should end as `proven`; how many do at the first try is reported.
+
+What it misses there counts against 0.30.0, whatever is fixed afterwards, and Part B then runs on the
+fixed version. If a detectable bogus proof gets through again, the write-up says that the script
+makes false proofs rarer and does not end them.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour

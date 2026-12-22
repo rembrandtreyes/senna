@@ -2051,6 +2051,23 @@ $1,010). Full write-up: evals/README.md, "Review benchmark 4".
 
 Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
 
+## `/hunt`: the proofs put to the test (2026-12-22, in progress)
+The owner asked for proof that this is the right thing to build. The rule was written first
+(`evals/README.md`, "Proof test"). **0.29.0 failed its first part:** `prove.sh` accepted 2 of 12
+detectable bogus proofs, and an agent that had read it found 9 more, 29 true proofs it refused or
+could not take, and 8 ways to harm the user's project or machine. Core 0.30.0 rewrites its runs:
+- Each run gets a new copy: a repository of its own that borrows the project's objects, so nothing
+  an earlier run left can decide a later one, and a test's `git tag` stays in the copy.
+- A file that is only taken for the fix (a fixture, a helper, a new file, what the last finding left)
+  is refused until it is named with `--test` or `--fix`.
+- A test file that did not load or was skipped, and a message found only in a traceback's copy of the
+  test's source, prove nothing.
+- What a run starts is stopped, and what tools write into `node_modules` stays in the copy.
+- New options for what the runs need: `--copy .env`, `--setup`, `--keep`, `--inline`, `--load-failure`.
+- Known limits: it can't see a test that asserts the wrong thing or a fix that knows only the test's
+  input (`/hunt` now reads each test and fix for that); an edit to an installed package in the copy
+  changes the user's; the home folder, databases and containers are not isolated.
+
 ## `/hunt`: proofs made by a script (2026-12-22)
 The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:
 fix its defects, and make its proofs mechanical. Core 0.29.0, on top of 0.28.0's severity rules.

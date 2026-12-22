@@ -58,8 +58,8 @@ like the others.
 
 ## 3. Prove: every `must fix`, and every `traced` `unclear`
 "Proven" is what `prove.sh` prints, never your own judgement: it runs the test without the fix,
-with it, and without it again, and files the patches, the logs and the result. Your caller runs it
-all again.
+with it, and without it again, each time in a new copy, and files the patches, the logs and the
+result. Your caller runs it all again.
 
 **Your scratch copy**, one for the batch, opened from the project's folder (else give
 `--project <folder>`):
@@ -67,7 +67,8 @@ all again.
 bash <prove.sh> open --name <name> --head <head>      # prints its path
 ```
 It holds the head exactly, uncommitted work under review included, with the project's installed
-dependencies linked in. Edit files only there. Never commit in it.
+dependencies linked in. Edit files only there. Never commit in it, and never edit or install
+anything in its `node_modules`, `.venv` or `vendor`: they lead to the user's own.
 
 **For each finding, the cheapest layer that can show it:** a static check (the type checker,
 a schema) < a unit test calling the function with the Failure line's input < an integration
@@ -76,33 +77,44 @@ a real local dependency where the project's tests use one) < the running app. Fo
 project's test conventions (framework, file location, how it mocks), so the test could be
 committed as it is; a language skill that is loaded (react-next, go, rust, expo) names the tool
 for each layer. Mock only what the project's own tests mock: a proof whose mock assumes the
-answer proves nothing.
+answer proves nothing, and neither does a test that reads the source instead of running it.
 1. Write a test in the copy that asserts the correct behaviour (what the description or the
    contract says), so it fails on the head. Give each finding a test file of its own, new
    rather than an existing one, so that its patches stand alone.
 2. Apply the finding's fix in the copy: the smallest change to the code, not to a test or a
-   test helper. Everything you change besides the `--test` files counts as the fix. When the
-   whole behaviour also needs another finding's fix, assert only the part this fix changes and
-   name the other finding on the Fix line.
+   test helper. Everything you change besides the `--test` files counts as the fix, so name each
+   fixture and helper of the test with `--test` as well, and each new file of the fix with
+   `--fix <path>`; delete what a run by hand left. When the whole behaviour also needs another
+   finding's fix, assert only the part this fix changes and name the other finding on the Fix
+   line.
 3. Run them, with the project's runner narrowed to that file:
    ```
    bash <prove.sh> run <scratch> F3 --test <test file> --expect '<the assertion that fails>' \
      --at <path:line> --finding '<the problem, one line>' --layer unit -- npx vitest run <test file>
    ```
    `--expect` is the message the finding's failure prints (`expected 200 to be 401`), not the
-   test's name and not an import error. Keep `--timeout` (seconds for each of the three runs,
-   default 300) low enough that all three fit in one Bash call.
+   test's name and not an import error. Let the runner be the command itself: a pipe hides its exit
+   code. Keep `--timeout` (seconds for each of the three runs, default 300) low enough that all
+   three fit in one Bash call.
+   The runs start from the head, the test and the fix, and nothing else. So say what they need:
+   `--copy .env` (a file git ignores, from the project), `--setup '<command>'` (a build, a
+   migration), `--keep target` (a build folder to carry from run to run, when each would take
+   minutes), and variables in the command: `-- env PYTHONPATH=src pytest …`. When the test has to
+   be in the code's own file (Rust's `mod tests`), add `--inline`: run once with only the test
+   written, then again with the fix.
 4. Read what it prints:
    - `proven`: done. The copy is clean again for the next finding.
-   - `wrong-failure`, `weak-expect`, `could-not-run`: the test is at fault, not the code. Fix it
-     and run again; the test and the fix are still in the copy.
+   - `wrong-failure`, `weak-expect`, `test-did-not-run`, `could-not-run`: the test is at fault, not
+     the code. Fix it and run again; the test and the fix are still in the copy. Only when the
+     finding is that the code does not load at all: `--load-failure`.
    - `fix-fails`: the fix is wrong, or the test does not load the copy's code (a Python package
      installed in editable mode still points at the checkout: set `PYTHONPATH`).
    - `not-repeatable`: the test passed without the fix the second time. It is flaky, or lives off
-     what an earlier run left (a row, a build): have it set up its own state, or force the order
-     of a race instead of waiting for it.
-   - `passes-on-head`: does the test reach the quoted line with the Failure line's input? If you
-     can show that it does, the finding is `disproven`; if not, fix the test.
+     what an earlier run left outside the copy (a row in a database): have it set up its own
+     state, or force the order of a race instead of waiting for it.
+   - `passes-on-head`: did it need something git ignores, which the last line then names? Does the
+     test reach the quoted line with the Failure line's input? If you can show that it does, the
+     finding is `disproven`; if not, fix the test.
    Before the next finding, clear what an unproven one left: `bash <prove.sh> reset <scratch>`.
 5. If no lower layer can show it, the running app is the proof: write a script that starts the
    app, drives it to the failure, checks the answer and stops it, and run that with `--layer app`.
