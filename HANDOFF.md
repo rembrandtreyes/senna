@@ -1988,3 +1988,40 @@ stage, then verifier subagents that prove each bug, in the real app as well. Cor
   project that starts its local services.
 
 Spend: $578.64 of the about $600 approved.
+
+## `/hunt`: proofs made by a script (2026-12-22)
+The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:
+fix its defects, and make its proofs mechanical. Core 0.28.0.
+- **`scripts/prove.sh` decides what is proven,** not the verifier. It runs the test without the fix,
+  with it, and without it again, and requires the named failure text in both runs without. It
+  keeps the test, the fix and the logs in `.harness/hunt/<name>.proofs/<id>/`. `/hunt` then repeats
+  every proof in a fresh copy and reports from that record.
+- **Defects fixed,** the first three reproduced before the fix:
+  - Untracked files were missing from the diff the finders read. The head is now a commit of the
+    work tree, on no branch (`prove.sh snapshot`), used for the diff, the anchor check and the proofs.
+  - Undoing a fix with `git checkout -- <file>` also wiped the uncommitted work under review from
+    the scratch copy. The copy's `HEAD` is now that snapshot.
+  - The anchor check failed quotes with escaped backticks and paths with `..`.
+  - No rule kept a fork's code from being run. It now takes the user's yes, as in `/vet`.
+  - `/hunt <level> <base> <focus>` passed neither the base nor the focus on. It now passes the commit
+    range and the focus.
+  - In some apps `/code-review` hands its caller the review's instructions instead of a report. The
+    skill now says to follow them.
+  - `/code-review` hides nits and pre-existing bugs by default on recent models. `/hunt` now asks for
+    them, and a verifier re-rates each one (`xhigh` once filed a planted double post as a nit).
+- **Monorepos:** the scratch copy links `node_modules` entry by entry, so that a link to one of the
+  repository's own packages loads the copy's version, with the fix.
+- **Checked live, one run each (not a benchmark):**
+  - A verifier subagent on a toy project with two planted bugs, one tagged nit, and one false
+    finding: it proved both, raised the nit, rejected the false one and found two more. All four
+    proofs repeated in a fresh copy. Its list of gaps in the brief is worked in.
+  - `/code-review high` on this change, with the new flags, range and focus: seven findings, all fixed.
+    Two were in the proof itself: a file the first run left could make the second pass (hence the
+    third run), and a new hunt took over the last one's proofs by id (hence `prove.sh begin`).
+- **Not checked:** a whole `/hunt` run since these changes, on a branch or a fork's PR; macOS, except
+  through CI.
+- **Next, not started:**
+  - `/code-review high` as the default finder; a list of what must stay true, written before the
+    search; one finder that runs code; a script that checks the finders' ledger against the diff.
+  - A live test with a real bug and a decoy.
+  - A benchmark of bugs that show only when the code runs (about $200, needs a new budget).

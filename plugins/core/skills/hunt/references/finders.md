@@ -6,7 +6,7 @@ every defect you can give a concrete failure for, even ones you half believe. A 
 quietly drops doubtful candidates is the usual cause of a missed bug. Do not report style.
 
 Read-only: no edits, no commits, no installs, nothing posted. You may run read-only commands
-(`git`, `grep`, the project's existing tests). When the code is not checked out, read files with
+(`git`, `grep`, the project's existing tests, unless you were told that no code may run). When the code is not checked out, read files with
 `git show <head>:<path>`.
 
 Start with the description of what the change should do, then the diff file, then your angle

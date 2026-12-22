@@ -16,13 +16,25 @@ Finder and verifier briefs are in `references/finders.md` and `references/verifi
 this file. Subagents read them themselves: pass the absolute path, never paste the briefs.
 
 ## 1. Scope
-- **Base and head.** A base branch: head is `HEAD` plus uncommitted changes, base is
-  `git merge-base <base> HEAD`. A PR number: `gh pr view <n> --json baseRefName,headRefOid`,
-  then `git fetch origin <baseRefName> pull/<n>/head`; head is `<headRefOid>` and the code is not
-  checked out, so everyone reads files with `git show <head>:<path>`.
-- **The diff.** Write `git diff -U5 <merge-base> <head>` (no `<head>` for the working tree) to
-  `.harness/hunt/<branch or pr-N, / as __>.diff`; `git diff --numstat` gives the size per file.
-  Leave out lockfiles, snapshots, generated files and vendored code.
+`prove` below is `bash <harness scripts dir>/prove.sh`; the scripts dir is in the session context.
+`<name>` is the branch or `pr-<n>`, with `/` written as `__`. Start with `prove begin --name
+<name>`, which sets aside the proofs of an earlier hunt: its ids mean other findings.
+- **Base and head.** Head is always a commit, so that finders, the anchor check and the proofs all
+  read the same code.
+  - A base branch: head is what `prove snapshot` prints, a commit on no branch that holds `HEAD`
+    plus uncommitted changes and untracked files. If it names a file it left out as a secret, say
+    so in the report. The merge-base is `git merge-base <base> HEAD`.
+  - A PR number: `gh api repos/{owner}/{repo}/pulls/<n> --jq '{title, body, base: .base.ref,
+    head: .head.sha, fork: (.head.repo.full_name != .base.repo.full_name)}'`, then `git fetch
+    origin <base> pull/<n>/head`; the merge-base is `git merge-base origin/<base> <head>`. The
+    code is not checked out, so everyone reads files with `git show <head>:<path>`.
+- **May its code run?** A PR from a fork (`fork: true`) is someone else's code: nobody runs it, its
+  tests or its scripts unless the user says so for this PR. Ask once, before the finders start.
+  Without a yes, finders and verifiers only read, and each must-fix is `not proven: code from a
+  fork, not run`.
+- **The diff.** Write `git diff -U5 <merge-base> <head>` to `.harness/hunt/<name>.diff`;
+  `git diff --numstat` gives the size per file. Leave out lockfiles, snapshots, generated files
+  and vendored code.
 - **What it should do.** The task file (`.harness/current-task`), else the PR title and body,
   else the commit messages. Note its path or save it next to the diff.
 - **Rules.** The CLAUDE.md / AGENTS.md files at the root and in each changed file's folders.
@@ -31,7 +43,7 @@ this file. Subagents read them themselves: pass the absolute path, never paste t
   tests finders.
 
 You coordinate; the subagents read the code. Don't open source files or review the change
-yourself at any point: everything in the report comes from a finder or a verifier, and your own
+yourself (2b has the one exception): everything in the report comes from a finder or a verifier, and your own
 context stays small enough to pool their results.
 
 ## 2. Finders, all in one message
@@ -45,43 +57,56 @@ together, `general-purpose` subagents:
 - one **claims** finder (the description's claims, tests, edge inputs, project rules).
 Give each: its role and the path of `references/finders.md`; base, merge-base and head, and
 whether the code is checked out; the diff file; the description's path; the rules files; its
-slice (lines finders); what Ariadne printed (contracts, claims); and the focus, if any. Tell each
-it is read-only: no edits, no commits, no installs, nothing posted.
+slice (lines finders); what Ariadne printed (contracts, claims); the focus, if any; and, for a
+fork, that no code may run. Tell each it is read-only: no edits, no commits, no installs, nothing
+posted.
 
 ## 2b. Finders from `/code-review` (a level was given)
 Instead of section 2, run Claude Code's built-in review with the Skill tool: skill `code-review`,
-args `<level>`, plus the PR number when the target is a PR (with no target it reviews the
-checked-out branch against its base). Pass no other flag: `--fix` and `--comment` would act on
-the findings, and `--max-findings` stays set for the user's later reviews. Wait for its report.
-- Every finding it does not tag as a nit or pre-existing is a candidate: keep its `path:line`,
-  its wording, and its failure scenario as the Failure line; it was found by `/code-review
-  <level>`.
-- Its nits and pre-existing findings go to the report's Nits and Pre-existing sections as it
-  wrote them, marked `(from /code-review, not checked)`. Verifiers don't spend time on them.
+args `<level> --include-nits --include-pre-existing <target>`. The target is `<merge-base>..<head>`
+(for a branch: without it the review skips untracked files and picks its own base), or the PR
+number, followed by `, with a focus on <focus>` when there is one. Pass no other flag: `--fix` and
+`--comment` would act on the findings, and `--max-findings` stays set for the user's later
+reviews. Wait for its report. Some apps hand you the review's instructions instead: follow them
+through to their `ReportFindings` call, the one time you read the code yourself. Such a review may
+not have checked its own findings, so take them to section 4 as they are.
+- Every finding is a candidate, its nits and pre-existing ones included: left to itself it hides
+  both, and it has filed a real double post as a nit. Keep its `path:line`, its wording, its tag,
+  and its failure scenario as the Failure line; it was found by `/code-review <level>`.
 - If it fails or returns no report, say so and fall back to section 2.
 
 ## 3. Pool
 Merge the candidates. Two candidates are one when they name the same defect at the same place;
 keep the clearer wording and every finder's name. Different defects on one line stay separate.
 Save the pooled list as `.harness/hunt/<name>.candidates.md`, one finding per bullet with its
-`Quote:` line when the finder gave one, and run `bash <harness scripts dir>/anchor-check.sh <that
-file>` (`--ref <head>` when not checked out; the scripts dir is in the session context).
+`Quote:` line when the finder gave one, and run `bash <harness scripts dir>/anchor-check.sh --ref
+<head> <that file>`.
 `no-file`, `no-line` and `quote-mismatch` go to Dropped and no further. `relocated`: use the line
 it prints. A candidate with no quote (all of `/code-review`'s) is checked for its file and line
-only; its verifier quotes the line.
+only; its verifier quotes the line. Give each survivor an id, `F1`, `F2` and so on: its proof is
+filed under it.
 
 ## 4. Verify and prove
 Split the survivors into batches of about 8, grouped by file, and start one `general-purpose`
 verifier per batch, in one message, in the foreground, with the path of `references/verifier.md`, the same scope
-details as the finders, its batch number and its batch, and how the project runs its tests (the
-test script and runner, from the package manifest or README). Each verifier reads the code to
-give every finding `real`, `false` or `unclear` and a severity, then proves each must-fix by
-running it in a scratch copy of its own: a failing test at the cheapest layer (unit,
-integration, the running app) that passes once the fix is applied. Then each must-fix that a
-user meets in a flow (a page, an API route, a server action, a job, a webhook) is reproduced in
-the running app, started from the scratch copy against local services. Tell the verifiers how
-the project starts locally when its README, package scripts, docker compose or a `run` skill
-say. Don't review the code yourself while finders or verifiers run: wait for them.
+details as the finders, `<name>`, the path of `prove.sh`, its batch with the ids, and how the
+project runs its tests (the test script and runner, from the package manifest or README). Each
+verifier reads the code to give every finding `real`, `false` or `unclear` and a severity, then
+proves each must-fix with `prove.sh` in a scratch copy of its own: a test at the cheapest layer
+(unit, integration, the running app) that fails on the head and passes once the fix is applied.
+Then each must-fix that a user meets in a flow (a page, an API route, a server action, a job, a
+webhook) is reproduced in the running app, started from the scratch copy against local services.
+Tell the verifiers how the project starts locally when its README, package scripts, docker
+compose or a `run` skill say. Don't review the code yourself while finders or verifiers run: wait
+for them.
+
+**Then check the proofs yourself.** A verifier's word is not a proof; the record is.
+1. `prove close --name <name>` removes any scratch copy a verifier left.
+2. `prove rerun --name <name>` runs every proven one again from its saved patches in a fresh
+   copy. One that does not repeat is not proven: put what it ended in on its Proof line. (A test
+   that needs a service its verifier started and stopped ends that way too: say so.)
+3. `prove status --name <name> --head <head>` is the list the report's Proof lines and Proven
+   count come from. A finding called proven that it does not show as `proven` is `not proven`.
 
 ## 5. Report
 ```
@@ -95,7 +120,7 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
    Failure: <input or state → wrong result>
    Chain: <path:line → path:line → ...>   (only for a finding that crosses files)
    Checked: <real: evidence path:line> · found by <finder(s)>
-   Proof: <proven (unit | integration | app): the command and the failing assertion | not proven: why, and what would run it>
+   Proof: <proven (static | unit | integration | app): the command and the failing assertion | not proven: why, and what would run it>
    App: <reproduced: the steps, what the user saw, and the same steps with the fix | not run: why | not a user flow>
 ### Should fix
 ### Needs a look (not settled)
@@ -106,13 +131,17 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
    <finding>: <false: the line that prevents it | no-file | no-line | quote-mismatch>
 Proven: <k of the must-fix findings, by layer> · Reproduced in the app: <m of the n in a user flow> · Not checked: <slices or hunks a finder did not reach, boundaries no one could read>
 
+Proofs: .harness/hunt/<name>.proofs/<id>/ (test.patch, fix.patch, both logs) · run them again with `bash <harness scripts dir>/prove.sh rerun --name <name>`
+
 <details><summary>Proof tests</summary> each test in full, with the path it would live at, and the steps of each app-level proof </details>
 ```
 - `real` findings go under the heading their severity names, proven ones first. A must-fix that
   could not be proven stays under Must fix with its reason: no proof is not evidence against it.
 - An `unclear` goes under Needs a look, except one with must-fix harm that its verifier traced
   up to one missing fact: that goes under Must fix, marked `unconfirmed: <the missing fact>`,
-  unless a proof settled it either way.
+  unless a proof settled it either way. One proven only on an assumption about what the code is
+  meant to do is a question for the author: say which.
+- A nit or pre-existing finding its verifier did not re-rate stays under that heading.
 - `disproven` (a test that reaches the line passes on the head) goes under Needs a look with
   the test. `false` goes to Dropped with the line that prevents it. Never drop a finding for
   being unlikely: a reachable failure stays at the severity of its harm.
@@ -121,4 +150,4 @@ Proven: <k of the must-fix findings, by layer> · Reproduced in the app: <m of t
   on its own line: the anchor check reads both.
 - If no must-fix survives, say so plainly. Don't pad any section.
 - The proof tests are the author's to keep: offer to add them to the branch as regression
-  tests, and add them only when the user says so.
+  tests (`git apply` each test.patch), and add them only when the user says so.

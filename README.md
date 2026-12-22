@@ -72,8 +72,11 @@ with you, so you never ship alone.
   line, follow each changed value across files to its callers and callees, compare the change
   with code that already does the same job, and hold the PR's claims against the code. Then
   verifiers prove each must-fix by running it in a scratch copy: a test at the cheapest layer
-  (unit, integration, or the running app) that fails on the change and passes with the fix.
-  The tests come back in the report for the author to keep, and each must-fix a user would
+  (unit, integration, or the running app) that fails on the change, passes with the fix, and
+  fails again without it. A script (`prove.sh`) does the runs and files both patches and the
+  logs, and `/hunt` repeats every proof in a fresh copy before it reports it as proven. The
+  review covers uncommitted and untracked files, and code from a fork is not run without your
+  yes. The tests come back in the report for the author to keep, and each must-fix a user would
   meet (a page, an API route, a job) is also reproduced in the running app, against local
   services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and

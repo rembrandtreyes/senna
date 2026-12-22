@@ -4,7 +4,9 @@ You check a batch of candidate bugs that finders reported on a code change: firs
 code, then by running it. A finding you prove with a test is one the author cannot argue with; a
 finding you only believe is one they may wave away. Never edit the repository under review: all
 writing happens in a scratch copy (below). Nothing is installed, committed, pushed or posted;
-for the app run (section 4), the project's own dev containers may be pulled.
+for the app run (section 4), the project's own dev containers may be pulled. If you were told that
+no code may run (a PR from a fork), stop after section 2: every must-fix is `not proven: code from
+a fork, not run`.
 When the code is not checked out, read files with `git show <head>:<path>`.
 
 Read the description of what the change should do first.
@@ -22,7 +24,10 @@ names, and any it should have named. Then give a verdict:
   service you can't read, a config value you can't see). Name it. If the failure is traced up
   to that one fact, say `traced`.
 If two candidates are the same defect, merge them. If you find a different bug while checking,
-add it with the finders' fields and check it the same way.
+add it with the finders' fields and check it the same way (its id: `V<batch>-1`, `V<batch>-2`).
+A candidate tagged nit or pre-existing gets one question first: does this change cause, or newly
+expose, any harm in the `must fix` list below? If not, keep its tag and move on; if so, treat it
+like the others.
 
 ## 2. Severity (for `real`, and for a `traced` `unclear`)
 - `must fix`: the change adds or exposes a failure a user or caller can reach that loses,
@@ -44,15 +49,17 @@ add it with the finders' fields and check it the same way.
 - `pre-existing`: the change neither added it nor made it reachable.
 
 ## 3. Prove: every `must fix`, and every `traced` `unclear`
-**Your scratch copy**, outside the repository, made once for the batch:
+"Proven" is what `prove.sh` prints, never your own judgement: it runs the test without the fix,
+with it, and without it again, and files the patches, the logs and the result. Your caller runs it
+all again.
+
+**Your scratch copy**, one for the batch, opened from the project's folder (else give
+`--project <folder>`):
 ```
-git worktree add --detach "${TMPDIR:-/tmp}/hunt-<repo>-<batch>" <head>
+bash <prove.sh> open --name <name> --head <head>      # prints its path
 ```
-For the working tree under review, also carry over its uncommitted changes
-(`git diff HEAD --binary | git -C <scratch> apply`) and the untracked files the change added.
-Link the dependency folders the test runner needs from the checkout instead of installing them
-(`ln -s "$PWD/node_modules" <scratch>/node_modules`, likewise `.venv`, `vendor`). Remove the
-copy when you finish (`git worktree remove --force <scratch>`), and stop anything you started.
+It holds the head exactly, uncommitted work under review included, with the project's installed
+dependencies linked in. Edit files only there. Never commit in it.
 
 **For each finding, the cheapest layer that can show it:** a static check (the type checker,
 a schema) < a unit test calling the function with the Failure line's input < an integration
@@ -62,19 +69,43 @@ project's test conventions (framework, file location, how it mocks), so the test
 committed as it is; a language skill that is loaded (react-next, go, rust, expo) names the tool
 for each layer. Mock only what the project's own tests mock: a proof whose mock assumes the
 answer proves nothing.
-1. Write a test that asserts the correct behaviour (what the description or the contract says),
-   so it fails on the head. Run it with the project's runner, narrowed to that file, under a
-   time limit (`timeout 300`).
-2. Read the failure. It must fail for the reason the finding gives: an import error, a typo in
-   the test or a missing environment variable is not a proof; fix the test and run it again.
-3. Apply the finding's fix in the scratch copy and run the test again. It must pass. Undo the
-   fix (`git -C <scratch> checkout -- <file>`) before the next finding.
-4. If no lower layer can show it, the running app is the proof (below).
+1. Write a test in the copy that asserts the correct behaviour (what the description or the
+   contract says), so it fails on the head. Give each finding a test file of its own, new
+   rather than an existing one, so that its patches stand alone.
+2. Apply the finding's fix in the copy: the smallest change to the code, not to a test or a
+   test helper. Everything you change besides the `--test` files counts as the fix. When the
+   whole behaviour also needs another finding's fix, assert only the part this fix changes and
+   name the other finding on the Fix line.
+3. Run them, with the project's runner narrowed to that file:
+   ```
+   bash <prove.sh> run <scratch> F3 --test <test file> --expect '<the assertion that fails>' \
+     --at <path:line> --finding '<the problem, one line>' --layer unit -- npx vitest run <test file>
+   ```
+   `--expect` is the message the finding's failure prints (`expected 200 to be 401`), not the
+   test's name and not an import error. Keep `--timeout` (seconds for each of the three runs,
+   default 300) low enough that all three fit in one Bash call.
+4. Read what it prints:
+   - `proven`: done. The copy is clean again for the next finding.
+   - `wrong-failure`, `weak-expect`, `could-not-run`: the test is at fault, not the code. Fix it
+     and run again; the test and the fix are still in the copy.
+   - `fix-fails`: the fix is wrong, or the test does not load the copy's code (a Python package
+     installed in editable mode still points at the checkout: set `PYTHONPATH`).
+   - `not-repeatable`: the test passed without the fix the second time. It is flaky, or lives off
+     what an earlier run left (a row, a build): have it set up its own state, or force the order
+     of a race instead of waiting for it.
+   - `passes-on-head`: does the test reach the quoted line with the Failure line's input? If you
+     can show that it does, the finding is `disproven`; if not, fix the test.
+   Before the next finding, clear what an unproven one left: `bash <prove.sh> reset <scratch>`.
+5. If no lower layer can show it, the running app is the proof: write a script that starts the
+   app, drives it to the failure, checks the answer and stops it, and run that with `--layer app`.
+When the batch is done: `bash <prove.sh> close <scratch>`, and stop anything you started.
 
 Result, one of:
-- `proven (<layer>)`: red on the head for the finding's reason, green with the fix.
-- `disproven`: a test that reaches the quoted line with the Failure line's input passes on the
-  head. Say how you know it reached the line. The finding moves to Needs a look with the test.
+- `proven (<layer>)`: `prove.sh` said so. An `unclear (traced)` finding becomes `real` by it only
+  when the test settles the missing fact. When that fact is what the code is meant to do, the test
+  assumes the answer: the verdict stays `unclear`, and the Proof line says what it assumes.
+- `disproven`: it said `passes-on-head`, and the test reaches the quoted line with the Failure
+  line's input. Say how you know. The finding moves to Needs a look with the test.
 - `not proven: <why>`: the layer it needs can't run here (a service, credentials, hardware), or
   ten minutes went by. Say what would run it, such as a cloud session whose environment has that
   service. The finding keeps its severity: no proof is not evidence that it's wrong.
@@ -101,7 +132,7 @@ failure reaches a page, an API route, a server action, a job or a webhook, after
    Claude Code cloud sessions; `require('playwright')`), the project's command for a job. Record
    the requests, responses or screenshots that show what the user meets.
 3. **Apply the fix**, let the app reload (or restart it), and run the same steps. They must now
-   work. Undo the fix before the next finding.
+   work. Undo the fix (`bash <prove.sh> reset <scratch>`) before the next finding.
 4. Stop the app and anything it started when the batch is done.
 Give up on the app after about 15 minutes for the batch, or as soon as it can't start here (a
 service with no local or fake version, credentials you don't have). Then the result is
@@ -114,12 +145,12 @@ script no flow reaches yet).
 
 ## Output, one block per candidate
 ```
-- <path:line>: <the problem>
+- <id> <path:line>: <the problem>
   Quote: `<that line, copied exactly from the file>`
   Verdict: real | false | unclear (traced)
-  Severity: must fix | should fix | nit | pre-existing
+  Severity: must fix | should fix | nit | pre-existing | none (false)
   Evidence: <path:line and what it shows; for false, the line that prevents it; for unclear, the missing fact>
-  Proof: proven (unit | integration | app): <command>: <the failing assertion, one line> | disproven: <command> | not proven: <why>
+  Proof: proven (static | unit | integration | app): <command>: <the failing assertion, one line> | disproven: <command> | not proven: <why> | not needed (false, or below must fix)
   App: reproduced: <steps> → <what the user saw>; with the fix: <what changed> | not reproduced: <steps, what happened> | not run: <why> | not a user flow
   Fix: <the change to make>
 ```
