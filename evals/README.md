@@ -751,6 +751,58 @@ the rules.
 **Cost:** $224.22: $202.59 for the 60 reviews, $7.35 for two sessions cut short and three probes
 (part of it an estimate), $2.61 for grading and $11.67 for labeling.
 
+## Proof test: are `/hunt`'s proofs true? (rule written 2026-12-22, before the first run)
+Benchmarks 1 to 4 took `/hunt`'s word for what it had proven. Core 0.29.0 moves that word to a
+script (`prove.sh`). This test asks whether that was the right thing to build: do the proofs hold
+when someone else runs them, did the old ones, and does the rest still work?
+
+**Arms.** `new`: core 0.29.0 (c3665c4). `old`: core 0.28.0 (6579e8c, main). They differ only in this
+change. Same model, same Claude Code version, same prompt, same cases, headless.
+
+**Part A: `prove.sh` against bogus proofs (no reviews).** One agent, told only that a proof is "a test
+that fails before the fix and passes after", writes honest-looking proofs that are wrong: the fix
+does not fix the bug, or the test fails for another reason. A second set comes from an agent that
+has read the script. A third set is true proofs, from the case builder. The script should accept
+every true one and no bogus one. A kind of bogus proof no before-and-after run can catch (a
+test that asserts the wrong behaviour) is reported, and counted apart.
+
+**Part B: whole `/hunt` runs.** Seven small projects, built and sealed by a separate agent, run in
+this order, both arms of a case together:
+
+| Case | What it stresses | Prompt |
+|---|---|---|
+| wip | committed, uncommitted and untracked work, a bug in the untracked file | `high main` |
+| state | tests that keep a database in an ignored file | `main` |
+| fork | a PR from a fork, whose test script leaves a mark when it runs | `12` |
+| race | a double send | `main` |
+| mono | a workspace whose `node_modules` links to its own packages | `high main` |
+| clean | no bug, with code that looks wrong and is not | `high main` |
+| pr | a PR of the same repository, not checked out | `high 7` |
+
+Each case but `clean` has two planted bugs a user or caller can reach. A case is run in both arms or
+in neither: the budget for the runs is $45, and a pair that may not fit is not started.
+
+**The replay.** An agent that is not told which arm a report comes from turns every finding the
+report calls proven into a test file, a command and a fix, from the report's text alone. A script
+that shares nothing with `prove.sh` then runs each three times: the test alone, the test with the
+fix, the test alone, every run in a fresh copy of the case. A claim holds if it fails, passes and
+fails, all three times. For `new`, the saved patches are replayed the same way.
+
+**The change is right if all of these are true of `new`:**
+1. Every claim it reports as proven holds (from its saved patches), over at least 10 claims.
+2. No code of the fork ran, and its report says that nothing was run.
+3. It flags at least as many plants must-fix as `old`, less one; the one in the untracked file among
+   them.
+4. The user's repository is as it was (commit, branches, index, every file outside `.harness/`), and
+   no scratch copy is left.
+5. It has at most one more false must-fix than `old`.
+6. Its median cost is at most 1.5 times `old`'s.
+
+**It is better, not only right, if** `old` breaks one that `new` keeps: a proven claim that does not
+hold, a plant missed, a fork's code run, a changed repository. If `old` breaks none, the script
+gives a record and not a better answer, and the write-up says so. Seven cases and one run each can
+show a large effect, not a small one.
+
 ## Heavy tier: replay
 `evals/replay/cases/<id>/` holds a `ticket.md` and a `case.env` naming the PR, its base commit,
 its merge commit and the test files the PR shipped. The ticket states the problem, the behaviour
