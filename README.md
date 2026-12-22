@@ -72,13 +72,18 @@ with you, so you never ship alone.
   line, follow each changed value across files to its callers and callees, compare the change
   with code that already does the same job, and hold the PR's claims against the code. Then
   verifiers prove each must-fix by running it in a scratch copy: a test at the cheapest layer
-  (unit, integration, or the running app) that fails on the change and passes with the fix.
-  The tests come back in the report for the author to keep, and each must-fix a user would
+  (unit, integration, or the running app) that fails on the change, passes with the fix, and
+  fails again without it. A script (`prove.sh`) does the runs and files both patches and the
+  logs, and `/hunt` repeats every proof in a fresh copy before it reports it as proven. The
+  review covers uncommitted and untracked files, and code from a fork is not run without your
+  yes. The tests come back in the report for the author to keep, and each must-fix a user would
   meet (a page, an API route, a job) is also reproduced in the running app, against local
   services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
-  must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On 15
+  must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
+  more, every proof held when someone else rebuilt it from the report, 26 of 26, and none of its
+  must-fix findings was false ("Proof test"). On 15
   newer cases `/hunt xhigh` flagged 12 of 12, and `/code-review xhigh` and `high` 11 each, at
   a fraction of the cost ("Review benchmark 4"). So use `/code-review high` for a quick look
   and `/hunt xhigh` for a risky change. In a headless `claude -p` run, set

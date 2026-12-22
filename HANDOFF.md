@@ -2050,3 +2050,80 @@ $1,010). Full write-up: evals/README.md, "Review benchmark 4".
   - which review is best on bugs that are hard for readers. It needs harder cases than this set.
 
 Spend: $957.53 of the $1,010 cap (benchmark 4: $224.22).
+
+## `/hunt`: the proofs put to the test (2026-12-22)
+**Outcome.** On seven sealed cases every proof held when auditors rebuilt it from the report: 26 of 26
+with the script (0.31.0), and 31 of 31 without it (0.28.0). So the script did not make the proofs
+truer there; it adds a record that can be run again, and the same change stopped `/hunt` from running a
+fork's code unasked, which 0.28.0 did. 0.31.0 broke two of the six conditions set in advance (it stopped
+to ask in an unattended run and reviewed nothing; hand-made copies stayed in the temp folder); core
+0.32.0 mends both, shown in three more runs. On made-up wrong proofs the script alone still accepts 5 of
+40 that a run could catch. Two blind readers with step 3's instruction caught all of those and threw out
+no true one, so that step stays.
+
+**Next, if anything:** not more work on the script. Both versions found all 12 planted bugs wherever
+they looked, so a harder benchmark comes before new finders.
+
+The owner asked for proof that this is the right thing to build. The rule was written first
+(`evals/README.md`, "Proof test"). **0.29.0, 0.30.0 and 0.31.0 all failed its first part.** 0.29.0 accepted 2
+of 12 detectable bogus proofs, and an agent that had read the script found 9 more, 29 true ones it
+could not take, and 8 ways to harm the user's project or machine. 0.30.0, on proofs it had not seen,
+accepted 8 of 15, and 0.31.0 3 of 13. What `prove.sh` does now, in core 0.32.0:
+- Each run gets a new copy: a repository of its own that borrows the project's objects, so nothing
+  an earlier run left can decide a later one, and a test's `git tag` stays in the copy.
+- A file that is only taken for the fix (a fixture, a helper, a new file, what the last finding left)
+  is refused until it is named with `--test` or `--fix`.
+- A test file that did not load, was skipped or ended early proves nothing. Neither does a quoted
+  failure that is only the test's name, a count, or the test's own source in a traceback.
+- The run with the fix is repeated, up to 8 times in 10 seconds.
+- What a run starts is stopped. What tools write into `node_modules` or `.venv` stays in the copy, and
+  when something does get through a link to the project's packages, it says so.
+- New options for what the runs need: `--copy .env`, `--setup`, `--keep`, `--inline`, `--load-failure`.
+- Known limits: it can't see a test that asserts the wrong thing or a fix that knows only the test's
+  input. It names what to look at, and `/hunt` reads each test and fix for that. The home folder,
+  databases and containers are not isolated.
+- `scripts/validate.sh` runs its test files at once, one per processor: 2 minutes in place of 5.
+- CI on macOS: a run that shows as `cancelled` after 15 minutes with no steps never got a machine
+  ("not acquired by Runner"). That happened to 0.29.0, 0.30.0 and the first push of 0.32.0. The commit
+  message of 606ef79 says the tests had grown too slow for it: that was a wrong guess. In the one
+  run that did start (0.31.0) every test passed on macOS, and its newer shellcheck found two pipes
+  into `grep -q` in `prove.sh`, fixed in 0.32.0.
+
+## `/hunt`: proofs made by a script (2026-12-22)
+The owner asked what would make `/hunt` world class, and picked the first two steps of the plan:
+fix its defects, and make its proofs mechanical. Core 0.29.0, on top of 0.28.0's severity rules.
+- **`scripts/prove.sh` decides what is proven,** not the verifier. It runs the test without the fix,
+  with it, and without it again, and requires the named failure text in both runs without. It
+  keeps the test, the fix and the logs in `.harness/hunt/<name>.proofs/<id>/`. `/hunt` then repeats
+  every proof in a fresh copy and reports from that record.
+- **Defects fixed,** the first three reproduced before the fix:
+  - Untracked files were missing from the diff the finders read. The head is now a commit of the
+    work tree, on no branch (`prove.sh snapshot`), used for the diff, the anchor check and the proofs.
+  - Undoing a fix with `git checkout -- <file>` also wiped the uncommitted work under review from
+    the scratch copy. The copy's `HEAD` is now that snapshot.
+  - The anchor check failed quotes with escaped backticks and paths with `..`.
+  - No rule kept a fork's code from being run. It now takes the user's yes, as in `/vet`.
+  - `/hunt <level> <base> <focus>` passed neither the base nor the focus on. It now passes the commit
+    range and the focus.
+  - In some apps `/code-review` hands its caller the review's instructions instead of a report. The
+    skill now says to follow them.
+  - `/code-review` hides nits and pre-existing bugs by default on recent models. `/hunt` now asks for
+    them, and a verifier re-rates each one (`xhigh` once filed a planted double post as a nit).
+- **Monorepos:** the scratch copy links `node_modules` entry by entry, so that a link to one of the
+  repository's own packages loads the copy's version, with the fix.
+- **Checked live, one run each (not a benchmark):**
+  - A verifier subagent on a toy project with two planted bugs, one tagged nit, and one false
+    finding: it proved both, raised the nit, rejected the false one and found two more. All four
+    proofs repeated in a fresh copy. Its list of gaps in the brief is worked in.
+  - `/code-review high` on this change, with the new flags, range and focus: seven findings, all fixed.
+    Two were in the proof itself: a file the first run left could make the second pass (hence the
+    third run), and a new hunt took over the last one's proofs by id (hence `prove.sh begin`).
+- **Not checked:** a whole `/hunt` run since these changes, on a branch or a fork's PR; macOS, except
+  through CI. Benchmarks 3 and 4 ran before them, so their proof counts are the verifiers' own.
+- **Next, not started:**
+  - `/code-review high` as the default finder (benchmark 4: 11 of 12 for $11.77); a list of what must
+    stay true, written before the search; one finder that runs code; a script that checks the
+    finders' ledger against the diff.
+  - A live test with a real bug and a decoy.
+  - A benchmark of bugs that are hard for readers, which those in benchmark 4 were not (needs a new
+    budget).

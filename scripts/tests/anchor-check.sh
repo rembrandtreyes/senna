@@ -155,6 +155,31 @@ ok "no --ref: checked against the work tree" '[ "$code" -eq 1 ] && [ "$(st "comm
 A --ref nosuchcommit "$tmp/ref.md"
 ok "an unknown --ref: exit 2" '[ "$code" -eq 2 ]'
 
+# ---- Escaped backticks, and paths with .. ------------------------------------------------------------
+cat > "$tmp/esc.md" <<'EOR'
+- `src/auth.ts:4`: backticks escaped inside the quote
+  Quote: `const expected = \`Bearer ${secret}\`;`
+- `src/auth.ts:4`: escaped, with a note after the quote
+  Quote: `const expected = \`Bearer ${secret}\`;` · found by state
+- `src/auth.ts:4`: escaped, and not the code
+  Quote: `const expected = \`Basic ${secret}\`;`
+- `src/app/../auth.ts:9`: a path that goes up and down again
+  Quote: `return true;`
+- `src/nope/nope/../../auth.ts:9`: through folders that are not there
+  Quote: `return true;`
+- `../outside.ts:1`: leads out
+- `../src/auth.ts:9`: goes up past the root, to a name the repository has
+  Quote: `return true;`
+EOR
+echo outside > "$tmp/outside.ts"; cp "$r/src/auth.ts" "$tmp/auth.saved"; git -C "$r" show "$base:src/auth.ts" > "$r/src/auth.ts"
+A "$tmp/esc.md"
+ok "a quote with escaped backticks: ok" '[ "$(st "escaped inside the quote")" = ok ]'
+ok "the same with a note after it: ok" '[ "$(st "with a note after the quote")" = ok ]'
+ok "escaped backticks do not excuse invented code: quote-mismatch" '[ "$(st "and not the code")" = quote-mismatch ]'
+ok "a path with ..: checked and printed as the file it names" 'grep -qF "ok	src/auth.ts:9	\`src/app/.." <<<"$out" && [ "$(st "folders that are not there")" = ok ]'
+ok "a path out of the repository: no-file" '[ "$(st "leads out")" = no-file ] && [ "$(st "goes up past the root")" = no-file ]'
+cp "$tmp/auth.saved" "$r/src/auth.ts"
+
 # ---- A project in a subfolder: paths from the repository root, or from the project ----------------
 printf -- '- `x.ts:1`: named from the project folder\n  Quote: `changed`\n- `app/x.ts:1`: named from the root\n  Quote: `changed`\n' > "$tmp/sub.md"
 out="$("$sh_bin" "$ac" --project "$r/app" "$tmp/sub.md" 2>&1)"; code=$?

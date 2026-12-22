@@ -12,8 +12,10 @@
 #   no-file         no such file
 #   no-line         the file is shorter than the line named, and the quote is not in it
 #   quote-mismatch  the quote is nowhere in the file
-# Whitespace is collapsed on both sides before comparing, and a quote may be part of a line.
-# Paths are read from the repository root (as git diff names them), else from the project folder.
+# Whitespace is collapsed on both sides before comparing, and a quote may be part of a line. A quote
+# with its backticks escaped (\`) is tried as written, then with the backslashes taken off.
+# Paths are read from the repository root (as git diff names them), else from the project folder,
+# with . and .. worked out first; one that leads out of the repository is no file.
 # A path that is neither is matched against the ends of the repository's paths, so a bare
 # route.ts means every route.ts; each is checked and the best result counts. A "(" before a
 # name is prose, not path. Without --ref the files are read from the work tree; with --ref, as
@@ -35,7 +37,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --project) proj="${2:?--project needs a directory}"; shift 2 ;;
     --ref) ref="${2:?--ref needs a commit}"; shift 2 ;;
-    -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
     *) break ;;
   esac
 done
@@ -50,12 +52,27 @@ trap 'rm -rf "$tmp"' EXIT
 trap 'exit 143' TERM INT HUP
 if [ $# -gt 0 ]; then cat -- "$1" > "$tmp/report" || exit 2; else cat > "$tmp/report"; fi
 
-# 1. The findings: three lines each, its anchor, quote (maybe empty) and first line. Not one line
+# 1. The findings: four lines each, its anchor, quote (maybe empty), the quote read with escaped
+# backticks (empty when it has none) and first line. Not one line
 # split on a separator: read collapses runs of a tab, so an empty quote would vanish, and bash 3.2
 # mishandles \001 in IFS (it is the shell's own quoting byte).
 awk '
   function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
-  function flush() { if (have) printf "%s\n%s\n%s\n", anchor, quote, first; have = 0; quote = "" }
+  function flush() { if (have) printf "%s\n%s\n%s\n%s\n", anchor, quote, unesc, first; have = 0; quote = ""; unesc = "" }
+  # an ellipsis at either end marks part of a line, and is not in the code
+  function trim(s) { sub(/^[ \t]*(…|\.\.\.)[ \t]*/, "", s); sub(/[ \t]*(…|\.\.\.)[ \t]*$/, "", s); gsub(/\t/, " ", s); return s }
+  # escaped <the text after "Quote:"> : a one-backtick span whose own backticks are written \`, up
+  # to the first bare one, without those backslashes
+  function escaped(s,   i, c, o) {
+    if (s !~ /^`/ || index(s, "\\`") == 0) return ""
+    for (i = 2; i <= length(s); i++) {
+      c = substr(s, i, 1)
+      if (c == "\\" && substr(s, i + 1, 1) == "`") { o = o "`"; i++; continue }
+      if (c == "`") break
+      o = o c
+    }
+    return trim(o)
+  }
   {
     line = $0
     if (line ~ /^[ \t]*([-*]|[0-9]+\.)[ \t]/) {
@@ -77,7 +94,7 @@ awk '
       }
     } else { q = line }
     if (have && q ~ /^[ \t]*Quote:/) {
-      sub(/^[ \t]*Quote:[ \t]*/, "", q)
+      sub(/^[ \t]*Quote:[ \t]*/, "", q); unesc = escaped(q)
       if (q ~ /^`/) {
         match(q, /^`+/); n = RLENGTH; t = q; sub(/[ \t]+$/, "", t)
         if (t ~ /`$/) { sub(/^`+/, "", q); sub(/`+[ \t]*$/, "", q) }
@@ -92,9 +109,7 @@ awk '
         }
       }
       else if (q ~ /^"/) { sub(/^"/, "", q); sub(/"[ \t]*$/, "", q) }
-      # an ellipsis at either end marks part of a line, and is not in the code
-      sub(/^[ \t]*(…|\.\.\.)[ \t]*/, "", q); sub(/[ \t]*(…|\.\.\.)[ \t]*$/, "", q)
-      gsub(/\t/, " ", q); quote = q
+      quote = trim(q)
     }
   }
   END { flush() }' "$tmp/report" > "$tmp/findings"
@@ -109,15 +124,22 @@ fetch() { # fetch <path from the root>: the file's text into $tmp/file
   if [ -n "$ref" ]; then git -C "$top" show "$ref:$1" > "$tmp/file" 2>/dev/null
   else cp "$top/$1" "$tmp/file" 2>/dev/null; fi
 }
+plain() { # plain <path> : without . and .. parts; a .. that leads out stays in front
+  case "/$1/" in */./*|*/../*|*//*) ;; *) printf '%s' "$1"; return ;; esac
+  printf '%s\n' "$1" | awk -F/ '{ n = 0
+    for (i = 1; i <= NF; i++) { if ($i == "" || $i == ".") continue
+      if ($i == ".." && n > 0 && p[n] != "..") n--; else p[++n] = $i }
+    for (i = 1; i <= n; i++) printf "%s%s", (i > 1 ? "/" : ""), p[i] }'
+}
 listed=0
 n=0; bad=0
-while IFS= read -r anchor && IFS= read -r quote && IFS= read -r first; do
+while IFS= read -r anchor && IFS= read -r quote && IFS= read -r unesc && IFS= read -r first; do
   n=$((n + 1))
-  path="${anchor%:*}"; ln="${anchor##*:}"; path="${path#"$top"/}"; path="${path#./}"
+  path="${anchor%:*}"; ln="${anchor##*:}"; path="${path#"$top"/}"; sub="$(plain "$pre$path")"; path="$(plain "$path")"
   # The files the path can mean: itself, from the root or the project; else every file whose path
   # ends with it on a / (a bare route.ts, or api/x/route.ts in a monorepo)
   : > "$tmp/cands"
-  for p in "$path" "$pre$path"; do is_file "$p" && { printf '%s\n' "$p" > "$tmp/cands"; break; }; done
+  for p in "$path" "$sub"; do case "$p" in ../*) continue ;; esac; is_file "$p" && { printf '%s\n' "$p" > "$tmp/cands"; break; }; done
   if [ ! -s "$tmp/cands" ]; then
     if [ "$listed" -eq 0 ]; then
       if [ -n "$ref" ]; then git -C "$top" -c core.quotePath=false ls-tree -r --name-only "$ref" > "$tmp/files" 2>/dev/null
@@ -131,16 +153,17 @@ while IFS= read -r anchor && IFS= read -r quote && IFS= read -r first; do
   st=no-file; loc="$anchor"; rank=9; ties=0
   while IFS= read -r c; do
     is_file "$c" && fetch "$c" || continue
-    res="$(QUOTE="$quote" awk -v ln="$ln" '
+    res="$(QUOTE="$quote" UNESC="$unesc" awk -v ln="$ln" '
       function norm(s) { gsub(/[ \t\r]+/, " ", s); sub(/^ /, "", s); sub(/ $/, "", s); return s }
+      function has(i,   t) { t = norm(line[i]); return (length(q) >= 4 && index(t, q) > 0) || (length(u) >= 4 && index(t, u) > 0) }
       { line[NR] = $0 }
       END {
-        q = norm(ENVIRON["QUOTE"]); there = (ln >= 1 && ln <= NR)
-        if (length(q) < 4) { print (there ? "no-quote" : "no-line") " " ln; exit }
-        if (there) for (i = ln - 3; i <= ln + 3; i++) if (i >= 1 && i <= NR && index(norm(line[i]), q) > 0) { print "ok " ln; exit }
+        q = norm(ENVIRON["QUOTE"]); u = norm(ENVIRON["UNESC"]); there = (ln >= 1 && ln <= NR)
+        if (length(q) < 4 && length(u) < 4) { print (there ? "no-quote" : "no-line") " " ln; exit }
+        if (there) for (i = ln - 3; i <= ln + 3; i++) if (i >= 1 && i <= NR && has(i)) { print "ok " ln; exit }
         # not near the line named: the quote anywhere in the file, nearest that line
         at = 0
-        for (i = 1; i <= NR; i++) if (index(norm(line[i]), q) > 0) { d = i - ln; if (d < 0) d = -d; if (!at || d < far) { at = i; far = d } }
+        for (i = 1; i <= NR; i++) if (has(i)) { d = i - ln; if (d < 0) d = -d; if (!at || d < far) { at = i; far = d } }
         if (at) { print "relocated " at; exit }
         print (there ? "quote-mismatch" : "no-line") " " ln
       }' "$tmp/file")"
