@@ -191,8 +191,11 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 
 ```
 /route            classify the request: bug → debugger, small task → /breakdown, feature → /prd
+                  (or /spec, when the team already has a PRD)
 /prd              requirements interview → specs/<slug>/prd.md, gated by the prd-critic
 /spec             2–3 rival designs in parallel → spec.md + ADRs, gated by the spec-critic
+/spec <PRD>       the same from a PRD your team already wrote (a file, a link, pasted text): it is
+                  imported with requirement IDs traced to the source, and never edited
 /present          review deck for humans; /design-review and /debrief close the loop
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)

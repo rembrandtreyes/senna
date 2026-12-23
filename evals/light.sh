@@ -7,7 +7,8 @@
 #   evals/light.sh                      # both plugins
 #   evals/light.sh plan --case 'route*' # one plugin; the rest goes to `claude plugin eval`
 #   EVAL_THRESHOLD=1.0 evals/light.sh   # a case passes at or above this score (default 0.8)
-# Every run is a model call on your account (about $2.40 for the suite when this was written).
+# Every run is a model call on your account (about $4 for the suite; the PRD import case, which runs
+# a critic, is $1.30 of it).
 # Results:
 # plugins/<plugin>/evals/results/<timestamp>/ (ignored by git). Needs Claude Code 2.1.269+.
 # Exit 0 = every case passed, 1 = a case scored under the threshold or could not load.
@@ -27,7 +28,8 @@ suite() {
   (cd "$root/plugins/$plugin" && claude plugin eval . --trust-plugin --no-publish --scaffold \
     --threshold "${EVAL_THRESHOLD:-0.8}" --tag light "$@") || rc=1
 }
-# core's cases write a task file and a handoff, so they need Write; nothing here needs a shell.
+# core's cases write a task file and a handoff, and one of plan's imports a PRD, so they need
+# Write; nothing here needs a shell. A case still gets only the tools its own prompt.md names.
 case "$which" in core|all) suite core --allow-tools Write "$@" ;; esac
-case "$which" in plan|all) suite plan "$@" ;; esac
+case "$which" in plan|all) suite plan --allow-tools Write Edit "$@" ;; esac
 exit $rc

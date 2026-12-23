@@ -1,12 +1,13 @@
 ---
 name: spec
-description: Write or revise a tech spec at specs/<slug>/spec.md from an approved PRD. Runs 2-3 designer subagents in parallel on the core design, records the winner and the rejected alternatives, writes ADRs, and gates on the spec-critic agent. Use after /prd is approved, when the user asks for a tech spec, design doc, or "how should we build this", or to revise spec.md after review feedback. Don't use it for small tasks (those go to /breakdown).
-argument-hint: <slug>
+description: Write or revise a tech spec at specs/<slug>/spec.md from a PRD - one that /prd wrote, or any PRD the team already has (a file in the repo, a Google Doc, Notion or ticket link, pasted text), which it finds and imports with requirement IDs traced to the source. Runs 2-3 designer subagents in parallel on the core design, records the winner and the rejected alternatives, writes ADRs, and gates on the spec-critic agent. Use after /prd is approved, when the user points at an existing PRD or says one exists, when they ask for a tech spec, design doc, or "how should we build this", or to revise spec.md after review feedback. Don't use it for small tasks (those go to /breakdown).
+argument-hint: <slug | path, link or name of a PRD>
 ---
 
 # /spec
 
-Input: $ARGUMENTS (a slug under `specs/`; if missing, use the only one, or ask).
+Input: $ARGUMENTS (a slug under `specs/`, or a path, a link or the name of a PRD written elsewhere;
+if missing, use the only slug, or ask which; with no slugs at all, look for a PRD as step 0 says).
 
 **Team skills first.** If nothing above this line has already given you a "Team skills for this
 step" block, and `.harness/team-skills.json` exists, run `.harness/bin/team-skills for-step plan`
@@ -15,14 +16,17 @@ skill it lists before you begin. It leaves out any whose files changed since the
 never load a skill straight from the map file. Where a team skill and senna differ on a convention, the team's
 wins; senna's guards, review gate and asking before outward actions stay on.
 
-Files in this skill's directory: `template.md` (the spec), `adr-template.md`, and
-`model-template.c4`. Output goes to `specs/<slug>/spec.md`, `specs/<slug>/adr/NNN-<decision>.md`,
-and `specs/<slug>/model/` (the proposal as LikeC4). If `spec.md` already exists,
-you are **revising**: see the end of this file.
+Files in this skill's directory: `template.md` (the spec), `adr-template.md`, `model-template.c4`,
+and `import-prd.md` (for a PRD senna didn't write). Output goes to `specs/<slug>/spec.md`,
+`specs/<slug>/adr/NNN-<decision>.md`, and `specs/<slug>/model/` (the proposal as LikeC4). If
+`spec.md` already exists, you are **revising**: see the end of this file.
 
 ## 0. Preconditions
+- **No `specs/<slug>/prd.md` for this feature?** Follow `import-prd.md`: it finds the PRD the team
+  already has and turns it into `prd.md`, each R-ID traced to the source. Never ask the user to redo
+  a PRD that exists, and never design from the source directly: later stages check the R-IDs.
 - Read `prd.md`. If its Status isn't `approved`, say so and ask whether to continue anyway.
-- Depth comes from the PRD (`project` or `spec-lite`).
+- Depth comes from the PRD (`project` or `spec-lite`); for an import, from `import-prd.md` step 3.
 - List the PRD's open questions. Ask the user to decide any that block the design (one at a time,
   with a recommendation, as in /prd). Carry the rest into the spec's Open questions.
 
@@ -126,6 +130,9 @@ A Stop hook checks this (spec and model together), like the PRD's. On PASS: set 
 two sentences, milestones with their R-IDs, open questions), and suggest `/present` next.
 
 ## Revising after feedback
+If `prd.md` has a `Source:` line, check the source first (`import-prd.md`, "When the source
+changes").
+
 Bump `Version`, add a dated changelog entry that summarizes what changed and why and cites the
 feedback IDs from `feedback.md` (for example, `F-7`). If a change reverses an ADR, set that ADR to
 `Superseded by NNN` and write the new one; never edit an accepted ADR's decision. Update the

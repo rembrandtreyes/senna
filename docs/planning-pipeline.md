@@ -15,6 +15,8 @@ intake router ─┬─ bug ─────────► debugger agent ──
                                         └──── loops until gate passes ─────┘
 ```
 
+A PRD the team already has skips `/prd`: `/spec` imports it (below).
+
 ## Intake router
 Classify every request and ask the user to confirm (they can always override):
 - **Bug:** existing behavior is wrong → debugger agent (reproduce first).
@@ -30,7 +32,8 @@ All artifacts for one feature live in `specs/<slug>/`:
 
 ```
 specs/<slug>/
-  prd.md            requirements with IDs (R-1…), metrics, non-goals
+  prd.md            requirements with IDs (R-1…), metrics, non-goals; imported when it has a
+                    `Source:` line
   spec.md           tech spec, versioned, dated changelog at the bottom
   adr/NNN-*.md      one per significant decision
   model/            LikeC4 proposal: includes architecture/, adds #new / #removed elements and a
@@ -52,6 +55,20 @@ specs/<slug>/
 | Iterate | `/spec` again | — | bump version, changelog entry, regenerate deck with "what changed" |
 | Build | `/breakdown` | — | tasks carry requirement IDs; reviewer checks code against them |
 | After launch | `/retro` | — | compare real metrics to PRD targets |
+
+## A PRD senna didn't write
+On a team, the PRD usually exists already, in the team's own format and place. `/spec <path or
+link>` (or `/spec <feature>`, which looks for one) imports it instead of asking for it again:
+- The import is `specs/<slug>/prd.md`, so designers, critics, `/breakdown`, the reviewer and the deck
+  work as they do for a PRD from `/prd`. A `Source:` line under the Status line marks it.
+- Each R-ID says where in the source it came from. What the source doesn't say is a marked gap or an
+  open question, never filled in; statements that got no R-ID are listed with the reason.
+- The prd-critic grades it on being faithful (nothing lost, nothing added), not on whether the
+  team's PRD is good. The user confirms it before any design starts.
+- The source is never edited. The text as it was read is kept in `.harness/prd-sources/`, ignored by
+  git, and compared with the source again before the spec is revised.
+
+The procedure is `plugins/plan/skills/spec/import-prd.md`.
 
 ## Traceability (the gap in every harness we looked at)
 Requirement IDs flow through everything: `R-3` appears in the PRD, in the spec section that

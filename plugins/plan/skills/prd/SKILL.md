@@ -1,12 +1,16 @@
 ---
 name: prd
-description: Write or revise a PRD (product requirements doc) at specs/<slug>/prd.md through a one-question-at-a-time interview, then gate it with the prd-critic agent. Use when the route skill sends a feature or project to /prd, when the user asks for a PRD, requirements, or "let's scope this", or when an existing prd.md needs changes. Don't use it for bugs or small tasks.
+description: Write or revise a PRD (product requirements doc) at specs/<slug>/prd.md through a one-question-at-a-time interview, then gate it with the prd-critic agent. Use when the route skill sends a feature or project to /prd, when the user asks for a PRD, requirements, or "let's scope this", or when an existing prd.md needs changes. Don't use it for bugs or small tasks, or to redo a PRD the team already has (/spec imports that one).
 argument-hint: <feature idea or slug>
 ---
 
 # /prd
 
 Input: $ARGUMENTS (plus anything the route skill already learned; don't re-ask it).
+
+If the input is a PRD that already exists, or points at one, stop and propose
+`/spec <path or link>`, which imports it. Go on here only if it's too thin to import (no problem, or
+nothing the product must do); then what it says counts as answered.
 
 **Team skills first.** If nothing above this line has already given you a "Team skills for this
 step" block, and `.harness/team-skills.json` exists, run `.harness/bin/team-skills for-step plan`
@@ -67,6 +71,9 @@ each, non-goals, open questions), and ask them to approve. On approval set `Stat
 and suggest `/spec`. The critic passing is not approval; only the user approves.
 
 ## Revising an existing PRD
+A `Source:` line in the header means it was imported and the source is the authority: follow "When
+the source changes" in `../spec/import-prd.md`.
+
 Bump `Version` (v1 → v2), add a dated changelog line that names the R-IDs you added, changed, or
 removed, and keep removed requirements as `~~R-4~~ removed: <why>` so their IDs stay taken. If
 `spec.md` exists, tell the user which spec sections cite the changed R-IDs. Re-run the critic.

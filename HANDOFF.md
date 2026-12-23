@@ -2127,3 +2127,32 @@ fix its defects, and make its proofs mechanical. Core 0.29.0, on top of 0.28.0's
   - A live test with a real bug and a decoy.
   - A benchmark of bugs that are hard for readers, which those in benchmark 4 were not (needs a new
     budget).
+
+## `/spec` from a PRD senna didn't write (2026-12-23)
+The owner asked for a tech spec to be possible from a team's own PRD, not only from one `/prd` wrote.
+Plan 0.14.0:
+- **`skills/spec/import-prd.md`** finds the PRD (a path, a link, pasted text, or a search of the repo
+  and the connected tools) and writes `specs/<slug>/prd.md` from it, with a `Source:` line and each
+  R-ID traced to its place in the source. The import is a normal `prd.md` on purpose: nothing
+  downstream, hooks included, had to change. It loads only when a PRD is imported.
+- **prd-critic grades an import on being faithful** (items 10 and 11: nothing lost, nothing added),
+  since the team's author isn't there to fix the PRD. Gaps become open questions.
+- **`/route`** proposes `/spec <path>` when a PRD exists, and `/prd` hands such a request over.
+- **Checked live** on a toy repo with a PRD in a team's own format (about $9 in all, one run each
+  unless a count is given):
+  - Asked for a spec without a path, it took the right PRD and not the decoy beside it, found the
+    two requirements written outside the PRD's table, kept "fast" as "fast", and stopped to ask.
+  - Continued from there to a finished `spec.md`: every R-ID covered, both critics' verdicts current,
+    the source untouched.
+  - An import with a requirement dropped and a number invented: the critic failed it on both.
+  - The source edited after the import: v2, the removed R-ID struck through and not reused, and a
+    contradiction the edit had left in the source raised as a question.
+  - Two light eval cases: `route-existing-prd-goes-to-spec` (the right route in all 5 runs whose
+    replies were kept; an earlier version of its grader refused `/plan:spec`) and
+    `spec-imports-a-team-prd` (2 of 2 with the final graders; 0 of 3 without the plugin, with an
+    earlier version of them).
+- **Not checked:** a PRD behind a link or found through a connector (Google Drive, Notion, Linear),
+  pasted text, one made of several documents, and a full-depth project.
+- `claude plugin eval` passes no `HARNESS_*` setting to a case, from `case.yaml` or the shell. With
+  plan loaded alone, its step gate therefore asks once in the import case (core records the
+  verdicts), and the graded last message is the reply to that. The graders allow for it.
