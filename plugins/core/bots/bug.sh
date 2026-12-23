@@ -30,7 +30,7 @@ else cp "$report" "$run/comment.txt" || die "cannot read $report"; cid=local; fi
 
 copy="$(open_copy "$head")" || exit 2
 jq -r '"\(.title)\n\n\(.body)"' "$run/input.json" > "$tmp/pr"
-if [ "$added" -gt "$max_lines" ]; then { echo "(the diff is $added added lines, too long to show; it touches:)"; cat "$run/files.txt"; } > "$tmp/diff"; else cp "$run/diff.txt" "$tmp/diff"; fi
+if [ "$added" -gt "$max_lines" ] || too_long_for_agy "$run/diff.txt"; then { echo "(the diff is $added added lines, too long to show; it touches:)"; cat "$run/files.txt"; } > "$tmp/diff"; else cp "$run/diff.txt" "$tmp/diff"; fi
 prompt() { # prompt <step> <schema> <brief...> : the brief, then what every step gets
   local step="$1"; cp "$bots/$2.schema.json" "$run/$step.schema.json"; shift 2
   { cat "$@"; [ ! -s "$tmp/bug" ] || fenced bug-report "$tmp/bug"; fenced pull-request "$tmp/pr"; fenced diff "$tmp/diff"; } > "$run/$step.prompt.md"

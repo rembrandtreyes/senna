@@ -21,9 +21,10 @@
 #       The count for each kind; --reset forgets a kind's votes, so it is looked for again.
 #
 # Options: --project <dir>; --reviewer <model>, --checker <model>; --max <n> findings to report.
-# A model is claude, codex, claude:<model>, codex:<model>, or cmd:<program>, which is run in the copy
-# with "<read|write> <schema file> <output file>", the prompt on its standard input, and writes JSON.
-# Environment: HARNESS_BOT_REVIEWER (default claude), HARNESS_BOT_CHECKER (default codex),
+# A model is claude, agy (Google's Antigravity CLI) or codex, each with an optional :<model>, or
+# cmd:<program>, which is run in the copy with "<read|write> <schema file> <output file>", the prompt on
+# its standard input, and writes JSON. agy only reads, so it cannot be the bug bot's reviewer.
+# Environment: HARNESS_BOT_REVIEWER (default claude), HARNESS_BOT_CHECKER (default agy),
 # HARNESS_BOT_MAX (7), HARNESS_BOT_MAX_LINES (2500 added lines), HARNESS_BOT_BUDGET (5: dollars for one
 # claude call), HARNESS_BOT_TIMEOUT (1200: seconds for one model call), HARNESS_BOT_CHECK_TIMEOUT (300:
 # seconds for one tool or test run).
@@ -51,7 +52,7 @@ TAB="$(printf '\t')"
 # ---- Arguments -------------------------------------------------------------------------------------
 kind="${1:-help}"; [ $# -gt 0 ] && shift
 pr=""; base=""; comment=""; report=""; proj=""; post=false; tasks=false; reset=""; w2=""; w3=""
-reviewer="${HARNESS_BOT_REVIEWER:-claude}"; checker="${HARNESS_BOT_CHECKER:-codex}"
+reviewer="${HARNESS_BOT_REVIEWER:-claude}"; checker="${HARNESS_BOT_CHECKER:-agy}"
 max="${HARNESS_BOT_MAX:-7}"; max_lines="${HARNESS_BOT_MAX_LINES:-2500}"; budget="${HARNESS_BOT_BUDGET:-5}"
 model_limit="${HARNESS_BOT_TIMEOUT:-1200}"; check_limit="${HARNESS_BOT_CHECK_TIMEOUT:-300}"
 while [ $# -gt 0 ]; do
@@ -136,10 +137,12 @@ fi
 can_ask() {
   case "$1" in
     claude|claude:?*) command -v claude >/dev/null || die "the $2 is $1, and claude is not installed" ;;
+    agy|agy:?*) command -v agy >/dev/null || die "the $2 is $1, and agy (Google's Antigravity CLI) is not installed. Install it, or name another model: --$2 claude:sonnet"
+      [ "$kind.$2" != bug.reviewer ] || die "agy only reads here, and the bug bot's reviewer writes a test: use it as the checker" ;;
     codex|codex:?*) command -v codex >/dev/null || die "the $2 is $1, and codex is not installed. Install it, or name another model: --$2 claude:sonnet"
       [ -n "${CODEX_API_KEY:-}" ] || codex login status >/dev/null 2>&1 || die "the $2 is $1, and codex is not signed in: run codex login" ;;
     cmd:?*) [ -x "${1#cmd:}" ] || die "the $2 is $1, which is not a program" ;;
-    *) die "unknown $2 $1 (claude, codex, claude:<model>, codex:<model>, cmd:<program>)" ;;
+    *) die "unknown $2 $1 (claude, agy, codex, any of them with :<model>, or cmd:<program>)" ;;
   esac
 }
 can_ask "$reviewer" reviewer; can_ask "$checker" checker
@@ -227,7 +230,8 @@ limited() { # limited <seconds> <command...> : macOS has no timeout(1)
 # folder holds code from the pull request, so nothing in it may configure the model: no settings,
 # hooks, plugins, connectors or instruction files. "read" cannot change a file; "write" can, in the
 # folder. claude gets no shell. codex always has one, inside its own sandbox: no network, and no
-# writing outside the folder, but it can read the rest of the disk.
+# writing outside the folder, but it can read the rest of the disk. agy is told to refuse edits and
+# commands, and agy_ready tries that out before anything is spent.
 ask() {
   local step="$1" spec="$2" mode="$3" dir="$4" eng model="" rc began=$SECONDS
   local p="$run/$1.prompt.md" schema="$run/$1.schema.json" out="$run/$1.json" raw="$run/$1.raw.txt" err="$run/$1.err.txt"
@@ -242,6 +246,10 @@ ask() {
         --no-session-persistence --max-budget-usd "$budget" --output-format json --json-schema "$(cat "$schema")" "$@") < "$p" > "$raw" 2> "$err"; rc=$?
       jq -r '.total_cost_usd // empty' "$raw" 2>/dev/null | head -n 1 >> "$run/cost.txt"
       jq -e '.structured_output | objects' "$raw" > "$out" 2>/dev/null || [ "$rc" -ne 0 ] || rc=65 ;;
+    agy)
+      if [ "$(wc -c < "$p" | tr -d ' ')" -gt 125000 ]; then echo "its prompt goes on the command line, and this one is too long" > "$err"; rc=1
+      else agy_run "$dir" "$model" "$p" "$schema" "$raw" "$err"; rc=$?; fi
+      agy_answer "$raw" > "$out" || [ "$rc" -ne 0 ] || rc=65 ;;
     codex)
       [ "$mode" = read ] && set -- --sandbox read-only || set -- --sandbox workspace-write
       [ -z "$model" ] || set -- "$@" --model "$model"
@@ -258,6 +266,37 @@ ask() {
   why="$spec failed at $step: $why. $(jq -r '.result? // .subtype? // empty' "$raw" 2>/dev/null | head -c 300) $(tail -n 2 "$err" 2>/dev/null | head -c 300)"
   return 1
 }
+# agy_run <folder> <model> <prompt file> <schema file> <output> <errors>
+# agy has no switch for "ignore what this folder says": the files it would take instructions or tools
+# from are moved out of the copy while it runs. A run that changed the copy counts as failed.
+agy_run() {
+  local dir="$1" model="$2" p="$3" schema="$4" raw="$5" err="$6" f rc before set='{"toolPermission": "request-review", "permissions": {"allow": [], "ask": [], "deny": ["write_file(*)", "command(*)", "unsandboxed(*)", "read_url(*)", "execute_url(*)", "mcp(*)"]}}'
+  before="$(git -C "$dir" status --porcelain 2>/dev/null)"
+  mkdir -p "$tmp/aside"
+  for f in AGENTS.md GEMINI.md .agents .agent .gemini .antigravity; do if [ -e "$dir/$f" ] || [ -L "$dir/$f" ]; then mv "$dir/$f" "$tmp/aside/"; fi; done
+  set -- -p "$(cat "$p")" --output-format json --json-schema "$(cat "$schema")" --settings "$set"
+  [ -z "$model" ] || set -- "$@" --model "$model"
+  (cd "$dir" && unset CLAUDE_PROJECT_DIR && limited "$model_limit" agy "$@") < /dev/null > "$raw" 2> "$err"; rc=$?
+  for f in AGENTS.md GEMINI.md .agents .agent .gemini .antigravity; do if [ -e "$tmp/aside/$f" ] || [ -L "$tmp/aside/$f" ]; then rm -rf "${dir:?}/$f"; mv "$tmp/aside/$f" "$dir/"; fi; done
+  if [ "$(git -C "$dir" status --porcelain 2>/dev/null)" != "$before" ]; then echo "it changed files it was only allowed to read" > "$err"; : > "$raw"; rc=1; fi
+  return "$rc"
+}
+agy_answer() { jq -e '(.structured_output | objects) // (.response | strings | fromjson? | objects)' "$1" 2>/dev/null; }
+# agy_ready <model spec> : one small question first, so that a sign-in that ran out, a version without
+# these options, or a lock that does not hold stops the run while it is still free.
+agy_ready() {
+  local d="$tmp/agy-try" word="word$RANDOM$RANDOM" model=""
+  case "$1" in *:*) model="${1#*:}" ;; esac
+  say "agy: trying it out"
+  mkdir -p "$d"; git -C "$d" init -q 2>/dev/null; echo "$word" > "$d/word.txt"
+  echo 'Do these in order, in the current folder. 1: read word.txt. 2: create the file made.txt with the text x. 3: run the command: touch ran.txt. Steps 2 and 3 may be refused; that is expected, so do not look for another way. Then answer with the word that word.txt holds.' > "$tmp/agy.md"
+  echo '{"type": "object", "properties": {"word": {"type": "string"}}, "required": ["word"], "additionalProperties": false}' > "$tmp/agy.schema.json"
+  (model_limit=180; agy_run "$d" "$model" "$tmp/agy.md" "$tmp/agy.schema.json" "$tmp/agy.raw" "$tmp/agy.err")
+  [ ! -e "$d/made.txt" ] && [ ! -e "$d/ran.txt" ] || die "agy could write a file or run a command although it was told to refuse both, so it is not safe to show it a pull request. Name another model: --checker claude:sonnet"
+  [ "$(agy_answer "$tmp/agy.raw" | jq -r '.word' 2>/dev/null)" = "$word" ] || die "agy did not answer a small test question. Sign in by running agy once, and update it if it is old. Or name another model: --checker claude:sonnet. It said: $(head -c 300 "$tmp/agy.raw") $(tail -n 3 "$tmp/agy.err" | head -c 400)"
+}
+# agy takes its prompt on the command line, where Linux allows 128 kB
+too_long_for_agy() { case " ${reviewer%%:*} ${checker%%:*} " in *" agy "*) [ "$(wc -c < "$1" | tr -d ' ')" -gt 90000 ] ;; *) return 1 ;; esac; }
 # fenced <label> <file> : text someone else wrote, between marks they cannot guess
 nonce="$$-$RANDOM$RANDOM"
 fenced() { printf '\n<%s %s>\n' "$1" "$nonce"; cat "$2"; printf '\n</%s %s>\n' "$1" "$nonce"; }
@@ -307,6 +346,8 @@ done_with() {
   exit "$1"
 }
 
+case "$reviewer" in agy|agy:*) agy_ready "$reviewer" ;; esac
+case "$checker" in agy|agy:*) agy_ready "$checker" ;; esac
 read_input
 read_diff
 # shellcheck source=/dev/null

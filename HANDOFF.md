@@ -2197,7 +2197,12 @@ work the same way each time, with a different model checking each one. Core 0.33
 - **No quiet fallback:** no second model, or the same model twice, stops the run before anything is spent.
 - **"A second model"** was on the not-started list after the review benchmark. This builds one; it does
   not show that it helps. Nothing here has been measured against one model alone.
-- **Checked:** 77 fixture checks with stand-ins for the models and for `gh`. Live on a toy TypeScript
+- **Antigravity checks by default**, since the owner has Claude and Antigravity and no Codex. `agy` was
+  not run here: Google's pages are blocked in the session it was built in, so its options come from
+  search results of the official docs. That is why every run starts with `agy_ready`: a small question
+  that shows whether it is signed in, takes these options, reads the folder, and refuses to write or run
+  a command. The FAQ, read the same way, allows calling an unmodified `agy -p` from another tool.
+- **Checked:** 85 fixture checks with stand-ins for the models and for `gh`. Live on a toy TypeScript
   project, one Claude model first and a smaller one checking, $1.21 for six runs:
   - A change with ten faults in it: seven suggestions, the same seven places in both runs, the three
     real bugs first, and the three smaller ones counted as not shown. The second model rejected
@@ -2206,9 +2211,10 @@ work the same way each time, with a different model checking each one. Core 0.33
   - One of those bugs: proven at the first try in both runs, same cause from both models. Shown the PR's
     description, the task files also covered a second fault the description rules out.
   - A report of a bug that isn't there: not proven, no task files.
-- **Not checked:** Codex giving a real answer (not signed in here; only its options were checked against
-  0.180.0), a run inside Orca, `--post` against GitHub, Go, Rust and Python projects, a monorepo, and a
+- **Not checked:** a real `agy`, Codex giving a real answer (not signed in here; only its options were
+  checked against 0.180.0), a run inside Orca, `--post` against GitHub, Go, Rust and Python projects, a monorepo, and a
   large PR.
 - **Known gaps:** a test that asserts the wrong thing can still "prove" a bug, so the report asks for it to be read.
-  Codex can read the disk outside the copy. Votes are kept per computer, so a bot that starts on a new machine
+  Codex can read the disk outside the copy. `agy` takes its prompt on the command line, so a diff over
+  90 kB is refused with it. Votes are kept per computer, so a bot that starts on a new machine
   each time does not learn from them.

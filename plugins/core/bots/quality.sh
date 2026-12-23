@@ -9,6 +9,7 @@
 
 [ "$added" -gt 0 ] || { echo "Nothing to review: this change adds no lines of code." > "$run/report.md"; echo '{"findings": []}' > "$run/shown.json"; done_with 0; }
 [ "$added" -le "$max_lines" ] || die "this change adds $added lines, more than a review can cover well ($max_lines). Split it, or raise HARNESS_BOT_MAX_LINES"
+! too_long_for_agy "$run/diff.txt" || die "this change is too long to hand to agy. Split it, or use --checker claude:sonnet"
 copy="$(open_copy "$head")" || exit 2
 
 # ---- 1. Tools ------------------------------------------------------------------------------------------

@@ -464,9 +464,12 @@ not proven gets no task files, only what was ruled out. When the two models disa
 bug, the report shows both causes. Neither bot fixes, commits or pushes, and they post only with
 `--post`, updating their earlier comment.
 
-**Models.** Claude goes first and Codex checks (`codex login` once). `--reviewer` and `--checker`, or
-`HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`, `codex`, or either with a model, such as
-`claude:sonnet`. If the second model is missing or fails, the run stops and says so.
+**Models.** Claude goes first and Antigravity's command line, `agy`, checks: install it and run it once to
+sign in. `--reviewer` and `--checker`, or `HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`,
+`agy` or `codex`, each with a model if you like, such as `claude:sonnet` or `agy:<a name from agy models>`.
+Name a Gemini model if your Antigravity is set to a Claude one, or both opinions come from the same
+family. `agy` can check either bot, but it cannot write the bug bot's test. If the second model is missing,
+signed out or fails, the run stops and says so.
 
 **Teach it.** `pr-bot vote 42 F3 reject` (or `keep`) records whether a finding was worth raising. A
 kind you reject more than half the time, over five votes or more, is no longer looked for;
@@ -488,7 +491,9 @@ in: without them the report says which checks did not run, and a bug cannot be p
 
 **What to know first.** A PR from a fork is read, and none of its code is run; the bug bot refuses it.
 On a branch of your own repository the linters and the test do run, with your permissions. Claude gets
-no shell. Codex has one in its own sandbox, which has no network but can read the rest of the disk.
+no shell. `agy` is told to refuse edits, commands, web pages and connectors, and each run first tries that
+out in an empty folder: if a file gets written there, it stops. Codex has a shell in its own sandbox, which
+has no network but can read the rest of the disk.
 
 ## Make it yours
 
