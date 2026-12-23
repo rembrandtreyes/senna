@@ -2156,3 +2156,22 @@ Plan 0.14.0:
 - `claude plugin eval` passes no `HARNESS_*` setting to a case, from `case.yaml` or the shell. With
   plan loaded alone, its step gate therefore asks once in the import case (core records the
   verdicts), and the graded last message is the reply to that. The graders allow for it.
+
+## Two hooks that stopped work for nothing (2026-12-23)
+The owner kept being stopped by two false alarms in a session that coordinates workers. Core 0.32.1,
+decision-log 0.1.10:
+- **The `.env` rule in `guard-bash.sh`** read the whole command as one line of text: a `cat`, or a
+  sentence that ends in a full stop, and later the name `.env`, was a read. So it refused comments, commit messages,
+  a `.gitignore` written by heredoc and `git ls-files | grep .env`, and it let `cat .env;`, `cat .env*`
+  and `bash -c '. ./.env; x'` through. It now judges the parsed view one command at a time, on what the
+  command does with the file, and the refusal shows the command it is about. Of 108 commands written
+  before the fix the old rule got 42 wrong (33 refused, 9 let through); now none, on mawk, gawk and
+  BWK awk. Not tried on a Mac except through CI.
+- **decision-log's Stop prompt** counted how the work is run (what a worker may do after a refused
+  command, a new standing step) as a decision to log. Live, with Sonnet as the session's model and two
+  coordinator scenarios run four times each: the old prompt stopped 8 of 8, the new one 0 of 8. Two
+  scenarios with a real design decision: 7 of 8 before, 8 of 8 after. Live test 4 keeps the first one.
+- **Still so:** the rules for `git reset --hard`, `git clean -f`, `git checkout .`, and in unattended
+  modes sudo, publishing and SQL, read the flat text, so a comment or a commit message that names one is refused.
+  When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
+  field of a prompt hook changes that (`statusMessage` is only the spinner).

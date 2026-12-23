@@ -152,6 +152,9 @@ stop="$(jq -r '.hooks.Stop[0].hooks[0] | select(.type == "prompt") | .prompt' "$
 for term in '$ARGUMENTS' stop_hook_active permission_mode '"plan"' .harness/decisions/ NNN-; do
   ok "Stop prompt mentions $term" 'printf "%s" "$stop" | grep -qF -- "$term"'
 done
+# How the work is run is no decision about the product: a session that coordinates workers was
+# stopped for logging its answers to them (live test 4).
+ok "Stop prompt leaves out how the work is run" 'printf "%s" "$stop" | grep -qF -- "how the work is run"'
 
 if [ "$fails" -gt 0 ]; then echo "decision-log: $fails of $checks checks failed"; exit 1; fi
 echo "decision-log: $checks checks passed"

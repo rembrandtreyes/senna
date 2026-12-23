@@ -42,6 +42,9 @@ block() {
 #        A quote, substitution or heredoc that never closes is not trusted: the lines it would
 #        have swallowed are also printed one by one, so they are judged as commands.
 #        The pull-request rules use this view.
+#   the same parse, for reading (parse 1): the .env rule's view. It has to tell a file from a word
+#        in a search pattern, so a space inside quotes comes out as \002 and a separator inside
+#        quotes as \003, and a heredoc body comes out one line at a time, without its comments.
 # In every view a ) < > or backtick gets a space each side and a ( one after it, so the last word
 # of a subshell, or a word with a redirect stuck to it, is still a word to the rules:
 # (gh pr merge), git push -f>/dev/null, (sudo ls).
@@ -71,9 +74,20 @@ spread() { tr '\t' ' ' | sed -e 's/[)<>`]/ & /g' -e 's/(/( /g' | tr -s ' '; }
 cx=" $(printf '%s' "$flat" | tr '\n' ' ' | tr -d "\"'" | tr -s ' ') "
 c=" $(printf '%s' "$flat" | tr '\n' ' ' | strip | spread) "
 cl=" $(printf '%s' "$flat" | strip | spread | tr '\n' ';') "
-clj=" $(printf '%s\n' "$cmd" | dirq | awk '
+# parse [1] : the parsed view of the command; 1 is the .env rule's.
+parse() { printf '%s\n' "$cmd" | dirq | awk -v rd="${1:-0}" '
+  # talk: the statement being read only carries text (a commit message, the body of a PR), so a
+  # heredoc in it, given to it or to the cat in its substitution, is prose.
+  function talk(   s) {
+    s = b[0]; sub(/^.*[;&|]/, "", s)
+    if (s !~ /^[ \t]*(git[ \t]+([^ \t]+[ \t]+)*(commit|tag|notes)|gh)[ \t]/) return 0
+    return d == 0 || b[d] ~ /^[ \t]*cat[ \t]*<<[^|]*$/
+  }
+  # code <heredoc line> : the line without a comment on it (shell, Python, JS). What follows a
+  # separator is kept, so nothing hides behind a # that was not a comment.
+  function code(s) { gsub(/(^|[ \t])(#|\/\/)[^;&|`$]*/, " ", s); sub(/^[ \t]*\/?\*+[ \t][^;&|`$]*/, " ", s); return s }
   function emit(s) { if (s ~ /[^ \t;]/) print s }
-  function push(t) { b[d] = b[d] " "; d++; q[d] = 0; b[d] = ""; pc[d] = 0; ty[d] = t }
+  function push(t) { b[d] = b[d] SP; d++; q[d] = 0; b[d] = ""; pc[d] = 0; ty[d] = t }
   # subs <heredoc line> : what is inside each $( ) and each pair of backticks, kept in extra[]
   function subs(s,   i, n, dep, st, c, r) {
     n = length(s)
@@ -114,6 +128,7 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
     # single, 3 the $-single kind, where a backslash escapes), b the command text so far, pc
     # open plain parentheses, ty what opened the level. cont: the line before ended in a
     # backslash, so this one continues it.
+    SP = rd ? "\002" : " "; SEP = rd ? "\003" : " "
     d = 0; q[0] = 0; b[0] = ""; pc[0] = 0; ty[0] = ""; cont = 0
     hd = ""; hdq = 0; hdnext = ""; start = 1; hdstart = 1; hdpos = 0; hdd = 0; hdbuf = ""; hdsub = 0
     for (n = 1; n <= NR; n++) {
@@ -125,19 +140,22 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
         # is a shell, the whole body is judged with it. Where the delimiter is not quoted the
         # shell also runs the substitutions in the body, so each of those is judged as a
         # command of its own (and every line of one that runs over several lines).
+        if (rd && !hdtalk) { extra[++ne] = code(line); continue }
         if (!hdq) { if (hdsub) extra[++ne] = line; else if (line ~ /\$\(|`/) subs(line) }
+        if (rd) continue
         gsub(/[;&|]/, " ", line); gsub(/\$\(|`/, " ", line)
         hdbuf = hdbuf " " line; continue
       }
       if (cont) { cont = 0; b[d] = b[d] " " }
       else if (d == 0 && q[0] == 0) { emit(b[0]); b[0] = ""; start = n }
       else if (q[d] == 0) b[d] = b[d] ";"
-      else b[d] = b[d] " "
+      else b[d] = b[d] SEP
       len = length(line)
       for (i = 1; i <= len; i++) {
         ch = substr(line, i, 1)
         if (q[d] == 0) {
           if (ch == "\\") { if (i == len) { cont = 1; continue } b[d] = b[d] ch substr(line, i + 1, 1); i++; continue }
+          if (rd && (ch == "\"" || ch == "\047") && substr(line, i + 1, 1) == ch) { b[d] = b[d] SP; i++; continue }
           if (ch == "\"") { q[d] = 1; continue }
           if (ch == "$" && substr(line, i + 1, 1) == "\047") { q[d] = 3; i++; continue }
           if (ch == "\047") { q[d] = 2; continue }
@@ -147,7 +165,8 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
             push("p"); i++; continue
           }
           if (ch == "`") { if (ty[d] == "b") { emit(b[d]); d-- } else push("b"); continue }
-          if (ch == "(") { pc[d]++; b[d] = b[d] ch; continue }
+          # <( ) runs a command of its own.
+          if (ch == "(") { pc[d]++; b[d] = b[d] ((rd && i > 1 && index("<>", substr(line, i - 1, 1)) > 0) ? ";" : ch); continue }
           if (ch == ")") {
             if (pc[d] > 0) { pc[d]--; b[d] = b[d] ch; continue }
             if (d > 0 && ty[d] == "p") { emit(b[d]); d--; continue }
@@ -168,19 +187,19 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
           if (ch == "\"") { q[d] = 0; continue }
           if (ch == "$" && substr(line, i + 1, 1) == "(" && substr(line, i + 2, 1) != "(") { push("p"); i++; continue }
           if (ch == "`") { push("b"); continue }
-          if (ch == ";" || ch == "&" || ch == "|") { b[d] = b[d] " "; continue }
-          b[d] = b[d] ch
+          if (ch == ";" || ch == "&" || ch == "|") { b[d] = b[d] SEP; continue }
+          b[d] = b[d] (ch == " " ? SP : ch)
         } else {
           if (q[d] == 3 && ch == "\\") { b[d] = b[d] " "; i++; continue }
           if (ch == "\047") { q[d] = 0; continue }
-          if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { b[d] = b[d] " "; continue }
-          if (ch == "$" && substr(line, i + 1, 1) == "(") { b[d] = b[d] " "; continue }
-          b[d] = b[d] ch
+          if (ch == ";" || ch == "&" || ch == "|" || ch == "`") { b[d] = b[d] SEP; continue }
+          if (ch == "$" && substr(line, i + 1, 1) == "(") { b[d] = b[d] SEP; continue }
+          b[d] = b[d] (ch == " " ? SP : ch)
         }
       }
       # The body starts after the whole line, continuation lines included.
       if (hdnext != "" && !cont) {
-        if (q[d] == 0) { hd = hdnext; hdstart = n; hdbuf = ""; if (d != hdd || hdpos > length(b[d])) hdpos = length(b[d]) }
+        if (q[d] == 0) { hd = hdnext; hdstart = n; hdtalk = talk(); hdbuf = ""; if (d != hdd || hdpos > length(b[d])) hdpos = length(b[d]) }
         hdnext = ""
       }
     }
@@ -189,7 +208,8 @@ clj=" $(printf '%s\n' "$cmd" | dirq | awk '
     for (; d >= 0; d--) emit(b[d])
     for (j = 1; j <= ne; j++) print extra[j]
     if (open) { k = (hd != "") ? hdstart : start; for (j = k + 1; j <= NR; j++) print L[j] }
-  }' | tr '\n' ';' | tr -d "\"'" | spread) "
+  }' | tr -d "\"'" | spread; }
+clj=" $(parse | tr '\n' ';') "
 
 # grep exits 0 on a match and 1 on none; anything else means the rule could not be evaluated, and
 # a rule that cannot be evaluated blocks.
@@ -299,12 +319,76 @@ m "${GIT}checkout[[:space:]]+(--[[:space:]]+)?\.([[:space:];&|]|$)" && block "gi
 m '(curl|wget)[^|]*\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh([[:space:]]|$)' && block "piping a download straight into a shell"
 
 # Reading secrets through the shell (the file guard covers Read/Edit/Write/Grep).
-# `.env` must start a path segment, so `process.env.X` inside a heredoc doesn't count. Example
-# files are fine, so their names are dropped before matching (not the whole command exempted).
-c_env="$(printf '%s' "$c" | sed -E 's/\.env\.(example|sample|template)//g')"
-if has_re "$c_env" '(cat|less|more|head|tail|bat|grep|rg|source|\.)[[:space:]]([^;&|]*[[:space:]/=])?\.env([.[:space:]]|$)'; then
-  block "reading .env secrets"
-fi
+# Judged one command at a time, on what the command does with the file: naming .env in a comment,
+# a commit message, a search pattern or a .gitignore is not reading it. `.env` must start a path
+# segment, so `process.env.X` doesn't count. Example files are fine, so their names are dropped
+# before judging (not the whole command exempted). Prints the first command that reads one.
+#   A reader (cat, head...) reads any file it is given. Behind another command (docker exec, sudo)
+#   or inside a quoted script the word may be prose, so there it takes options and paths only.
+#   A search (grep, rg) reads its files, not its pattern: the first word that is no option.
+#   source and . read the word after them. A script's open() and read...() read their argument.
+env_reads() {
+  local text="${GIT}(commit|tag|notes)|gh|sed|awk|jq|ls"
+  # echo and printf only carry text too, unless a shell is fed with it.
+  m '\|[[:space:]]*(sudo[[:space:]]+)?(ba|z)?sh([[:space:]]|$)' || text="$text|echo|printf"
+  lead "$(segments "$(parse 1 | sed -E 's/\.env\.(example|sample|template)//g')")" \
+    | grep -F .env | grep -Ev "^(#|(${text})([[:space:]]|\$))" | awk '
+    function env(w) { return w ~ /(^|[\/=])\.env([.*?\r]|$)/ }
+    # reads <words> <how many> <at> <is it the command itself> : does the word there read a .env?
+    function reads(w, n, i, direct,   c, j, x, pat) {
+      c = w[i]; sub(/^.*\//, "", c)
+      if (w[i] == "." || c == "source") return env(w[i + 1])
+      if (c ~ /^(cat|less|more|head|tail|bat|batcat)$/) {
+        for (j = i + 1; j <= n; j++) {
+          if (env(w[j])) return 1
+          if (!direct && w[j] !~ /^-|^[0-9]+$|[.\/<>]/) return 0
+        }
+        return 0
+      }
+      if (c !~ /^([ef]?grep|rg)$/) return 0
+      pat = 0
+      for (j = i + 1; j <= n; j++) {
+        x = w[j]
+        if (x ~ /^[<>]$/) { if (env(w[j + 1])) return 1; if (w[j + 1] !~ /^[<>]$/) j++; continue }
+        if (x ~ /^(-e|--regexp)$/) { pat = 1; j++; continue }
+        if (x ~ /^(-e|--regexp=)/) { pat = 1; continue }
+        if (x ~ /^(-f|--file)$/) { pat = 1; continue }
+        if (x ~ /^--exclude/) { if (x !~ /=/) j++; continue }
+        if (x ~ /^(-g|--glob|--iglob|--include)$/ || (c == "rg" && x ~ /^(-t|--type)$/)) { if (env(w[++j])) return 1; continue }
+        if (x ~ /^(-[A-Za-z]*[ABCm]|--(after-|before-)?context|--max-count)$/ && w[j + 1] ~ /^[0-9]+$/) { j++; continue }
+        if (x ~ /^-/) { if (env(x)) return 1; continue }
+        if (!pat) { pat = 1; continue }
+        if (env(x)) return 1
+      }
+      return 0
+    }
+    function hit(s) { gsub(/[\002\003]/, " ", s); print s; exit }
+    {
+      s = $0; gsub(/[\002\003]/, " ", s)
+      if (s ~ /(^|[^A-Za-z_])(open|read[A-Za-z_]*)\( ([^)]*[ \/=])?\.env([., ]|$)/ || s ~ /\.env[^ ]* \) ?\.(open|read)/) hit($0)
+      n = split($0, w, " ")
+      if (reads(w, n, 1, 1)) hit($0)
+      # The arguments of a reader or a search are files and patterns; anything else may run them.
+      c = w[1]; sub(/^.*\//, "", c)
+      if (c ~ /^(cat|less|more|head|tail|bat|batcat|[ef]?grep|rg)$/) next
+      for (i = 2; i <= n; i++) if (reads(w, n, i, 0)) hit($0)
+      # A quoted script: each command in it, without its comments.
+      for (i = 2; i <= n; i++) {
+        if (w[i] !~ /[\002\003]/) continue
+        np = split(w[i], part, "\003")
+        for (k = 1; k <= np; k++) {
+          gsub(/\002/, " ", part[k]); if (part[k] ~ /^ *#/) continue
+          nv = split(part[k], v, " ")
+          for (j = 1; j <= nv; j++) if (reads(v, nv, j, 0)) hit($0)
+        }
+      }
+    }'
+}
+case "$cmd" in *.env*)
+  read_by="$(env_reads)"; rc=$?  # 1: no command left to judge (grep -v), anything more is a failure
+  [ -z "$read_by" ] || block "reading .env secrets, in: $(printf '%s' "$read_by" | cut -c1-120)"
+  [ "$rc" -le 1 ] || block "the guard could not evaluate its .env rule (exit $rc), so it cannot say this is safe" ;;
+esac
 
 # Irreversible external actions: only allowed interactively
 if is_strict; then

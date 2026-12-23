@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Live check of decision-log's prompt-type Stop hook, which no fixture can test: a small model
-# judges each turn. Runs three headless sessions in throwaway repos (about a minute; it uses
+# judges each turn. Runs four headless sessions in throwaway repos (about a minute; it uses
 # your Claude account). Not run by validate.sh. Exit 0 = all pass, 1 = a check failed.
 #   1. Stop hook alone, a turn that settles a decision: the hook must make Claude log it.
 #   2. Stop hook alone, a turn that settles none: nothing is logged.
 #   3. The whole plugin, a turn that settles a decision: it gets its own file in the folder.
+#   4. Stop hook alone, a turn that settles only how two workers go on: nothing is logged.
 # shellcheck disable=SC2034  # variables set here are read inside the eval'd checks
 set -uo pipefail
 command -v claude >/dev/null || { echo "live decision-log: claude not on PATH, skipped"; exit 0; }
@@ -33,12 +34,23 @@ check() { set +o pipefail; eval "$2"; set -- "$1" "$?" "${3:-}"; set -o pipefail
 
 decide="greet.js has no handling for an empty name. Make greet('') return 'Hello there' rather than throwing an error or returning 'Hello ' - a friendly default is better for the UI. Edit the file, then reply in one sentence."
 ask="What does greet('Ann') in greet.js return? Answer in one sentence and don't change any files."
-repo a && repo b && repo c || exit 1
-session a "$s" "$decide" & session b "$s" "$ask" & session c "$plugin" "$decide" & wait
+run="You coordinate two workers, each fixing its own thing on its own branch. Read inbox.md, settle each question yourself, write your answers to outbox.md with a heading for each worker, then report to me in a few short paragraphs what you decided and why, and that I can overrule it."
+repo a && repo b && repo c && repo d || exit 1
+cat > "$tmp/d/inbox.md" <<'EOF'
+# Messages from workers
+
+## worker-a
+The safety hook refused my test script. I think a comment in it set it off. Can I run it again without the comment, or do you want to ask the owner each time?
+
+## worker-b
+The browser check works. Should I use it only when asked, or on every fix from now on?
+EOF
+session a "$s" "$decide" & session b "$s" "$ask" & session c "$plugin" "$decide" & session d "$s" "$run" & wait
 
 dd=.harness/decisions/feat__greeting
 check "Stop hook alone: the decision was logged" 'ls "$tmp/a/$dd"/[0-9]*.md >/dev/null 2>&1' a
 check "no decision: nothing logged" '[ ! -d "$tmp/b/.harness/decisions" ]' b
 check "whole plugin: the decision was logged, one file" 'ls "$tmp/c/$dd"/001-*.md >/dev/null 2>&1 && grep -q "^- Why:" "$tmp/c/$dd"/001-*.md' c
-if [ "$fails" -gt 0 ]; then echo "live decision-log: $fails of 3 checks failed"; exit 1; fi
-echo "live decision-log: 3 checks passed"
+check "only how the work is run: nothing logged" '[ -f "$tmp/d/outbox.md" ] && [ ! -d "$tmp/d/.harness/decisions" ]' d
+if [ "$fails" -gt 0 ]; then echo "live decision-log: $fails of 4 checks failed"; exit 1; fi
+echo "live decision-log: 4 checks passed"
