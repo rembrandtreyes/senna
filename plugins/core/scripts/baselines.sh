@@ -52,6 +52,10 @@
 # counts for. check --session measures the work tree against that: a file that was uncommitted
 # then is read as it stood then, any other as the commit has it. So work the user had lying
 # about, and whatever earlier commits did for better or worse, is not the session's.
+# The record is taken again when a session is resumed or another one starts in the folder, and a
+# test file someone wrote to try something out may be there just then. Its removal is not a test
+# lost: an untracked test file that a session made here ("made" in the record, see do_mark) is
+# left out once it is gone. One the user had lying about counts, as does any file git has.
 # What came in from elsewhere since then is taken off again: what the mainline base holds that
 # the start did not (a pull, a merge of the mainline, a rebase onto it), what the branch's
 # upstream holds, and what a branch merged in here holds, each once. Commits made in this
@@ -337,6 +341,28 @@ snap_read() {
   g cat-file -e "$SN_HEAD^{commit}" 2>/dev/null || return 1
   jq -r '.wip[] | select(type == "string")' "$snap" > "$tmp/wip.list" 2>/dev/null || return 1
   jq -r '.counts[] | select(type == "array" and length == 3) | "\(.[0])\tbase\t\(.[1])\t\(.[2])"' "$snap" > "$tmp/wip.tsv" 2>/dev/null || return 1
+  jq -r '(.made // [])[] | select(type == "string")' "$snap" > "$tmp/made.list" 2>/dev/null || return 1
+}
+# made_here : of the untracked test files there now, those a session made, not the user: they
+# were not there when the last record was taken (or were a session's then already), and came
+# while a session was at work. That is before the gate last looked (.harness/.looked), or at any
+# time when something was done here since (.harness/.acted: a turn cut off with its files left
+# behind, or another session at work now). A file that came after a turn ended in good order is
+# the user's. With no earlier record to go by, every file is.
+made_here() {
+  local p looked="$proj/.harness/.looked" acted="$proj/.harness/.acted"
+  snap_read || return 0
+  awk -F'\t' 'FILENAME == ARGV[1] { un[$0] = 1; next } FILENAME == ARGV[2] { made[$0] = 1; next }
+    FILENAME == ARGV[3] { if (!($0 in made)) old[$0] = 1; next }
+    ($1 == "test_cases" || $1 == "test_files") && ($3 in un) && !($3 in old) && !seen[$3]++ { print (($3 in made) ? "made" : "new") "\t" $3 }' \
+    "$M/others.out" "$tmp/made.list" "$tmp/wip.list" "$M/wip.tsv" \
+    | while IFS="$TAB" read -r st p; do
+        if [ "$st" = new ]; then
+          [ "$top/$p" -nt "$snap" ] || continue
+          if [ ! -f "$acted" ]; then [ -f "$looked" ] && [ ! "$top/$p" -nt "$looked" ] || continue; fi
+        fi
+        printf '%s\n' "$p"
+      done
 }
 # do_mark <why> : write the record: where HEAD is, and what is uncommitted with its counts.
 # In the middle of a merge, rebase or cherry-pick the work tree holds the other side's lines,
@@ -347,6 +373,7 @@ do_mark() {
   local h="$head" b="$branch" x d o
   [ "$snap_tracked" -eq 0 ] || die "this repository commits .harness/.baselines-start.json, which is this machine's own record. Take it out of git first (git rm --cached .harness/.baselines-start.json)"
   mi=$((mi + 1)); M="$tmp/m$mi"; mkdir -p "$M"
+  : > "$M/made"
   if busy; then
     : > "$M/wip"; : > "$M/wip.tsv"
     for x in rebase-merge rebase-apply; do
@@ -359,11 +386,13 @@ do_mark() {
     lists "$head" ""
     cut -f2 "$M/changed" | LC_ALL=C sort -u > "$M/wip"
     count now "$top" > "$M/wip.tsv"
+    made_here > "$M/made"
   fi
   jq -Rn '[inputs | select(length > 0)]' "$M/wip" > "$M/wip.json" || die "could not record the session's start"
   jq -Rn '[inputs | split("\t") | select(length == 4) | [.[0], .[2], (.[3] | tonumber)]]' "$M/wip.tsv" > "$M/counts.json" || die "could not record the session's start"
-  jq -n --slurpfile w "$M/wip.json" --slurpfile c "$M/counts.json" --arg at "$(date +%s)" --arg b "$b" --arg h "$h" --arg why "$1" \
-    '{version: 1, note: "How the work tree stood when the session started: what baselines.sh check --session measures from. Written by baselines.sh mark.", at: ($at | tonumber), branch: $b, head: $h, why: $why, wip: $w[0], counts: $c[0]}' > "$M/snap.json" \
+  jq -Rn '[inputs | select(length > 0)]' "$M/made" > "$M/made.json" || die "could not record the session's start"
+  jq -n --slurpfile w "$M/wip.json" --slurpfile c "$M/counts.json" --slurpfile m "$M/made.json" --arg at "$(date +%s)" --arg b "$b" --arg h "$h" --arg why "$1" \
+    '{version: 1, note: "How the work tree stood when the session started: what baselines.sh check --session measures from. Written by baselines.sh mark.", at: ($at | tonumber), branch: $b, head: $h, why: $why, wip: $w[0], made: $m[0], counts: $c[0]}' > "$M/snap.json" \
     || die "could not record the session's start"
   put "$snap" < "$M/snap.json"
   # what the earlier way of telling a session's work apart left behind
@@ -437,6 +466,14 @@ incoming() {
   done < "$tmp/merged"
   return 0
 }
+# forget_made : drop from the record as read the test files a session made that are gone again
+forget_made() {
+  local p
+  while IFS= read -r p; do [ -e "$top/$p" ] || printf '%s\n' "$p"; done < "$tmp/made.list" > "$tmp/made.gone"
+  [ -s "$tmp/made.gone" ] || return 0
+  awk 'FILENAME == ARGV[1] { gone[$0] = 1; next } !($0 in gone)' "$tmp/made.gone" "$tmp/wip.list" > "$tmp/wip.new" && mv -f "$tmp/wip.new" "$tmp/wip.list"
+  awk -F'\t' 'FILENAME == ARGV[1] { gone[$0] = 1; next } !($3 in gone)' "$tmp/made.gone" "$tmp/wip.tsv" > "$tmp/wip.new" && mv -f "$tmp/wip.new" "$tmp/wip.tsv"
+}
 # session_measure : writes $tmp/session.json, what the session did to each count in each file,
 # and sets SESSION_WHY to what it was measured from
 session_measure() {
@@ -454,8 +491,12 @@ session_measure() {
         if g merge-base --is-ancestor "$SN_HEAD" HEAD 2>/dev/null; then from="$SN_HEAD"; else from="$head"; fi
       fi
     fi
-    if [ "$from" = "$SN_HEAD" ]; then wip=1; SESSION_WHY="when the session started ($(printf '%s' "$SN_HEAD" | cut -c1-7), with what was uncommitted then)"
-    else SESSION_WHY="where $branch stood when the session started on ${SN_BRANCH:-another commit} ($(printf '%s' "$from" | cut -c1-7))"; fi
+    if [ "$from" = "$SN_HEAD" ]; then
+      wip=1; forget_made
+      SESSION_WHY="when the session started ($(printf '%s' "$SN_HEAD" | cut -c1-7), with what was uncommitted then)"
+    else
+      SESSION_WHY="where $branch stood when the session started on ${SN_BRANCH:-another commit} ($(printf '%s' "$from" | cut -c1-7))"
+    fi
   fi
   measure "$from" "" "$tmp/raw.json" "$wip"
   [ -z "$wip" ] || incoming

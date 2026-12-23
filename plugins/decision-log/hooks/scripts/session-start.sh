@@ -59,6 +59,8 @@ cat <<EOF
   \`# <what was chosen>\`, then \`- Date: YYYY-MM-DD\`, \`- Over: <alternatives>\`,
   \`- Why: <reason>\`, \`- Files: <paths>\`. The reason is the one given; never invent one.
   Never edit an old decision: a reversal is a new one with \`- Replaces: <its number>\`.
+  How the work is run (who does it, in what order, what to do about a refused command, a rule
+  for how to work) is not a decision to log.
   /decide does the same. A decision written this turn to an ADR, a spec, PRD or interview
   file, or the task's Log counts as recorded.
 EOF
