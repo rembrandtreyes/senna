@@ -14,6 +14,8 @@
 # it. That is what .harness/.acted is for: progress-log.sh leaves it at every action, and this
 # gate removes it when it has finished looking (nothing worse, or a set it has asked about).
 # While it is there, session-start.sh keeps the record where it is if an ask is still owed.
+# .harness/.looked says when it last finished: a test file older than that was made while a
+# session was at work here, which is how baselines.sh tells a throwaway from the user's own.
 # HARNESS_BASELINES=off disables it.
 source "$(dirname "$0")/common.sh"
 
@@ -23,17 +25,20 @@ bl="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)/scripts/baselines.sh"
 [ -f "$bl" ] || exit 0
 git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-acted="$root/.harness/.acted"
+looked() {
+  rm -f "$root/.harness/.acted" 2>/dev/null
+  if [ -d "$root/.harness" ]; then hwrite "$root/.harness/.looked" "$(date +%s)" || true; fi
+}
 worse="$(bash "$bl" --project "$root" check --session 2>/dev/null)"; rc=$?
-if [ "$rc" -eq 0 ]; then stop_passed baselines; rm -f "$acted" 2>/dev/null; exit 0; fi
+if [ "$rc" -eq 0 ]; then stop_passed baselines; looked; exit 0; fi
 # 1 is "worse"; anything else is "could not measure", which is not the change's fault
 [ "$rc" -eq 1 ] && [ -n "$worse" ] || exit 0
 # Look, ask the retry budget, then mark: a set the budget let go is asked about at a later stop.
 key="$(baselines_gate_key)"; sig="$(printf '%s\n' "$worse" | git hash-object --stdin 2>/dev/null)"
-if gate_seen "$key" "$sig"; then rm -f "$acted" 2>/dev/null; exit 0; fi
+if gate_seen "$key" "$sig"; then looked; exit 0; fi
 stop_may_block baselines || exit 0
 gate_mark "$key" "$sig" || exit 0
-rm -f "$acted" 2>/dev/null
+looked
 
 if [ -x "$root/.harness/bin/baselines" ]; then cmd=".harness/bin/baselines"
 else cmd="CLAUDE_PROJECT_DIR=$(printf '%q' "$root") $(printf '%q' "$bl")"; fi

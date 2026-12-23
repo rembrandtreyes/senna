@@ -2157,8 +2157,8 @@ Plan 0.14.0:
   plan loaded alone, its step gate therefore asks once in the import case (core records the
   verdicts), and the graded last message is the reply to that. The graders allow for it.
 
-## Two hooks that stopped work for nothing (2026-12-23)
-The owner kept being stopped by two false alarms in a session that coordinates workers. Core 0.32.1,
+## Three hooks that stopped work for nothing (2026-12-23)
+The owner kept being stopped by false alarms in sessions that coordinate workers. Core 0.32.1,
 decision-log 0.1.10:
 - **The `.env` rule in `guard-bash.sh`** read the whole command as one line of text: a `cat`, or a
   sentence that ends in a full stop, and later the name `.env`, was a read. So it refused comments, commit messages,
@@ -2171,6 +2171,15 @@ decision-log 0.1.10:
   command, a new standing step) as a decision to log. Live, with Sonnet as the session's model and two
   coordinator scenarios run four times each: the old prompt stopped 8 of 8, the new one 0 of 8. Two
   scenarios with a real design decision: 7 of 8 before, 8 of 8 after. Live test 4 keeps the first one.
+- **The baselines gate** asked for throwaway test files to be put back. Its record of how the session
+  started is taken again when a session is resumed or another one starts in the folder; a test file
+  someone had written to try something out was then part of the start, and removing it a test lost.
+  The record now names the untracked test files a session made (`made`), and one of those that is gone is
+  not counted. How it tells: the file came after the last record and before the gate last looked
+  (`.harness/.looked`), or while a turn was cut off or running (`.acted`). A test the user wrote before
+  the session or between sessions still counts, as does any file git has. Reproduced from the message the owner
+  got, not from that project. Known gap: a test the user writes by hand while a session is at work, or
+  after a turn was cut off, and never adds to git reads as the session's.
 - **Still so:** the rules for `git reset --hard`, `git clean -f`, `git checkout .`, and in unattended
   modes sudo, publishing and SQL, read the flat text, so a comment or a commit message that names one is refused.
   When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no

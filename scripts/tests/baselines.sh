@@ -716,6 +716,22 @@ sleep 1; start
 ok "the next session does not move the record past lines the retry budget let go" '[ "$c1" -eq 0 ] && [ "$(cat "$S0")" = "$rec" ]'
 gate
 ok "gate: so they are asked about, though a session has ended in between" '[ "$code" -eq 2 ] && says "  test_cases -1: src/a.test.ts (-1)"'
+# A test file written to try something out, there when the record is taken again and then removed.
+# old : as if the file was written long ago (the times are compared by the second on some systems)
+old() { touch -t 202601010000 "$1"; }
+probe() { printf 'it("p1", () => {})\nit("p2", () => {})\n' > "$r/web/__tests__/probe.spec.ts"; }
+fresh; start; old "$S0"; acted; probe; start resume
+ok "the record knows a test file made while the session was at work" 'jq -e ".made == [\"web/__tests__/probe.spec.ts\"] and (.counts | length) == 2" "$S0" >/dev/null'
+start clear; rm "$r/web/__tests__/probe.spec.ts"; gate
+ok "gate: a throwaway test that was there when the session was resumed, twice, is not a test lost" '[ "$code" -eq 0 ] && [ -z "$err" ]'
+fresh; start; old "$S0"; acted; probe; gate; start; drop_one; rm "$r/web/__tests__/probe.spec.ts"; gate
+ok "gate: nor one the last session left; a real test removed with it is asked about, by itself" '[ "$code" -eq 2 ] && says "  test_cases -1: src/a.test.ts (-1)" && ! says "probe" && ! says "test_files"'
+fresh; start; old "$S0"; acted; gate; old "$r/.harness/.looked"; probe; start; rm "$r/web/__tests__/probe.spec.ts"; gate
+ok "gate: a test the user wrote between sessions still counts" '[ "$code" -eq 2 ] && says "  test_cases -2: web/__tests__/probe.spec.ts (-2)"'
+fresh; probe; start; old "$S0"; acted; printf 'it("p3", () => {})\n' >> "$r/web/__tests__/probe.spec.ts"; start resume; rm "$r/web/__tests__/probe.spec.ts"; gate
+ok "gate: so does one of the user's that the session went on to edit" '[ "$code" -eq 2 ] && says "web/__tests__/probe.spec.ts (-3)"'
+fresh; start; old "$S0"; acted; probe; start resume; commit "the session keeps it"; sleep 1; start; rm "$r/web/__tests__/probe.spec.ts"; gate
+ok "gate: and one a session made and committed" '[ "$code" -eq 2 ] && says "web/__tests__/probe.spec.ts (-2)"'
 # asked about one set, a second let go, then back at the first: nothing is owed any more
 fresh; start; acted; printf '// @ts-ignore\n' >> "$r/src/a.ts"; gate
 acted; printf 'it.skip("b", () => {})\n' >> "$r/src/a.test.ts"; gate true; c1=$code
