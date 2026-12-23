@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "path", "line", "quote", "problem", "suggestion", "evidence", "evidence_path", "evidence_line", "evidence_quote", "harm"],
+        "properties": {
+          "kind": {"type": "string", "enum": ["missing-check", "misleading-name", "reinvented-helper", "breaks-pattern", "needless-abstraction", "pointless-check", "comment-repeats-code", "unrelated-change"]},
+          "path": {"type": "string"},
+          "line": {"type": "integer"},
+          "quote": {"type": "string"},
+          "problem": {"type": "string"},
+          "suggestion": {"type": "string"},
+          "evidence": {"type": "string"},
+          "evidence_path": {"type": "string"},
+          "evidence_line": {"type": "integer"},
+          "evidence_quote": {"type": "string"},
+          "harm": {"type": "string", "enum": ["high", "medium", "low"]}
+        }
+      }
+    }
+  }
+}

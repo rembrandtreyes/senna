@@ -1,0 +1,35 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "found",
+    "cause",
+    "path",
+    "line",
+    "quote",
+    "ruled_out"
+  ],
+  "properties": {
+    "found": {
+      "type": "boolean"
+    },
+    "cause": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "line": {
+      "type": "integer"
+    },
+    "quote": {
+      "type": "string"
+    },
+    "ruled_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

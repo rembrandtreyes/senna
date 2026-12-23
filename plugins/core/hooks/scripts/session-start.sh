@@ -39,14 +39,14 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches)"
+  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches), \`.harness/bin/pr-bot\` (the pull request bots: only when asked for one)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)

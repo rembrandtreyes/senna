@@ -1,0 +1,66 @@
+[
+  {
+    "id": "missing-check",
+    "title": "Missing check",
+    "look_for": "Input, an error or an empty result the new code does not handle, and that can really reach it.",
+    "evidence": "One input or state that gets through, and what then goes wrong. Name who sends it.",
+    "skip_when": "A caller, type, schema or framework already rules it out, or you cannot name the input.",
+    "place": "none"
+  },
+  {
+    "id": "misleading-name",
+    "title": "Misleading or vague name",
+    "look_for": "A name that says something other than what the code does, or says nothing (data, handler2, processStuff).",
+    "evidence": "What the code really does, in one sentence. The suggestion is the better name.",
+    "skip_when": "The name is short but clear in its scope (a loop index, a one-line callback), or the codebase already uses it for this.",
+    "place": "none"
+  },
+  {
+    "id": "reinvented-helper",
+    "title": "Reinvented helper",
+    "look_for": "New code that does what a function already in this codebase, or in a package it uses, does.",
+    "evidence": "Where the existing one is, and why it fits this case. Evidence place: its definition.",
+    "skip_when": "The existing one behaves differently in a way that matters here, or is private to another package.",
+    "place": "old"
+  },
+  {
+    "id": "breaks-pattern",
+    "title": "Breaks a codebase pattern",
+    "look_for": "New code that does a job (errors, data access, validation, logging, file layout) another way than the rest of this codebase, or breaks a listed team convention.",
+    "evidence": "One example of the usual way. Evidence place: that example, in code this PR did not write.",
+    "skip_when": "The codebase does it both ways about equally often, or the PR description says it is changing the pattern.",
+    "place": "old"
+  },
+  {
+    "id": "needless-abstraction",
+    "title": "Needless abstraction",
+    "look_for": "A wrapper, option, interface, factory or config that has one user and hides nothing.",
+    "evidence": "Its only caller, and what the code looks like without it. Evidence place: that caller.",
+    "skip_when": "It has a second user, is a seam the tests use, or names a step that is hard to read inline.",
+    "place": "any"
+  },
+  {
+    "id": "pointless-check",
+    "title": "Pointless check",
+    "look_for": "A guard, try/catch, fallback or default for something that cannot happen.",
+    "evidence": "Why it cannot trigger. Evidence place: the line or type that rules it out.",
+    "skip_when": "The value comes from outside (a request, a file, an environment variable, a database, an untyped caller).",
+    "place": "any"
+  },
+  {
+    "id": "comment-repeats-code",
+    "title": "Comment that repeats the code",
+    "look_for": "A comment that says what the next line plainly says, tells the story of the edit, or labels a section nobody needs labelled.",
+    "evidence": "What the code already says. Evidence place: the line it repeats.",
+    "skip_when": "It gives a reason, a limit, a unit, a warning or a link, or is a doc comment the project's tools read.",
+    "place": "near"
+  },
+  {
+    "id": "unrelated-change",
+    "title": "Unrelated change",
+    "look_for": "A change the PR description does not mention and the described work does not need.",
+    "evidence": "The words of the description it does not fit.",
+    "skip_when": "The described work would not build, pass or read right without it.",
+    "place": "none"
+  }
+]

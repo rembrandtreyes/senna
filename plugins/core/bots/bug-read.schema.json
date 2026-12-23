@@ -1,0 +1,44 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "is_bug",
+    "title",
+    "symptom",
+    "expected",
+    "trigger",
+    "where",
+    "theory",
+    "missing",
+    "suspicious"
+  ],
+  "properties": {
+    "is_bug": {
+      "type": "boolean"
+    },
+    "title": {
+      "type": "string"
+    },
+    "symptom": {
+      "type": "string"
+    },
+    "expected": {
+      "type": "string"
+    },
+    "trigger": {
+      "type": "string"
+    },
+    "where": {
+      "type": "string"
+    },
+    "theory": {
+      "type": "string"
+    },
+    "missing": {
+      "type": "string"
+    },
+    "suspicious": {
+      "type": "string"
+    }
+  }
+}

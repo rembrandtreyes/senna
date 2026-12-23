@@ -2184,3 +2184,31 @@ decision-log 0.1.10:
   modes sudo, publishing and SQL, read the flat text, so a comment or a commit message that names one is refused.
   When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
   field of a prompt hook changes that (`statusMessage` is only the spinner).
+
+## Pull request bots: a script decides, two models fill in (2026-12-23)
+The owner runs review bots from an agent platform (Orca) by mentioning them on a PR, and wanted them to
+work the same way each time, with a different model checking each one. Core 0.33.0:
+- **`scripts/pr-bot.sh`** is the shared part: reading the PR, the scratch copies, asking a model for an
+  answer in a fixed shape, posting. **`bots/quality.sh`** and **`bots/bug.sh`** are the two sets of steps,
+  with their briefs, answer shapes and `checklist.json` beside them. `/pr-bot` runs it by hand.
+- **What the script decides, not a model:** whether a tool failed because of this change (it runs the tool
+  again on the code the change started from), whether a quote is in the code, whether a bug is proven
+  (`prove.sh`), how a test is run, whether two causes are the same place, task numbers and format.
+- **No quiet fallback:** no second model, or the same model twice, stops the run before anything is spent.
+- **"A second model"** was on the not-started list after the review benchmark. This builds one; it does
+  not show that it helps. Nothing here has been measured against one model alone.
+- **Checked:** 77 fixture checks with stand-ins for the models and for `gh`. Live on a toy TypeScript
+  project, one Claude model first and a smaller one checking, $1.21 for six runs:
+  - A change with ten faults in it: seven suggestions, the same seven places in both runs, the three
+    real bugs first, and the three smaller ones counted as not shown. The second model rejected
+    nothing, so its "no" has only been seen with stand-ins.
+  - A clean change: nothing to suggest.
+  - One of those bugs: proven at the first try in both runs, same cause from both models. Shown the PR's
+    description, the task files also covered a second fault the description rules out.
+  - A report of a bug that isn't there: not proven, no task files.
+- **Not checked:** Codex giving a real answer (not signed in here; only its options were checked against
+  0.180.0), a run inside Orca, `--post` against GitHub, Go, Rust and Python projects, a monorepo, and a
+  large PR.
+- **Known gaps:** a test that asserts the wrong thing can still "prove" a bug, so the report asks for it to be read.
+  Codex can read the disk outside the copy. Votes are kept per computer, so a bot that starts on a new machine
+  each time does not learn from them.

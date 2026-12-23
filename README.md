@@ -130,7 +130,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -206,6 +206,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
 /hunt xhigh       the same proof, with /code-review xhigh finding the bugs; user-facing ones
                   are also reproduced in the running app
+/pr-bot           quality review or bug investigation on a PR: a script decides the steps, a second
+                  model checks the first (see "Pull request bots")
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
 /test-audit       quarterly: classify recent fix commits by the test layer that would have caught them
@@ -443,6 +445,51 @@ Claude Code's auto permission mode drops allow rules for package-manager run com
 stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
+## Pull request bots
+
+A bot built from a prompt does something a little different each time. These two are a script,
+`.harness/bin/pr-bot`, that decides the steps, the limits and what counts; models fill in single
+steps with a fixed answer shape, and a second model checks the first.
+
+| | `pr-bot quality <pr>` | `pr-bot bug <pr> --comment <link>` |
+|---|---|---|
+| 1 | the project's own linter, type checker, unused and copied code, silenced warnings | the comment becomes a bug report with fixed fields |
+| 2 | one model looks for the eight kinds of problem in `bots/checklist.json`, on the lines the PR adds | one model writes a failing test and a trial fix in a scratch copy |
+| 3 | the script drops a finding whose quote or evidence is not in the code | `prove.sh` runs them: fails without the fix, passes with it. Three tries |
+| 4 | another model accepts or rejects each one left; no clear yes is a no | another model looks for the cause without seeing the first answer; the script compares the two places |
+| 5 | one comment: failed checks, then at most seven suggestions, worst first | one comment, and task files with the proven test as the first criterion |
+
+Only a failed tool check or an unproven bug gives exit 1; a model's opinion never does. A bug that is
+not proven gets no task files, only what was ruled out. When the two models disagree on a proven
+bug, the report shows both causes. Neither bot fixes, commits or pushes, and they post only with
+`--post`, updating their earlier comment.
+
+**Models.** Claude goes first and Codex checks (`codex login` once). `--reviewer` and `--checker`, or
+`HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`, `codex`, or either with a model, such as
+`claude:sonnet`. If the second model is missing or fails, the run stops and says so.
+
+**Teach it.** `pr-bot vote 42 F3 reject` (or `keep`) records whether a finding was worth raising. A
+kind you reject more than half the time, over five votes or more, is no longer looked for;
+`pr-bot votes` shows the count. Votes stay on the computer they were made on.
+
+**In an agent platform.** Where mentioning a bot on a PR starts an agent (Orca's bots, for one), give the bot
+Claude Code with senna installed and these instructions, with `bug <number> --comment <link to the
+comment that mentioned you> --post` for the bug bot:
+
+```
+Run `.harness/bin/pr-bot quality <number of the pull request> --post` in the background and wait for
+it to end. It does the review and posts it. Don't review the code, change files or post anything
+yourself. If it exits with 2, reply with its last line and stop.
+```
+
+Allow `Bash(.harness/bin/pr-bot:*)` if nobody is there to approve it. Use a mention, not a label, so that the
+platform's list of who may ask applies. The packages must be installed in the checkout the bot works
+in: without them the report says which checks did not run, and a bug cannot be proven.
+
+**What to know first.** A PR from a fork is read, and none of its code is run; the bug bot refuses it.
+On a branch of your own repository the linters and the test do run, with your permissions. Claude gets
+no shell. Codex has one in its own sandbox, which has no network but can read the rest of the disk.
+
 ## Make it yours
 
 **Any build system, no fork.** Drop executable scripts in a project's `.harness/checks/` to
@@ -455,6 +502,9 @@ replace a plugin's defaults for that project:
 | `rust-edit.sh <file>` / `rust-stop.sh` | lang-rust hooks |
 | `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
 | `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
+| `pr-quality.sh <changed files>` | the linters and type checks the quality bot runs |
+| `bot-test.sh <test file>` | how the bug bot runs one test |
+| `quality-rules.md` (not a script) | nothing: it adds your conventions to the quality bot's checklist |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
 you. See `templates/harness-checks/ts-stop.sh` for an Nx example.
@@ -545,7 +595,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /send-it /vet /hunt /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
