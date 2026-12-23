@@ -11,6 +11,7 @@ Built in the order listed in HANDOFF.md (Phase 2). Components land here as they 
 | intake router (`route`) | skill | 2 ✓ |
 | `/prd`, prd-critic | skill, agent | 3 ✓ |
 | `/spec`, designer, spec-critic | skill, agents | 4 ✓ |
+| `/spec` from a PRD senna didn't write (`skills/spec/import-prd.md`) | in `/spec` | later ✓ |
 | `/design-review`, architecture / sre / product reviewers | skill, agents | 5 ✓ |
 | `/present`, deck-narrator, deck-diagrammer, visual-qa, renderer | skill, agents, scripts | 6 ✓, 7 ✓ |
 | `scripts/model.mjs`: LikeC4 proposal → Mermaid flows in spec.md, deck diagram | script | 8 ✓ |

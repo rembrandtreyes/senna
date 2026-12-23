@@ -18,7 +18,7 @@ model {
         link ../plugins/plan/skills/prd/SKILL.md 'code'
       }
       spec = component '/spec' {
-        description 'Runs 2-3 designers, records the winner and ADRs, gated by spec-critic'
+        description 'Runs 2-3 designers, records the winner and ADRs, gated by spec-critic. Imports a PRD the team already has'
         technology 'skill'
         link ../plugins/plan/skills/spec/SKILL.md 'code'
       }
@@ -55,7 +55,7 @@ model {
 
       // Subagents
       prdCritic = component 'prd-critic' {
-        description 'Read-only PASS/FAIL gate on prd.md'
+        description 'Read-only PASS/FAIL gate on prd.md; for an import, whether it is faithful to its source'
         technology 'subagent'
         link ../plugins/plan/agents/prd-critic.md 'code'
       }
@@ -133,6 +133,7 @@ model {
   harness.plan.route -> harness.core.debugger 'bug'
   harness.plan.route -> harness.core.breakdown 'small task'
   harness.plan.route -> harness.plan.prd 'feature or project'
+  harness.plan.route -> harness.plan.spec 'feature or project that already has a PRD'
 
   // PRD
   harness.plan.prd -> harness.core.explorer 'dispatches'
@@ -143,9 +144,10 @@ model {
   // Spec
   harness.plan.spec -> harness.core.explorer 'dispatches'
   harness.plan.spec -> harness.plan.designer 'dispatches 2-3 in parallel'
+  harness.plan.spec -> harness.plan.prdCritic 'gates an imported PRD on'
   harness.plan.spec -> harness.plan.specCritic 'gates on (up to 3 rounds)'
   harness.plan.spec -> harness.ops.apiContracts 'uses for the API section' { style { line dashed } }
-  harness.plan.spec -> project.specs 'writes spec.md, adr/, model/'
+  harness.plan.spec -> project.specs 'writes spec.md, adr/, model/, and prd.md when it imports one'
   harness.plan.spec -> harness.plan.model 'runs flows (Mermaid into spec.md)'
   harness.plan.spec -> harness.plan.present 'suggests next'
   harness.plan.spec -> harness.core.breakdown 'build stage, after approval'

@@ -1,7 +1,7 @@
 # Tech spec: <feature name>
 
 Status: draft | in review | approved | implemented   ·   Version: v1   ·   Author: <name>
-Reviewers: <names / lenses>   ·   PRD: specs/<slug>/prd.md   ·   Feedback closes: <date>
+Reviewers: <names / lenses>   ·   PRD: specs/<slug>/prd.md <(from <source>), if imported>   ·   Feedback closes: <date>
 
 <!-- Budget: ~300 lines (spec-lite) or ~600 (project). Decisions and contracts, not code.
      Detail that's cheap to change later is the implementer's call. -->

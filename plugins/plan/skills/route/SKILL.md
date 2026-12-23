@@ -1,6 +1,6 @@
 ---
 name: route
-description: Intake router for new work. Use at the start of ANY new request to build, add, change, fix, migrate, or investigate something in a codebase, before planning, exploring in depth, or writing code, and in plan mode too (route before writing the plan). Classifies the request as bug, small task, feature, or project, proposes the route (debugger, /breakdown, /prd), and waits for the user to confirm. Also use when the user types /route or asks "how should we approach this?"
+description: Intake router for new work. Use at the start of ANY new request to build, add, change, fix, migrate, or investigate something in a codebase, before planning, exploring in depth, or writing code, and in plan mode too (route before writing the plan). Classifies the request as bug, small task, feature, or project, proposes the route (debugger, /breakdown, /prd, or /spec when a PRD already exists), and waits for the user to confirm. Also use when the user types /route or asks "how should we approach this?"
 ---
 
 # Intake router
@@ -18,8 +18,8 @@ start the work in the same turn.
 ## In plan mode
 Plan mode doesn't replace the router. Classify first, and put the route at the top of the plan.
 For a bug or small task, the rest of the plan is the fix or the task as usual. For a feature or
-project, the plan is the route itself (run /prd, with the slug and what you learned), not an
-implementation plan: the design belongs in the spec, where reviewers see it.
+project, the plan is the route itself (run /prd or /spec, with the slug and what you learned), not
+an implementation plan: the design belongs in the spec, where reviewers see it.
 
 ## Classify
 Spend at most a few quick searches confirming the facts that decide the class (does this table
@@ -46,6 +46,10 @@ exploration.
   spec's Test strategy decides the test layers.
 - **Project:** several features, or a new system or service. Route: **/prd**, full depth. Then
   propose how it splits into features, each with its own `specs/<slug>/`.
+
+**A PRD already exists** for the feature or project (the user links or mentions one, or your quick
+search finds it): the route is **/spec <path or link>** instead of /prd, at the same depth. It
+imports the team's PRD, so nobody writes it twice.
 
 A bug whose fix trips a trigger (for example, it needs a migration) is still a bug first:
 reproduce it with the debugger, then re-route the fix.
