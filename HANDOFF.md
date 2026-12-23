@@ -2197,8 +2197,8 @@ work the same way each time, with a different model checking each one. Core 0.33
 - **No quiet fallback:** no second model, or the same model twice, stops the run before anything is spent.
 - **"A second model"** was on the not-started list after the review benchmark. This builds one; it does
   not show that it helps. Nothing here has been measured against one model alone.
-- **Antigravity checks by default**, since the owner has Claude and Antigravity and no Codex. `agy` was
-  not run here: Google's pages are blocked in the session it was built in, so its options come from
+- **A smaller Claude model checks by default**, so the bots work with a Claude subscription alone, and
+  `HARNESS_BOT_CHECKER=agy` makes Antigravity the checker on a computer that has it. `agy` was not run here: Google's pages are blocked in the session it was built in, so its options come from
   search results of the official docs. That is why every run starts with `agy_ready`: a small question
   that shows whether it is signed in, takes these options, reads the folder, and refuses to write or run
   a command. The FAQ, read the same way, allows calling an unmodified `agy -p` from another tool.

@@ -24,7 +24,7 @@
 # A model is claude, agy (Google's Antigravity CLI) or codex, each with an optional :<model>, or
 # cmd:<program>, which is run in the copy with "<read|write> <schema file> <output file>", the prompt on
 # its standard input, and writes JSON. agy only reads, so it cannot be the bug bot's reviewer.
-# Environment: HARNESS_BOT_REVIEWER (default claude), HARNESS_BOT_CHECKER (default agy),
+# Environment: HARNESS_BOT_REVIEWER (default claude), HARNESS_BOT_CHECKER (default claude:sonnet),
 # HARNESS_BOT_MAX (7), HARNESS_BOT_MAX_LINES (2500 added lines), HARNESS_BOT_BUDGET (5: dollars for one
 # claude call), HARNESS_BOT_TIMEOUT (1200: seconds for one model call), HARNESS_BOT_CHECK_TIMEOUT (300:
 # seconds for one tool or test run).
@@ -52,7 +52,7 @@ TAB="$(printf '\t')"
 # ---- Arguments -------------------------------------------------------------------------------------
 kind="${1:-help}"; [ $# -gt 0 ] && shift
 pr=""; base=""; comment=""; report=""; proj=""; post=false; tasks=false; reset=""; w2=""; w3=""
-reviewer="${HARNESS_BOT_REVIEWER:-claude}"; checker="${HARNESS_BOT_CHECKER:-agy}"
+reviewer="${HARNESS_BOT_REVIEWER:-claude}"; checker="${HARNESS_BOT_CHECKER:-claude:sonnet}"
 max="${HARNESS_BOT_MAX:-7}"; max_lines="${HARNESS_BOT_MAX_LINES:-2500}"; budget="${HARNESS_BOT_BUDGET:-5}"
 model_limit="${HARNESS_BOT_TIMEOUT:-1200}"; check_limit="${HARNESS_BOT_CHECK_TIMEOUT:-300}"
 while [ $# -gt 0 ]; do

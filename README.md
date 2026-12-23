@@ -464,12 +464,16 @@ not proven gets no task files, only what was ruled out. When the two models disa
 bug, the report shows both causes. Neither bot fixes, commits or pushes, and they post only with
 `--post`, updating their earlier comment.
 
-**Models.** Claude goes first and Antigravity's command line, `agy`, checks: install it and run it once to
-sign in. `--reviewer` and `--checker`, or `HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`,
-`agy` or `codex`, each with a model if you like, such as `claude:sonnet` or `agy:<a name from agy models>`.
-Name a Gemini model if your Antigravity is set to a Claude one, or both opinions come from the same
-family. `agy` can check either bot, but it cannot write the bug bot's test. If the second model is missing,
-signed out or fails, the run stops and says so.
+**Models.** Claude goes first, with the model your Claude Code is set to, and `claude:sonnet` checks, so a
+Claude subscription is enough. If Sonnet is already your model, name another one for either step.
+`--reviewer` and `--checker`, or `HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`, `agy` or
+`codex`, each with a model if you like.
+
+A checker from another company is less likely to share Claude's blind spots. On a computer that has
+Antigravity, install its command line, run `agy` once to sign in, and add this to
+`~/.claude/settings.json`: `"env": { "HARNESS_BOT_CHECKER": "agy" }`. If your Antigravity is set to a
+Claude model, name a Gemini one: `agy:<a name from agy models>`. `agy` can check either bot, but it cannot
+write the bug bot's test. If the second model is missing, signed out or fails, the run stops and says so.
 
 **Teach it.** `pr-bot vote 42 F3 reject` (or `keep`) records whether a finding was worth raising. A
 kind you reject more than half the time, over five votes or more, is no longer looked for;

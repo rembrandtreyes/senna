@@ -84,6 +84,12 @@ echo "$(basename "$0") $1 $step" >> "$ANS/seen"; cat > "$ANS/$step.asked"
 cp "$ANS/$step.json" "$3"
 X
 cp "$tmp/bin/model" "$tmp/bin/second"
+# claude: the real one is never called from here
+cat > "$tmp/bin/claude" <<'X'
+#!/usr/bin/env bash
+cat > /dev/null; printf '%s ' "$@" | tr '\n' ' ' > "$ANS/claude.seen"
+jq -nc --slurpfile a "$ANS/check.json" '{structured_output: $a[0], total_cost_usd: 0.01}'
+X
 # agy: finds its options as the real one would, answers the try-out from the folder, and obeys the
 # deny rules unless $ANS/agy.loose is there
 cat > "$tmp/bin/agy" <<'X'
@@ -193,8 +199,8 @@ rm "$ANS/agy.edits"; touch "$ANS/agy.loose"; A agy
 ok "agy ignores its deny rules: stops before a model sees the change" '[ "$code" -eq 2 ] && grep -q "not safe" <<<"$out" && [ ! -f "$ANS/seen" ]'
 rm "$ANS/agy.loose"; touch "$ANS/agy.out"; A agy
 ok "agy is signed out: stops before the first model is asked, and says how to fix it" '[ "$code" -eq 2 ] && grep -q "Sign in by running agy.*authentication required" <<<"$out" && [ ! -f "$ANS/seen" ]'
-rm "$ANS/agy.out"; out="$(cd "$r" && unset HARNESS_BOT_CHECKER; "$sh_bin" "$bot" quality --base main 2>&1)"
-ok "agy is the second model unless another is named" 'grep -q "check: asking agy" <<<"$out"'
+rm "$ANS/agy.out"; out="$(cd "$r" && unset HARNESS_BOT_CHECKER; "$sh_bin" "$bot" quality --base main 2>&1)"; code=$?
+ok "a smaller claude is the second model unless another is named" '[ "$code" -eq 0 ] && grep -q "check: asking claude:sonnet" <<<"$out" && grep -q -- "--restricted --safe-mode --strict-mcp-config.*--tools Read,Grep,Glob --permission-mode dontAsk --model sonnet" "$ANS/claude.seen"'
 awk 'BEGIN { for (i = 0; i < 1500; i++) print "echo " i " a line that is long enough to fill the command line of a program" }' > "$r/lib/long.sh"; A agy
 ok "a change too long for agy: said before the first model is asked" '[ "$code" -eq 2 ] && grep -q "too long to hand to agy" <<<"$out" && [ ! -f "$ANS/seen" ]'
 rm -r "$r/AGENTS.md" "$r/.agents" "$r/lib/long.sh"; G checkout -q main
@@ -273,7 +279,7 @@ bug_answers; mkdir -p "$r/tasks"; echo x > "$r/tasks/T-041-old.md"
 B bug 7 --comment "https://example.test/o/r/pull/7#issuecomment-55" --post
 ok "a proven bug: exit 0" '[ "$code" -eq 0 ] && grep -q "^## Bug: proven" "$W/report.md"'
 ok "the proof is prove.sh's, not the model's word" '[ "$(jq -r .result "$r/.harness/hunt/bot-pr-7.bug.proofs/B1/proof.json")" = proven ]'
-ok "only the investigator can edit, and only its copy" '[ "$(awk "{print \$1, \$2, \$3}" "$ANS/seen" | tr "\n" ";")" = "model read read;model write investigate-1;second read second;model read breakdown;" ] && grep -q "/ 100" "$r/lib/fee.sh" && [ ! -f "$r/tests/fee_test.sh" ]'
+ok "only the investigator can edit, and only its copy" '[ "$(tr "\n" ";" < "$ANS/seen")" = "model read read;model write investigate-1;second read second;model read breakdown;" ] && grep -q "/ 100" "$r/lib/fee.sh" && [ ! -f "$r/tests/fee_test.sh" ]'
 ok "the second model is not told the first answer" '! grep -q "rounds down\|Round up" "$ANS/second.asked" && grep -q "No fee under a dollar" "$ANS/second.asked"'
 ok "both name the same place: agreement" 'grep -q "second found the same cause" "$W/report.md"'
 t1="$W/tasks/T-042-round-fees-up.md"; t2="$W/tasks/T-043-correct-old-fees.md"
