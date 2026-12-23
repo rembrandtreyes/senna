@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.32.1"
+      "version": "0.32.2"
     },
     {
       "name": "lang-ts",
@@ -53,7 +53,7 @@
       "name": "decision-log",
       "source": "./plugins/decision-log",
       "description": "Keeps the why: a per-branch log of decisions, reloaded every session and after compaction, with a check at each stop for a decision that wasn't logged. pr-story and /send-it read it.",
-      "version": "0.1.10"
+      "version": "0.1.11"
     }
   ]
 }
