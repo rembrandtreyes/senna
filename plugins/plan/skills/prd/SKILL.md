@@ -54,11 +54,15 @@ into the draft marked **verified** with file:line. Never ask the user what the c
 Fill every section. Requirements get sequential IDs (`R-1`, `R-2`, …) that never get reused or
 renumbered, because later stages cite them. Each gets a Given/When/Then acceptance check.
 
+**User stories** get `US-n` IDs under the same rule, and each names the R-IDs behind it. Write them
+from the answers you already have; ask only when you can't tell who does what. `/test-spec` turns
+each one into the stories the user approves, so one that's missing here is never tested as a visit.
+
 Depth comes from the route:
 - **Project:** every section in full.
-- **Feature (spec-lite):** Users, Success metrics, Non-functional requirements, Dependencies, and
-  Risks may say "N/A because <reason>". Problem, Requirements, Non-goals, and Unhappy paths never
-  may.
+- **Feature (spec-lite):** Users, Success metrics, User stories (when nobody uses it directly, such
+  as a migration), Non-functional requirements, Dependencies, and Risks may say "N/A because
+  <reason>". Problem, Requirements, Non-goals, and Unhappy paths never may.
 
 ## 4. Gate: prd-critic
 Run the **prd-critic** agent on the file (tell it the depth: project or spec-lite). On FAIL:
@@ -75,5 +79,6 @@ A `Source:` line in the header means it was imported and the source is the autho
 the source changes" in `../spec/import-prd.md`.
 
 Bump `Version` (v1 → v2), add a dated changelog line that names the R-IDs you added, changed, or
-removed, and keep removed requirements as `~~R-4~~ removed: <why>` so their IDs stay taken. If
-`spec.md` exists, tell the user which spec sections cite the changed R-IDs. Re-run the critic.
+removed, and keep removed requirements as `~~R-4~~ removed: <why>` so their IDs stay taken (user
+stories too). If `spec.md` or `tests.md` exists, tell the user which sections and stories cite the
+changed IDs. Re-run the critic.

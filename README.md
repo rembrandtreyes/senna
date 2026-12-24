@@ -131,7 +131,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 | Plugin | For | What it brings |
 |---|---|---|
 | `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
-| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
+| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
@@ -197,6 +197,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /spec <PRD>       the same from a PRD your team already wrote (a file, a link, pasted text): it is
                   imported with requirement IDs traced to the source, and never edited
 /present          review deck for humans; /design-review and /debrief close the loop
+/test-spec        what gets tested, as short stories you approve, each with an exact version the
+                  agents build from → tests.md, gated by the test-spec-critic
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
@@ -546,7 +548,7 @@ plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
                   /breakdown /send-it /vet /hunt /records /retro /handoff /worktree /icm /adopt
-  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
+  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief, /test-spec
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill

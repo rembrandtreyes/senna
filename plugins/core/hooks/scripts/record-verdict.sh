@@ -2,9 +2,9 @@
 # SubagentStop: when a critic or reviewer finishes, record its verdict with the hash of what it
 # reviewed, in .harness/verdicts/. The Stop gates (core review-gate.sh, plan step-gate.sh) read
 # these. Any subagent can take part by ending its output with these two lines:
-#   REVIEWED: <repo-relative path>   (specs/<slug>/prd.md, specs/<slug>/spec.md, or a task file)
+#   REVIEWED: <repo-relative path>   (specs/<slug>/prd.md, spec.md or tests.md, or a task file)
 #   VERDICT: <PASS | FAIL | FIX FIRST>
-# A verdict on code (anything but a PRD or a spec) also carries the change's git patch-id, as a
+# A verdict on code (anything but a PRD, a spec or a test spec) also carries the change's git patch-id, as a
 # fifth field "patch:<id>" ("patch:-" when there is no change to measure). It names the version
 # of the change that was reviewed, whatever commits it has been put in since: the review gate
 # uses it to tell a commit or a rebase from an edit.
@@ -106,7 +106,7 @@ note dest "$f"
 harness_dir >/dev/null
 err="$(mkdir -p "$(dirname "$f")" 2>&1)" || finish "failed: mkdir: ${err##*: }"
 case "$subject" in
-  */prd.md|*/spec.md) pid="" ;;
+  */prd.md|*/spec.md|*/tests.md) pid="" ;;
   *) pid="$(change_id "$subject")" ;;
 esac
 note patch_id "${pid:-(none)}"
