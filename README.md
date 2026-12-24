@@ -524,7 +524,7 @@ evals/replay/run.sh --jobs 4      # 5 merged PRs redone by plain Claude Code and
 - Run `scripts/validate.sh` before pushing. It checks JSON, bash syntax, executability, synced
   copies, versions, and frontmatter, and runs the fixture tests in `scripts/tests/`.
 - Run `scripts/lint.sh` (shellcheck, with the flags in CLAUDE.md) when you touch a script. CI
-  runs both on every push and pull request, on Linux and on macOS, where `/bin/bash` is 3.2
+  runs both once on every push, and on pull requests from forks, on Linux and on macOS, where `/bin/bash` is 3.2
   (`.github/workflows/validate.yml`).
 - Bump `version` in both `plugin.json` and `marketplace.json` when you change a plugin.
 - Grow the harness from failures: when something goes wrong twice, `/retro` should turn it into

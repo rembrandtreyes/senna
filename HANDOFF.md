@@ -2239,3 +2239,8 @@ can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, cor
 - **Not checked:** the eval case has not been run (it costs money); a real project; a person reading
   the stories; the skill as an installed plugin, hooks included, in a live session.
 - **Next:** a test writer that isn't the builder, tests the builder can't edit, one story at a time.
+- **CI runs once per push** (the owner's yes, 2026-12-24). A push to a pull request used to run every
+  job twice, so it needed two macOS machines, and none could be had that day. The workflow still
+  starts on both events; the job skips a pull request from this repo, which shows as `skipped`. What
+  is lost: the pull request run tested the branch merged with `main`, and a push tests the branch as it
+  is. The run on `main` after the merge still covers that.
