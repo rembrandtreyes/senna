@@ -51,6 +51,9 @@ Why now, links, constraints, and assumptions made during planning.
 - **Update as you go.** Set `Status: in-progress` when starting, append to `Log` at milestones, and
   set `Status: review` in /send-it. Anything learned that changes the plan goes in `Context`.
 - If a task balloons, stop and split it. Don't silently expand scope.
+- **Tests can come first.** With `/tests-first`, a separate model writes the task's tests from its
+  criteria, the user approves them, and they are locked while the task is built. Then a criterion that
+  changes needs the user's approval again, so raise it before you edit the file.
 
 ## Tasks from a spec (`Spec:` and `Requirements:`)
 - `Requirements:` lists the R-IDs this task delivers, from the spec milestone's list. Every R-ID

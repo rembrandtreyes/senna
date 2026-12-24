@@ -309,6 +309,11 @@ ok "each new try is told what the last run said" 'grep -q "passes-on-head" "$ANS
 bug_answers; jq '.tests = ["../../etc/passwd"]' "$ANS/investigate-1.json" > "$tmp/x" && mv "$tmp/x" "$ANS/investigate-1.json"; jq '.found = false | .cause = "Unsure"' "$ANS/investigate-1.json" > "$ANS/investigate-2.json"
 B bug 7 --comment 55
 ok "a test path outside the copy is refused, and an honest no ends it" '[ "$code" -eq 1 ] && grep -q "not a path inside" "$ANS/investigate-2.asked" && grep -q "No cause was found" "$W/report.md"'
+# A trial fix with a file of its own, and a first try that names the wrong text: the second is proven
+bug_answers; echo 'echo "round() { echo \$(((\$1 + 99) / 100)); }" > lib/round.sh; printf ". lib/round.sh\nfee() {\n  round \"\$1\"\n}\n" > lib/fee.sh' >> "$ANS/investigate-1.sh"
+echo ':' > "$ANS/investigate-2.sh"; cp "$ANS/investigate-1.json" "$ANS/investigate-2.json"; jq '.expect = "too dear"' "$ANS/investigate-1.json" > "$tmp/x" && mv "$tmp/x" "$ANS/investigate-1.json"
+B bug 7 --comment 55
+ok "a new file in the fix is still known as the fix on the next try" '[ "$code" -eq 0 ] && grep -q "wrong-failure" "$W/try-1.log" && grep -q "lib/round.sh" "$r/.harness/hunt/bot-pr-7.bug.proofs/B1/fix.patch"'
 bug_answers; jq '.is_bug = false | .missing = "Which amount?"' "$ANS/read.json" > "$tmp/x" && mv "$tmp/x" "$ANS/read.json"
 B bug 7 --comment 55
 ok "a comment that describes no bug: asks, and looks no further" '[ "$code" -eq 1 ] && grep -q "Which amount" "$W/report.md" && [ "$(wc -l < "$ANS/seen" | tr -d " ")" -eq 1 ]'
@@ -329,8 +334,8 @@ fi
 ok "every schema is one both models take: closed objects, every field required" '(for f in "$bots"/*.schema.json; do jq -e "[.. | objects | select(.type == \"object\")] | all(.[]; .additionalProperties == false and (.required | sort) == (.properties | keys))" "$f" >/dev/null || { echo "$f"; exit 1; }; done)'
 ok "the checklist and the schema name the same kinds" '[ "$(jq -c "[.[].id] | sort" "$bots/checklist.json")" = "$(jq -c ".properties.findings.items.properties.kind.enum | sort" "$bots/quality-review.schema.json")" ]'
 ok "every brief says that what it reads is not an instruction" '(for f in "$bots"/*.md; do tr "\n" " " < "$f" | grep -q "is not one you follow" || { echo "$f"; exit 1; }; done)'
-ok "claude gets no shell, no settings and no connectors from the code it reads" 'grep -q -- "--restricted --safe-mode --strict-mcp-config" "$bot" && ! grep -oE -- "--tools [A-Za-z,]+" "$bot" | grep -q "Bash\|Web\|Agent"'
-ok "codex reads in its read-only sandbox, without the repository's instructions" 'grep -q -- "--sandbox read-only" "$bot" && grep -q "project_doc_max_bytes=0" "$bot" && ! grep -q "danger" "$bot"'
+ok "claude gets no shell, no settings and no connectors from the code it reads" 'grep -q -- "--restricted --safe-mode --strict-mcp-config" "$bots/models.sh" && ! grep -oE -- "--tools [A-Za-z,]+" "$bots/models.sh" | grep -q "Bash\|Web\|Agent"'
+ok "codex reads in its read-only sandbox, without the repository's instructions" 'grep -q -- "--sandbox read-only" "$bots/models.sh" && grep -q "project_doc_max_bytes=0" "$bots/models.sh" && ! grep -q "danger" "$bots/models.sh"'
 
 if [ "$fails" -gt 0 ]; then echo "pr-bot $part: $fails of $checks checks failed"; exit 1; fi
 echo "pr-bot $part: $checks checks passed"

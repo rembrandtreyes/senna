@@ -130,7 +130,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -198,6 +198,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
                   imported with requirement IDs traced to the source, and never edited
 /present          review deck for humans; /design-review and /debrief close the loop
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
+/tests-first T-3  a model that won't build the task writes its tests; you approve them, and they are
+                  locked while it is built, some of them hidden (see "Tests before code")
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
 /send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
@@ -445,6 +447,39 @@ Claude Code's auto permission mode drops allow rules for package-manager run com
 stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
+## Tests before code
+
+An agent that writes both the code and its tests can make them agree with each other and still miss what
+you asked for. `/tests-first <task>` splits the two, and a script, `.harness/bin/tests-first`, decides
+what counts:
+
+1. **Written.** One model turns the task's acceptance criteria into tests, in a scratch copy, with empty
+   stand-ins for code that isn't there yet.
+2. **Shown to fail.** The script runs each test file on the code as it is. A test has to fail at its own
+   assertion, with the text the writer said it would; a missing import or a typo doesn't count. Tests for
+   what must stay as it is have to pass. Then a second model looks for tests that ask for too much, too
+   little, or the wrong thing. Three tries.
+3. **Approved by you.** You get one line for each test, how the tests read anything the task leaves open,
+   and which of today's tests the task makes wrong. Say yes, or what to change.
+4. **Locked.** The tests go in the work tree and stay as you approved them: the file guard refuses an
+   edit, and a Stop check compares their hashes, which catches a change made through the shell.
+5. **The hidden ones.** At least one test, usually more, is kept back. `tests-first verify` runs the locked
+   tests, then these. When one fails, the builder hears which criterion it belongs to and nothing else.
+   When all pass, they join the change.
+
+A task in review needs a `verify` that passed on the code as it is now, and `/send-it` runs it. If a test
+turns out wrong, `unlock "<why>"` opens the tests until you approve them again, and the reason ends up in
+the PR description. `reveal` and `drop` work the same way. All of these are your decisions: they are refused
+in parallel and auto modes, except from a terminal of your own.
+
+Use it where the behaviour matters: rules, amounts, permissions, an API. For a small change it costs more
+than it gives. Run it in the checkout where the task will be built: a worktree doesn't get another's tests. It uses the same models and settings as the bots below, except that `agy` can check but not
+write. To read the hidden tests, run `.harness/bin/tests-first show --hidden` in your own terminal.
+
+**What to know first.** The hidden tests are packed in a file on the same disk. The guards keep an agent
+from reading it in passing, not one that sets out to. A test can only be as good as its criterion, which is
+why you approve the list. `HARNESS_TESTS_GATE=off` turns the Stop check off.
+
 ## Pull request bots
 
 A bot built from a prompt does something a little different each time. These two are a script,
@@ -512,7 +547,7 @@ replace a plugin's defaults for that project:
 | `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
 | `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
 | `pr-quality.sh <changed files>` | the linters and type checks the quality bot runs |
-| `bot-test.sh <test file>` | how the bug bot runs one test |
+| `bot-test.sh <test file>` | how the bug bot and `/tests-first` run one test |
 | `quality-rules.md` (not a script) | nothing: it adds your conventions to the quality bot's checklist |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
@@ -604,7 +639,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /tests-first /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop

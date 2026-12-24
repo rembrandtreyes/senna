@@ -46,6 +46,11 @@ The language skills (react-next, go, rust, expo) say which tool covers each laye
 3. The test fails before the fix and passes after. Say so in the report.
 4. Look for siblings: other code with the same mock or the same assumption.
 
+## Tests written before the code
+When the session context says that this task's tests are locked (`/tests-first`), they are the contract:
+fill in the stand-ins until `.harness/bin/tests-first verify` passes, and add tests of your own in other
+files. Write code for the criterion, not for the inputs you can see, because hidden tests use others.
+
 ## Flaky tests
 A flaky test is a bug in the test or the code, never something to retry away. Find the source
 of nondeterminism (time, ordering, shared state, a real network, a race) and remove it. Don't

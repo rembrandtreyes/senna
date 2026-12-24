@@ -2218,3 +2218,39 @@ work the same way each time, with a different model checking each one. Core 0.33
   Codex can read the disk outside the copy. `agy` takes its prompt on the command line, so a diff over
   90 kB is refused with it. Votes are kept per computer, so a bot that starts on a new machine
   each time does not learn from them.
+
+## Tests before code: a separate model writes them, a script holds them (2026-12-24)
+The owner wants the bots to work like a development team: a spec, tests first, a build, proof from the
+running app, reviews. This is the tests-first stage. Core 0.34.0:
+- **`scripts/tests-first.sh`** (`/tests-first`): one model writes tests from a task's acceptance criteria in a
+  scratch copy, the script shows with `prove.sh` that each fails with the text it should (or passes, for what
+  has to stay), a second model objects, the user approves, and the files are locked by hash. At least one
+  test is asked to stay hidden: `verify` names only its criterion when it fails.
+- **What the script decides, not a model:** the rules for the answer (every criterion covered or said why not,
+  no change to a file that was there, every test in a file listed), whether a test fails for its own reason,
+  whether a locked file is as approved, whether the code verified is the code there now. The second model's
+  objections go back to the writer, and one that stands after three tries goes to the user.
+- **The lock** is in three places: `guard-files.sh` refuses an edit, `guard-bash.sh` refuses commands that change
+  or unpack `.harness/tests-first/`, and `tests-gate.sh` (Stop) compares hashes and asks for a `verify` once the
+  task is in review. `approve`, `unlock`, `reveal` and `drop` are refused in parallel and auto modes, except from
+  a terminal.
+- **Shared with the bug bot now:** `bots/models.sh` (asking a model) and `bots/test-command.sh` (running one
+  test file; for Go, only that file's tests). Also new: `prove.sh said` and `baselines.sh count`.
+- **Fixed on the way, in the bug bot:** from the second try on, a new file in the trial fix was not passed to
+  `prove.sh` as part of the fix, so a right fix could end as "not proven". A test shows it.
+- **Checked:** fixture checks with stand-in models (`scripts/tests/tests-first.sh`), the Stop hook and both guards
+  among them. Live on a toy TypeScript project: two runs of `write`, ready at the first try both times ($0.44 and
+  $0.33); then a separate Claude session was told only to build the current task. It built it, ran `verify`
+  itself, and passed the hidden tests at the first try ($0.45). A build written by hand to satisfy only the visible
+  tests passed all of those and failed the hidden ones. The same path on a toy Go project, with stand-in models.
+- **What the live run showed:** the kept copies of the tests were plain files under `.harness/`, and vitest ran
+  them from there and failed. They are kept packed now.
+- **Not checked:** `agy` or Codex as the checker, Rust and Python projects, a monorepo, a large task, a worktree
+  session where the user approves from a terminal of their own, a model that tries to get at the hidden tests.
+  Whether this gives better code than tests the builder writes itself has not been measured here; the case for it is
+  published work on agents that do worse on tests they cannot see.
+- **Known gaps:** the hidden tests are on the builder's disk, so the guards stop an accident, not intent. A
+  helper that is not locked (an existing one, or a test setup file) can still be changed. A worktree does not get the
+  tests of the checkout it was made from.
+- **Next, if the owner wants it:** proof from the running app before and after a change, then rival prototypes
+  for a design decision. Neither is started.

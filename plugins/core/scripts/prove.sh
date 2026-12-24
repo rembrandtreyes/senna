@@ -33,6 +33,9 @@
 #       --inline        the test is in the same file as the code (Rust's mod tests, a doctest): run
 #                       once with only the test written, then again with the fix as well
 #       --load-failure  the finding is that the code does not load at all
+#   prove.sh said --name <hunt> <id> --expect <text>
+#       Did the failing run on file for this finding fail with this text too, by the same rules as run?
+#       (For a file with several tests: one run, then one question for each.) Exit 0 = yes, 1 = no.
 #   prove.sh reset <scratch>
 #       Drop the test and the fix from the copy (after a finding that was not proven).
 #   prove.sh rerun --name <hunt> [<id>...]
@@ -722,6 +725,10 @@ case "$cmd" in
     [ ! -d "$pd" ] || { mv "$pd" "$pd.$(date -u +%Y%m%dT%H%M%SZ)-$$" || die "cannot move $pd"; } ;;
   open) find_project; [ -n "$name" ] && [ -n "$head" ] || die "open needs --name and --head"; open_copy; echo "$copy" ;;
   run) run_one ;;
+  said) find_project; proofs_dir; id="$(word 1)"
+    case "$id" in ''|*[!A-Za-z0-9._-]*|.*) die "said needs --name, a finding's id and --expect" ;; esac
+    [ "${#expect}" -ge 4 ] && [ -f "$pd/$id/red.log" ] && [ ! -L "$pd/$id" ] || die "no failing run on file for $id, or no --expect"
+    failed_with "$pd/$id/red.log" "$pd/$id/test.patch" > /dev/null ;;
   reset) load_copy "$(word 1)"; reset_copy ;;
   rerun) rerun ;;
   status) status ;;
@@ -729,6 +736,6 @@ case "$cmd" in
     if [ -n "$(word 1)" ]; then load_copy "$(word 1)"; close_copy "$copy"
     elif [ -n "$name" ]; then find_project; proofs_dir; close_named
     else die "close needs a scratch copy or --name"; fi ;;
-  help|-h|--help) sed -n '2,63p' "$0" | sed 's/^# \{0,1\}//' ;;
-  *) echo "usage: prove.sh snapshot | begin | open | run | reset | rerun | status | close   (prove.sh --help)" >&2; exit 2 ;;
+  help|-h|--help) sed -n '2,66p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) echo "usage: prove.sh snapshot | begin | open | run | said | reset | rerun | status | close   (prove.sh --help)" >&2; exit 2 ;;
 esac

@@ -93,6 +93,15 @@ ok "the logs are kept" 'grep -q "should be allowed" "$pd/F1/again.log" && grep -
 ok "after proven the copy is the snapshot again, uncommitted work under review included" '[ -z "$(git -C "$w" status --porcelain -- . ":(exclude)node_modules")" ] && [ "$(cat "$w/notes.txt")" = "$(printf "one\nTWO")" ] && grep -q "lt 10" "$w/src/limit.sh"'
 ok "and its linked packages are still there" '[ -e "$w/node_modules/left/index.txt" ]'
 
+t='. src/limit.sh
+limit 10 || { echo "10 should be allowed"; echo "and so should 9"; exit 1; }'; test_in; R F1b
+P said --name feat__x F1b --expect "and so should 9"
+ok "said: the failing run on file failed with this text too" '[ "$code" -eq 0 ]'
+P said --name feat__x F1b --expect "11 should be allowed"
+ok "said: and not with a text it never printed" '[ "$code" -eq 1 ]'
+P said --name feat__x F99 --expect "and so should 9"; ok "said: no run on file is an error, not a no" '[ "$code" -eq 2 ]'
+P said --name feat__x ../F1b --expect "and so should 9"; ok "said: an id is not a path" '[ "$code" -eq 2 ]'
+P reset "$w"
 t='. src/limit.sh; limit 9 && echo fine'; test_in; R F2
 ok "the test passes on the head: passes-on-head" '[ "$code" -eq 1 ] && [ "$(res F2 .result)" = passes-on-head ]'
 t='. src/nope.sh'; both; R F3

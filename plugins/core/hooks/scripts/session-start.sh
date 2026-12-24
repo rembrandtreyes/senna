@@ -39,14 +39,14 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches), \`.harness/bin/pr-bot\` (the pull request bots: only when asked for one)"
+  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches), \`.harness/bin/pr-bot\` (the pull request bots: only when asked for one), \`.harness/bin/tests-first\` (tests written before the code, for /tests-first)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)
@@ -187,6 +187,9 @@ if [ -f "$H/current-task" ]; then
     echo
     echo "## Current task: $t"
     first_of "$root/$t" 50 1100 "$t"
+    if td="$(tests_dir)" && [ "$(tests_state "$td")" = locked ]; then
+      echo "- **Its tests were written first and are locked** (list: \`${td#"$root"/}/report.md\`). Build until they pass and never edit them; if one is wrong, stop and tell the user why. When you think it is done: \`.harness/bin/tests-first verify\`, which also runs hidden ones."
+    fi
   fi
 fi
 

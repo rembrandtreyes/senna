@@ -37,6 +37,8 @@ already exists, use it as the input instead of re-planning from scratch.
 4. Write the task file(s) in `tasks/`. Split work that's too big for one reviewable PR, and fill in
    `Touches:` so we can tell which tasks are safe to run in parallel worktrees.
 5. Write the path of the first task to `.harness/current-task`.
-6. Finish with a short summary: the tasks, their dependency order, and which can run in parallel.
+6. Finish with a short summary: the tasks, their dependency order, and which can run in parallel. For a
+   task with behaviour worth pinning down (rules, amounts, permissions, an API), say that `/tests-first
+   <task>` can write its tests before the code. Leave that out for a small change.
 
 Don't write implementation code in this command.

@@ -1016,6 +1016,11 @@ ok "the template is executable, parses, and fails until a tool is chosen" '[ -x 
 ok "the template says which example line was run and that the others were not" 'grep -q "The Stryker line was run on" "$T" && [ "$(grep -c "not run here" "$T")" -ge 2 ] && grep -q "^# npx --no-install stryker run --mutate" "$T"'
 
 # ---- /send-it and the unattended template ------------------------------------------------------
+mkdir -p "$r/tests"; printf 'it("one", f);\nit("two", f);\nit.skip("three", f);\nit.only("four", f);\n' > "$r/tests/count.test.ts"; echo 'console.log(1)' > "$r/count.ts"
+B count "$r/tests/count.test.ts"; ok "count: the tests in one file, and those skipped or focused" '[ "$code" -eq 0 ] && [ "$out" = "4 2" ]'
+B count "$r/count.ts"; ok "count: none in a file without tests" '[ "$out" = "0 0" ]'
+B count "$r/none.ts"; ok "count: no such file is an error" '[ "$code" -ne 0 ]'
+
 SI="$repo/plugins/core/commands/send-it.md"
 ok "/send-it runs the baselines check and the mutation run before the evidence step" 'awk "/^1\\. /{s=1} /^2\\. /{s=0} s" "$SI" | grep -qF ".harness/bin/baselines check" && awk "/^1\\. /{s=1} /^2\\. /{s=0} s" "$SI" | grep -qF ".harness/bin/mutation run"'
 ok "/send-it: accepting needs the user, and a test is never weakened to pass" 'grep -q "needs my yes" "$SI" && grep -q "Never weaken or delete a test" "$SI"'

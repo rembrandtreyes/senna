@@ -5,3 +5,4 @@ core/commands/send-it
 core/commands/worktree
 core/commands/retro
 core/commands/pr-bot
+core/commands/tests-first

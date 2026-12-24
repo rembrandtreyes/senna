@@ -390,6 +390,29 @@ case "$cmd" in *.env*)
   [ "$rc" -le 1 ] || block "the guard could not evaluate its .env rule (exit $rc), so it cannot say this is safe" ;;
 esac
 
+# Tests written first (scripts/tests-first.sh): its folder is changed by that script only, and the
+# hidden tests in it are not unpacked. Reading the report is fine, and so is writing about it. In
+# parallel and auto modes the decisions that are the user's are refused here too, so that a mode set
+# in front of the command changes nothing.
+case "$cmd" in *tests-first*)
+  while IFS= read -r seg; do
+    case "$seg" in *tests-first*) ;; *) continue ;; esac
+    s=" $(lead "$seg") "
+    has_re "$s" "^ (${GIT}(commit|tag|notes|log|grep)|gh|#)([[:space:]]|$)" && continue
+    if has_re "$s" '\.harness/tests-first'; then
+      if has_re "$s" 'sealed' || has_re "$s" '>[[:space:]>|]*[^[:space:]]*\.harness/tests-first' || ! has_re "$s" '^ (cat|head|tail|less|ls|wc|jq|grep|rg|diff|test|\[|echo|printf)[[:space:]]'; then
+        block ".harness/tests-first/ is changed only by .harness/bin/tests-first, and holds tests that stay hidden until the work is done"
+      fi
+    fi
+    if is_strict && has_re "$s" 'tests-first(\.sh)?[[:space:]]+([^;&|]*[[:space:]])?(approve|unlock|reveal|drop)([[:space:]]|$)' && ! has_re "$s" '^ (echo|printf|grep|rg|cat)[[:space:]]'; then
+      block "approving, unlocking, revealing or dropping the tests written first in $(harness_mode) mode, where nobody is there to decide"
+    fi
+  done <<SEGS
+$(segments "$clj")
+SEGS
+  ;;
+esac
+
 # Irreversible external actions: only allowed interactively
 if is_strict; then
   m '[[:space:]]sudo[[:space:]]' && block "sudo in $(harness_mode) mode"
