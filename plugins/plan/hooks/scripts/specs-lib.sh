@@ -32,10 +32,11 @@ deck_state() {
   esac
 }
 
-# spec_header <spec-dir> <field> : Status or Version from spec.md's header line
+# spec_header <spec-dir> <field> [file] : Status or Version from the header line of spec.md, or of
+# another file in the folder
 #   "Status: in review   ·   Version: v2   ·   Author: ..."
 spec_header() {
-  grep -m1 -E "(^|[[:space:]])$2:" "$1/spec.md" 2>/dev/null \
+  grep -m1 -E "(^|[[:space:]])$2:" "$1/${3:-spec.md}" 2>/dev/null \
     | sed -E "s/.*(^|[[:space:]])$2:[[:space:]]*//; s/[[:space:]]*·.*//; s/[[:space:]]+$//"
 }
 

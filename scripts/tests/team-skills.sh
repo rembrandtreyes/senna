@@ -163,6 +163,8 @@ hook '{"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill"
 ok "a team plugin's own \"spec\" is not taken for senna's" '[ -z "$(led step s4)" ] && [ -z "$out" ]'
 hook '{"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill":"plan:spec"}}' s4
 ok "senna's /spec: the plan step" '[ "$(led step s4)" = "plan " ]'
+hook '{"hook_event_name":"PostToolUse","tool_name":"Skill","tool_input":{"skill":"plan:test-spec"}}' s4b
+ok "senna's /test-spec: the plan step too" '[ "$(led step s4b)" = "plan " ]'
 hook "$(jq -cn --arg p "$r/.agents/skills/house-style/SKILL.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s5
 ok "an adopted skill read by path: recorded as loaded" '[ "$(led skill s5)" = "house-style " ]'
 hook "$(jq -cn --arg p "$r/README.md" '{hook_event_name:"PostToolUse",tool_name:"Read",tool_input:{file_path:$p}}')" s5
@@ -315,7 +317,7 @@ ok "hooks.json: the gate runs at Stop" 'jq -r ".hooks.Stop[].hooks[].command" "$
 ok "hooks.json: neither can block a tool call by failing" '[ "$(jq -r "[.hooks[][] | .hooks[] | select(.command | test(\"skill-ledger|team-skills-gate\")) | select(has(\"onFailure\"))] | length" "$H")" -eq 0 ]'
 plugins="$core/.."
 steps_in() { grep -A 2 "^\*\*Team skills first\.\*\*" "$plugins/$1" | sed -n 's/.*\.harness\/bin\/team-skills for-step \([a-z ]*\)`.*/\1/p'; }
-ok "the step commands ask the script for their own step, so the hash pin holds where hooks are off" '[ "$(steps_in core/commands/send-it.md)" = "verify ship" ] && [ "$(steps_in core/commands/vet.md)" = "review" ] && [ "$(steps_in core/commands/breakdown.md)" = "plan" ] && [ "$(steps_in core/commands/worktree.md)" = "build" ] && [ "$(steps_in core/agents/reviewer.md)" = "review" ] && [ "$(steps_in plan/skills/prd/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/spec/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/design-review/SKILL.md)" = "review" ]'
+ok "the step commands ask the script for their own step, so the hash pin holds where hooks are off" '[ "$(steps_in core/commands/send-it.md)" = "verify ship" ] && [ "$(steps_in core/commands/vet.md)" = "review" ] && [ "$(steps_in core/commands/breakdown.md)" = "plan" ] && [ "$(steps_in core/commands/worktree.md)" = "build" ] && [ "$(steps_in core/agents/reviewer.md)" = "review" ] && [ "$(steps_in plan/skills/prd/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/spec/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/test-spec/SKILL.md)" = "plan" ] && [ "$(steps_in plan/skills/design-review/SKILL.md)" = "review" ]'
 ok "no step command tells Claude to load from the map file unchecked" '! grep -l "load every skill whose" "$plugins"/core/commands/*.md "$plugins"/core/agents/*.md "$plugins"/plan/skills/*/SKILL.md 2>/dev/null | grep -q .'
 out="$(CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$core/scripts/team-skills.sh" for-step review 2>&1)"; code=$?
 ok "the script is reachable from the harness scripts dir" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "^## Team skills for this step (review)"'

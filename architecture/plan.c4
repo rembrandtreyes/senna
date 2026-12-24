@@ -27,6 +27,16 @@ model {
         technology 'skill'
         link ../plugins/plan/skills/present/SKILL.md 'code'
       }
+      testSpec = component '/test-spec' {
+        description 'Writes tests.md: plain test stories the user approves, each with an exact block for agents; gated by test-spec-critic'
+        technology 'skill'
+        link ../plugins/plan/skills/test-spec/SKILL.md 'code'
+      }
+      storyCheck = component 'story-check.sh' {
+        description 'Fails when a story lacks either version, or a user story or requirement is not covered'
+        technology 'bash, awk'
+        link ../plugins/plan/scripts/story-check.sh 'code'
+      }
       publish = component '/publish' {
         description 'Publishes a deck through an adapter (artifact, static, vercel) and records it in publish.json'
         technology 'skill'
@@ -69,6 +79,11 @@ model {
         technology 'subagent'
         link ../plugins/plan/agents/spec-critic.md 'code'
       }
+      testSpecCritic = component 'test-spec-critic' {
+        description 'Read-only PASS/FAIL gate on tests.md: story and block promise the same, and a test can be written from the block alone'
+        technology 'subagent'
+        link ../plugins/plan/agents/test-spec-critic.md 'code'
+      }
       lenses = component 'reviewer lenses' {
         description 'architecture-reviewer, sre-reviewer, product-reviewer: read-only design critiques'
         technology 'subagents'
@@ -92,12 +107,12 @@ model {
 
       // Hooks
       planSessionStart = component 'plan session-start.sh' {
-        description 'Reports each spec in progress: status, deck stale or unpublished, open feedback, sign-off'
+        description 'Reports each spec in progress: status, deck stale or unpublished, open feedback, sign-off, test spec'
         technology 'SessionStart hook, bash'
         link ../plugins/plan/hooks/scripts/session-start.sh 'code'
       }
       stepGate = component 'step-gate.sh' {
-        description 'Blocks the stop once when a PRD or spec in review or approved has no critic PASS for its current content'
+        description 'Blocks the stop once when a PRD, spec or test spec in review or approved has no critic PASS for its current content'
         technology 'Stop hook, bash'
         link ../plugins/plan/hooks/scripts/step-gate.sh 'code'
       }
@@ -150,7 +165,16 @@ model {
   harness.plan.spec -> project.specs 'writes spec.md, adr/, model/, and prd.md when it imports one'
   harness.plan.spec -> harness.plan.model 'runs flows (Mermaid into spec.md)'
   harness.plan.spec -> harness.plan.present 'suggests next'
-  harness.plan.spec -> harness.core.breakdown 'build stage, after approval'
+  harness.plan.spec -> harness.plan.testSpec 'suggests when nobody else reviews the design'
+
+  // Test spec
+  harness.plan.testSpec -> harness.core.explorer 'dispatches'
+  harness.plan.testSpec -> harness.plan.storyCheck 'runs'
+  harness.plan.testSpec -> harness.plan.testSpecCritic 'gates on (up to 3 rounds)'
+  harness.plan.testSpecCritic -> harness.plan.storyCheck 'runs'
+  harness.plan.storyCheck -> project.specs 'reads prd.md, tests.md' { style { line dashed } }
+  harness.plan.testSpec -> project.specs 'writes tests.md'
+  harness.plan.testSpec -> harness.core.breakdown 'build stage, after approval'
 
   // Present
   harness.plan.present -> harness.plan.deckNarrator 'dispatches'
@@ -166,13 +190,13 @@ model {
   harness.plan.feedback -> github 'reads PR review comments' { style { line dashed } }
   harness.plan.feedback -> harness.plan.feedbackScript 'runs pending'
   harness.plan.feedback -> project.specs 'writes feedback.md, sets spec approved'
-  harness.plan.feedback -> harness.core.breakdown 'suggests after sign-off'
+  harness.plan.feedback -> harness.plan.testSpec 'suggests after sign-off'
   claudeCode -> harness.plan.planSessionStart 'SessionStart'
   claudeCode -> harness.plan.deckStale 'PostToolUse (Edit, Write)'
   harness.plan.planSessionStart -> project.specs 'reads spec, deck, feedback state' { style { line dashed } }
   harness.plan.deckStale -> project.specs 'compares hashes with deck/build-info.json' { style { line dashed } }
   claudeCode -> harness.plan.stepGate 'Stop'
-  harness.plan.stepGate -> project.specs 'hashes prd.md, spec.md, model' { style { line dashed } }
+  harness.plan.stepGate -> project.specs 'hashes prd.md, spec.md, tests.md, model' { style { line dashed } }
   harness.plan.stepGate -> harness.core.recordVerdict 'reads the verdicts it wrote' { style { line dashed } }
   harness.plan.deckDiagrammer -> harness.plan.model 'runs views, deck'
   harness.plan.model -> project.specs 'reads model/, writes deck/diagram.src.json' 

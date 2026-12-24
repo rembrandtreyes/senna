@@ -10,7 +10,7 @@ PRD best-practice guides. This is the design; HANDOFF.md has the build order.
 intake router ─┬─ bug ─────────► debugger agent ──────────────────────────────┐
                ├─ small task ──► /breakdown ───────────────────────────────────┤
                └─ feature/project                                               ▼
-                    /prd ─► /spec ─► /present ─► review ─► /debrief ─► iterate ─► build
+                    /prd ─► /spec ─► /present ─► review ─► /debrief ─► iterate ─► /test-spec ─► build
                                         ▲                                  │
                                         └──── loops until gate passes ─────┘
 ```
@@ -43,6 +43,8 @@ specs/<slug>/
   deck/diagram.src.json from it, or the diagrammer writes it directly when there's no model
   deck/deck.json    presentation data (schema: plugins/plan/skills/present/renderer/deck.schema.json)
   feedback.md       ledger: every comment gets a status and resolution
+  tests.md          test spec: a story per thing that gets tested, in plain words, each with an exact
+                    Given/When/Then block for agents
 ```
 
 | Stage | Command | Borrowed from | Gate to move on |
@@ -53,7 +55,8 @@ specs/<slug>/
 | Review | `/design-review` (agent lenses) + humans | gstack role reviews: architecture, security, SRE/ops, product | every reviewer lens has reported |
 | Feedback | `/debrief` | Lyft: respond to and resolve every comment; close feedback at some point; date changes | no open critical items; open questions decided or explicitly deferred; owner sign-off recorded |
 | Iterate | `/spec` again | — | bump version, changelog entry, regenerate deck with "what changed" |
-| Build | `/breakdown` | — | tasks carry requirement IDs; reviewer checks code against them |
+| Test spec | `/test-spec` | user stories; BDD's Given/When/Then | `story-check.sh` finds nothing, test-spec-critic passes, and the user approves the stories |
+| Build | `/breakdown` | — | tasks carry requirement IDs and stories; reviewer checks code against them |
 | After launch | `/retro` | — | compare real metrics to PRD targets |
 
 ## A PRD senna didn't write
@@ -70,11 +73,23 @@ link>` (or `/spec <feature>`, which looks for one) imports it instead of asking 
 
 The procedure is `plugins/plan/skills/spec/import-prd.md`.
 
+## The test spec
+`tests.md` has two readers. The user approves short stories in plain words; agents work from the
+block under each one, which says the same thing exactly. Approving a story approves its block.
+- **Coverage:** every user story in the PRD needs a story where it works, one where something goes
+  wrong, and a place in a whole visit. An empty box is a question for the user, never skipped.
+- **`plugins/plan/scripts/story-check.sh`** judges what a script can: both versions are there, every
+  `US-n` and `R-n` is covered, the table and the blocks agree. The test-spec-critic judges the rest,
+  above all whether a story and its block promise the same thing.
+- **Bug fixes don't need one:** the failing test is the spec. New functionality small enough for one
+  task file has its stories there.
+
 ## Traceability (the gap in every harness we looked at)
 Requirement IDs flow through everything: `R-3` appears in the PRD, in the spec section that
-satisfies it, in the task file that builds it, in the test that proves it, and in the deck step
-that explains it. The reviewer agent fails a task whose tests don't reference its R-IDs. If the
-implementation diverges from the spec, update the spec (living doc) in the same PR.
+satisfies it, in the test story the user approved, in the task file that builds it, in the test that
+proves it, and in the deck step that explains it. The reviewer agent fails a task whose tests don't
+reference its R-IDs. If the implementation diverges from the spec, update the spec (living doc) in
+the same PR.
 
 ## Presentation layer
 - **Claude writes data, not animations.** Agents produce `deck.json` plus diagram models; one fixed

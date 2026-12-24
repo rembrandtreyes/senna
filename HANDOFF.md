@@ -2206,3 +2206,41 @@ decision-log 0.1.10:
   loop with a pipe or redirect after it, and an echo or a search inside `$( )`.
 - When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
   field of a prompt hook changes that (`statusMessage` is only the spinner).
+
+## `/test-spec`: the stories the owner approves before the build (2026-12-24)
+The owner wants tests decided before the code, by them, in words anyone can follow, and agents that
+can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, core 0.33.0:
+- **`/test-spec`** writes `specs/<slug>/tests.md`. Each story is there twice: in plain words for the
+  owner, and as an exact Given/When/Then block for agents. Approving one approves both. The first
+  version explained each story with an everyday picture ("like you're five"). The owner had it taken
+  out: a story reads like product documentation, with an Expected result and no analogies.
+- **`/prd` has a User stories table** (`US-n`, each naming its R-IDs). A PRD from before it still
+  passes, and an imported PRD keeps its source's stories or gets rows marked `(derived)`.
+- **`scripts/story-check.sh`** judges what a script can: both versions there, every `US-n` and `R-n`
+  covered, the table and the blocks in agreement, no question open once approved.
+- **test-spec-critic** judges the rest, above all whether a story and its block promise the same. The
+  verdict recorder, the step gate, the session report and `subject_hash` know `tests.md`, so every
+  plugin that carries `common.sh` was bumped (decision-log 0.1.12).
+- **`/breakdown`** asks for an approved test spec first, and puts each story in one task.
+- **Tried** on the toy app of the eval case `test-spec-stories-with-exact-blocks`, by agents given the
+  skill's files (not through the installed plugin):
+  - Two agents wrote a test spec each. Both took the 404 from the spec and not the 403 in the code, and
+    both found that nothing says how a note is edited. The first had nowhere to write that down, so
+    `tests.md` got Open questions; they hold up approval, not the critic.
+  - A hand-written test spec with five planted faults that the script can't see (a promise with no
+    `Then`, twice; a wrong message; a weak check; a `Follow` to a missing file): the critic found all
+    five, with the first and the final version of its checklist.
+  - The second agent's file, unattended: FAIL (a message that gives away a hidden note was left to a unit
+    test), revised, FAIL, then PASS. The second FAIL was the gate's fault: it faulted a line the first
+    round had said to keep. The rule was vague ("would tell someone the wrong thing"); it is now three
+    named harms, and the same file passed. One run each, so how often critics disagree is not known.
+  - An agent that can't start agents can't run the critic. The skill now says to leave the draft and
+    stop, not to grade its own work.
+- **Not checked:** the eval case has not been run (it costs money); a real project; a person reading
+  the stories; the skill as an installed plugin, hooks included, in a live session.
+- **Next:** a test writer that isn't the builder, tests the builder can't edit, one story at a time.
+- **CI runs once per push** (the owner's yes, 2026-12-24). A push to a pull request used to run every
+  job twice, so it needed two macOS machines, and none could be had that day. The workflow still
+  starts on both events; the job skips a pull request from this repo, which shows as `skipped`. What
+  is lost: the pull request run tested the branch merged with `main`, and a push tests the branch as it
+  is. The run on `main` after the merge still covers that.

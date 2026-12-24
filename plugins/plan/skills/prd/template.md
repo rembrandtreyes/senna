@@ -17,6 +17,15 @@ Who hits this problem, in what situation, and what they do today instead.
 
 Every metric traces to the problem above. No target, timeframe, or owner = not a metric.
 
+## User stories
+What a person can do once this ships, in their own words. One row each.
+
+| ID | Story | Requirements |
+|---|---|---|
+| US-1 | I can <do something>, so that <why it matters to me> | R-1, R-2 |
+
+A requirement nobody would notice (a latency target, an audit rule) needs no row.
+
 ## Requirements
 Each is testable by someone who didn't write it. Use measurable language ("p95 < 500 ms", not "fast").
 

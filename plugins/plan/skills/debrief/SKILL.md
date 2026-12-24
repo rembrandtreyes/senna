@@ -62,8 +62,8 @@ The review passes when all of these hold:
   skipped by the user and recorded);
 - feedback has closed (the date in the header has passed), or the user closes it now.
 If it passes, ask the owner to sign off. On yes: fill the Sign-off line (owner, date), set the
-spec's Status to `approved`, and suggest `/breakdown` next. Late feedback goes into the ledger
-tagged for v2.
+spec's Status to `approved`, and suggest `/test-spec` next (`/breakdown` if `tests.md` is already
+approved for this version). Late feedback goes into the ledger tagged for v2.
 
 ## Report
 New items by source, counts by status and severity, what's blocking sign-off, and the next step.

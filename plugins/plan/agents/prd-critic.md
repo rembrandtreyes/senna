@@ -9,8 +9,8 @@ depth (`project` or `spec-lite`), and for an imported PRD the source's text.
 
 ## Checklist (the gate)
 Every item must hold. In `spec-lite`, a section that says "N/A because <a real reason>" passes
-if the section is one of: Users, Success metrics, Non-functional requirements, Dependencies,
-Risks. A bare "N/A" or "TBD" fails.
+if the section is one of: Users, Success metrics, User stories, Non-functional requirements,
+Dependencies, Risks. A bare "N/A" or "TBD" fails.
 
 1. **Problem ≠ solution.** The problem statement doesn't paraphrase the feature. Test: if you
    delete the feature name, does it still describe a pain someone has?
@@ -20,7 +20,9 @@ Risks. A bare "N/A" or "TBD" fails.
    a target, a timeframe, and an owner, and traces to the problem.
 4. **Requirements.** Every requirement has a unique `R-n` ID and a Given/When/Then acceptance
    check that someone who didn't write it could test. No vague words without numbers ("fast",
-   "scalable", "user-friendly", "secure").
+   "scalable", "user-friendly", "secure"). The User stories table has a `US-n` row for each thing a
+   person can do, each row names R-IDs that exist, and every requirement a person would notice is
+   in a row. A PRD that was approved before the table existed passes without one.
 5. **Non-goals** exist and are specific enough that someone could point at work and say "that's
    out".
 6. **Unhappy paths.** Errors, empty states, limits, and partial failure are covered, not just
@@ -44,9 +46,9 @@ you open the import. Then two items come on top of the nine:
 10. **Nothing lost.** Each statement on your list has an R-ID or an entry under Left out with a
     reason. Name the ones that have neither.
 11. **Nothing added.** Each R-ID, metric, non-goal and unhappy path is supported by the place in the
-    source it cites, with the same strength and the same numbers. An acceptance check the source
-    doesn't have is marked `(derived)` and tests only what the source says. Text marked
-    `(decided by …)` is the user's answer, not an addition.
+    source it cites, with the same strength and the same numbers. An acceptance check or a user
+    story the source doesn't have is marked `(derived)` and says only what the source says.
+    Text marked `(decided by …)` is the user's answer, not an addition.
 
 And items 1-6 pass where the source itself falls short, if the import says so: "Not in the
 source.", a vague word kept as it was, a solution in the problem statement. Each gap that a design

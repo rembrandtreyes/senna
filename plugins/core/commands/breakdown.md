@@ -17,9 +17,15 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 spec is the plan. Don't re-plan it:
 - If spec.md's Status isn't `approved`, say so (the review hasn't signed off) and ask whether to
   continue anyway.
+- If the PRD has requirements a person would notice and `specs/<slug>/tests.md` is missing or its
+  Status isn't `approved`, say so and propose `/test-spec <slug>` first (plan plugin); go on only
+  if I say to.
 - Make one or more tasks per milestone, in milestone order. Each gets `Spec:` (path and milestone)
   and `Requirements:` (that milestone's R-IDs, split across its tasks). The Requirement coverage
   table names the tests for each R-ID; turn them into acceptance criteria tagged with the R-ID.
+- With a `tests.md`, each story is an acceptance criterion of the task that finishes it, written
+  `Story 2: <title> (R-4)`. A whole visit goes to the last task it needs. The story's block in
+  `tests.md` is the exact version: link it, don't copy it. Every story lands in exactly one task.
 - Accepted feedback items in `feedback.md` that the spec now addresses are already in the spec;
   don't add them again.
 - Before finishing, check every R-ID in each milestone is in some task's `Requirements:` line, and
@@ -36,7 +42,9 @@ already exists, use it as the input instead of re-planning from scratch.
    state your assumptions in the task file.
 4. Write the task file(s) in `tasks/`. Split work that's too big for one reviewable PR, and fill in
    `Touches:` so we can tell which tasks are safe to run in parallel worktrees.
-5. Write the path of the first task to `.harness/current-task`.
-6. Finish with a short summary: the tasks, their dependency order, and which can run in parallel.
+5. A task with no spec that adds something a person will use (not a bug fix, refactor or chore)
+   gets its test stories before it's built: propose `/test-spec <task file>` (plan plugin).
+6. Write the path of the first task to `.harness/current-task`.
+7. Finish with a short summary: the tasks, their dependency order, and which can run in parallel.
 
 Don't write implementation code in this command.

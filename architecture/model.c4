@@ -127,7 +127,7 @@ model {
         link ../scripts/lint.sh 'code'
       }
       ci = component 'CI workflow' {
-        description 'Runs validate.sh and lint.sh on every push and pull request, on Linux and macOS'
+        description 'Runs validate.sh and lint.sh once on every push, and on pull requests from forks, on Linux and macOS'
         technology 'GitHub Actions'
         link ../.github/workflows/validate.yml 'code'
       }
