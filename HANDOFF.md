@@ -2157,7 +2157,7 @@ Plan 0.14.0:
   plan loaded alone, its step gate therefore asks once in the import case (core records the
   verdicts), and the graded last message is the reply to that. The graders allow for it.
 
-## Three hooks that stopped work for nothing (2026-12-23)
+## Hooks that stopped work for nothing (2026-12-23)
 The owner kept being stopped by false alarms in sessions that coordinate workers. Core 0.32.1,
 decision-log 0.1.10:
 - **The `.env` rule in `guard-bash.sh`** read the whole command as one line of text: a `cat`, or a
@@ -2171,6 +2171,12 @@ decision-log 0.1.10:
   command, a new standing step) as a decision to log. Live, with Sonnet as the session's model and two
   coordinator scenarios run four times each: the old prompt stopped 8 of 8, the new one 0 of 8. Two
   scenarios with a real design decision: 7 of 8 before, 8 of 8 after. Live test 4 keeps the first one.
+  0.1.11 (2026-12-23) adds how commits, a pull request or a ticket link are handled, and a ticket
+  filed for something found along the way, after the owner was stopped for both. On those turns
+  0.1.9 stopped 11 of 16, 0.1.10 5 of 20, 0.1.11 0 of 22 (live test 5). It caught 36 of 36 real decisions in
+  turns that changed a file. An earlier wording, a longer list alone, missed 3 of 18; the sentence
+  that a turn can hold both kinds fixed that. So test both ways, with ten runs or more, before changing
+  this prompt again. Leaving a reviewer's finding for later is still a decision to log.
 - **The baselines gate** asked for throwaway test files to be put back. Its record of how the session
   started is taken again when a session is resumed or another one starts in the folder; a test file
   someone had written to try something out was then part of the start, and removing it a test lost.
@@ -2180,7 +2186,23 @@ decision-log 0.1.10:
   the session or between sessions still counts, as does any file git has. Reproduced from the message the owner
   got, not from that project. Known gap: a test the user writes by hand while a session is at work, or
   after a turn was cut off, and never adds to git reads as the session's.
-- **Still so:** the rules for `git reset --hard`, `git clean -f`, `git checkout .`, and in unattended
-  modes sudo, publishing and SQL, read the flat text, so a comment or a commit message that names one is refused.
-  When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
+- **The other rules of the Bash guard** (`git reset --hard`, `git clean -f`, `git checkout .`, `rm -rf`,
+  force pushes, a download piped into a shell; in unattended modes sudo, publishing, SQL) read flat text, so a
+  comment, a commit message, a search or a note that named one was refused. They still read flat
+  text, but `blank` first takes out text that certainly runs nothing, and leaves the command as it
+  was when it is not sure. That order matters. A first version listed what a command runs and
+  judged only that; a reviewer got some 150 real commands past it that the old guard refused
+  (a command in a variable, a pipe at the end of a line, text printed by a loop into a file). A
+  second round on `blank` found about 165 more, most of them a note that is written and then run; those
+  are fixed too. So a change to `blank` may hide only what nothing can run. The reviewer also wrote a fuzzer that
+  ran some 39,000 random commands made of harmless markers: of the 13,174 that ran one, `blank` hid none. `scripts/tests/guard-mentions.sh` holds
+  each rule against the same forms, both ways, and keeps the reviewer's cases.
+- **0.32.1 went to main with gaps in its `.env` rule** (a file found by name and then read, a script
+  written with echo, a line split by a backslash). 0.32.2 closes them.
+- **Not caught, as before:** a git alias or setting given with `-c` that runs a command, a commit
+  message printed back into a shell, a script written in one command and run in the next.
+- **Still refused though harmless:** a `sed` that edits such text, a note that names such a command
+  beside a command that is no listing, message or git step, `echo` of it in a function or in a
+  loop with a pipe or redirect after it, and an echo or a search inside `$( )`.
+- When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
   field of a prompt hook changes that (`statusMessage` is only the spinner).

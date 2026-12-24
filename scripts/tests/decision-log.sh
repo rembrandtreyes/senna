@@ -153,8 +153,11 @@ for term in '$ARGUMENTS' stop_hook_active permission_mode '"plan"' .harness/deci
   ok "Stop prompt mentions $term" 'printf "%s" "$stop" | grep -qF -- "$term"'
 done
 # How the work is run is no decision about the product: a session that coordinates workers was
-# stopped for logging its answers to them (live test 4).
+# stopped for logging its answers to them (live test 4), and one that opened a pull request for
+# how it did that (live test 5).
 ok "Stop prompt leaves out how the work is run" 'printf "%s" "$stop" | grep -qF -- "how the work is run"'
+ok "Stop prompt leaves out a ticket for something found along the way" 'printf "%s" "$stop" | grep -qF -- "found along the way as a ticket of its own"'
+ok "Stop prompt leaves out how a pull request is handled" 'printf "%s" "$stop" | grep -qF -- "how its commits, pull request text or ticket links are handled"'
 
 if [ "$fails" -gt 0 ]; then echo "decision-log: $fails of $checks checks failed"; exit 1; fi
 echo "decision-log: $checks checks passed"
