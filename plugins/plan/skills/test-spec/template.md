@@ -19,15 +19,14 @@ for the agents that write the test and build the feature.
 - <a case that does nobody harm if it breaks, such as a needless error on a harmless repeat>
 
 ## Open questions
-- <question> (Story <n>). Recommended: <answer, and why>. Remove the line once it is answered.
+- <question> (Story <n>). Recommended: <answer, and why>.
 
 ## Stories
 
-### Story 1: <who gets what>
-<Two or three short sentences about one person using the app.>
+### Story 1: <what happens, such as "Alex downloads a report">
+<What a named person does, then what the app shows them. Two to five short sentences.>
 
-- **Like you're five:** <one sentence, with a picture from everyday life>
-- **We know it works when:** <what you would see>
+- **Expected result:** <what is true afterwards, as something the person could check>
 - **Checked by:** <in plain words: a test that clicks through the app in a browser, a test that asks
   the app directly>
 

@@ -165,14 +165,13 @@ inblock {
   }
   next
 }
-/^- \*\*Like you.*re five:\*\*/ { v = $0; sub(/^- \*\*[^*]*\*\*/, "", v); field("Like you\047re five", v); next }
-/^- \*\*We know it works when:\*\*/ { v = $0; sub(/^- \*\*[^*]*\*\*/, "", v); field("We know it works when", v); next }
+/^- \*\*Expected result:\*\*/ { v = $0; sub(/^- \*\*[^*]*\*\*/, "", v); field("Expected result", v); next }
 /^- \*\*Checked by:\*\*/ { v = $0; sub(/^- \*\*[^*]*\*\*/, "", v); field("Checked by", v); next }
 !blank($0) { prose = 1 }
 
 END {
   end_story()
-  np = split("Like you\047re five|We know it works when|Checked by", plainf, "|")
+  np = split("Expected result|Checked by", plainf, "|")
   nb = split((mode == "spec" ? "Covers " : "") "Given When Then Check Follow", blockf, " ")
   if (!sawstories) problem("no \"## " (mode == "spec" ? "Stories" : "Test stories") "\" section")
   else if (!nst) problem("no stories")

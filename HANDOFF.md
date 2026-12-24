@@ -2211,7 +2211,9 @@ decision-log 0.1.10:
 The owner wants tests decided before the code, by them, in words anyone can follow, and agents that
 can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, core 0.33.0:
 - **`/test-spec`** writes `specs/<slug>/tests.md`. Each story is there twice: in plain words for the
-  owner, and as an exact Given/When/Then block for agents. Approving one approves both.
+  owner, and as an exact Given/When/Then block for agents. Approving one approves both. The first
+  version explained each story with an everyday picture ("like you're five"). The owner had it taken
+  out: a story reads like product documentation, with an Expected result and no analogies.
 - **`/prd` has a User stories table** (`US-n`, each naming its R-IDs). A PRD from before it still
   passes, and an imported PRD keeps its source's stories or gets rows marked `(derived)`.
 - **`scripts/story-check.sh`** judges what a script can: both versions there, every `US-n` and `R-n`

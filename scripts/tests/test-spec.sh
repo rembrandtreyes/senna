@@ -53,11 +53,10 @@ PRD: specs/reports/prd.md v1   ·   Spec: specs/reports/spec.md v1
 ## Stories
 
 ### Story 1: Alex downloads a report
-Alex opens a report and presses Download.
+Alex opens a report and selects Download. The browser saves a CSV file.
 
-- **Like you're five:** You ask for your drawing and you get your drawing.
-- **We know it works when:** the file has every row Alex sees.
-- **Checked by:** an API test
+- **Expected result:** the file has the same rows as the report, in the same order.
+- **Checked by:** a test that asks the app directly
 
 ```test
 Covers  US-1, R-1
@@ -71,11 +70,10 @@ Follow  src/reports/route.ts:12
 ```
 
 ### Story 2: Sam tries to get Alex's report
-Sam guesses the address of Alex's report.
+Sam opens the address of Alex's report. The app shows "Report not found".
 
-- **Like you're five:** You can't take a drawing out of someone else's bag.
-- **We know it works when:** Sam sees the page for a report that isn't there.
-- **Checked by:** an API test
+- **Expected result:** Sam gets the same answer as for a report that does not exist.
+- **Checked by:** a test that asks the app directly
 
 ```test
 Covers  US-1, R-4
@@ -89,10 +87,9 @@ Follow  src/reports/route.ts:12
 ### ~~Story 3: Alex downloads two at once~~ removed: not in v1
 
 ### Story 4: Alex's whole visit
-Alex signs in, downloads a report and leaves.
+Alex signs in, opens a report, selects Download and signs out.
 
-- **Like you're five:** You go to the shop, buy an apple and go home.
-- **We know it works when:** the file is on Alex's computer.
+- **Expected result:** the file is saved on Alex's computer.
 - **Checked by:** a browser test
 
 ```test
@@ -124,9 +121,9 @@ ok "approved, with a name" '[ "$code" -eq 0 ] && has "(approved)"'
 
 # ---- One broken thing at a time ----------------------------------------------------------------
 breaks "approved by nobody" 's/^Status: in review/Status: approved/' 'approved, but "Approved by:" names nobody'
-breaks "no simple explanation" "/^- \\*\\*Like you.re five:\\*\\* You can.t/d" "Story 2: no \"Like you're five\" line"
-breaks "no promise" '/^- \*\*We know it works when:\*\* Sam/d' 'Story 2: no "We know it works when" line'
-breaks "a story with no story text" '/^Sam guesses/d' 'Story 2: no story text under the heading'
+breaks "no expected result" '/^- \*\*Expected result:\*\* Sam/d' 'Story 2: no "Expected result" line'
+breaks "an expected result left as the placeholder" 's/^\(- \*\*Expected result:\*\*\) Sam.*/\1 <what is true afterwards>/' 'Story 2: "Expected result" is empty'
+breaks "a story with no story text" '/^Sam opens/d' 'Story 2: no story text under the heading'
 breaks "the exact version has no Then" '/^Then    404/d' 'Story 2: its block has no Then line'
 breaks "a Then left as the placeholder" 's/^Then    404.*/Then    <the exact result>/' 'Story 2: "Then" is empty'
 breaks "Check without a layer" 's/^Check   e2e: /Check   /' 'Story 4: Check starts with "a", not a layer'

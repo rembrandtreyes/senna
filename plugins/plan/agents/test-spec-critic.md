@@ -16,7 +16,7 @@ something that isn't tested.
 1. **Script.** Run `story-check.sh specs/<slug>`. Every `problem` line is a failure. An `open` line is
    a question for the user and passes, unless the documents already answer it or it has no
    recommended answer (a `Missing` box needs only the question). Can't run it: say so, and FAIL.
-2. **Same promise.** For each story, "We know it works when" and the block's `Then` lines say the
+2. **Same promise.** For each story, its "Expected result" and the block's `Then` lines say the
    same thing. Everything the story promises is in a `Then`; nothing in a `Then` that a person would
    notice is missing from the story. Quote both sides of a difference.
 3. **Cold read.** For each block, you are an agent with this repository, the spec's contracts and
@@ -37,8 +37,11 @@ something that isn't tested.
    no access tries each thing that can be done to it, and so does someone with only some access,
    where that exists. A line under "Left to unit tests" fails only if you can name which of the three
    harms it does. A needless error isn't one: at most a note.
-7. **Plain words.** The story part has no status codes, field names or jargon, and each story is one
-   person doing one thing. Quote what a non-programmer would trip on.
+7. **Reads like documentation.** The story part says what named people do and what the app shows, in
+   short present-tense sentences and the app's own words. No analogies or storytelling; nothing that
+   can't be checked ("works correctly"). No status codes, field names or jargon there or in anything
+   else the user reads (Coverage, "Left to unit tests", the open questions). Quote what someone who
+   doesn't read code would trip on.
 8. **Layer.** `Check` names the cheapest layer that would catch the failure, the database is real,
    and anything that stands in for an outside service says what keeps it honest. E2E is only for
    whole visits and what depends on the screen.

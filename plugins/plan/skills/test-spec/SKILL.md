@@ -1,6 +1,6 @@
 ---
 name: test-spec
-description: Write or revise the test spec at specs/<slug>/tests.md - what gets tested, as short stories in very simple words that the user approves, each with an exact Given/When/Then block that agents write the test and build the feature from. Covers every user story in the PRD, then gates on the test-spec-critic agent. Use after /spec and before /breakdown, when the user asks what will be tested, for test stories, acceptance tests or a test plan for a feature, or when an approved story has to change. Also for new functionality too small for a spec (the stories go in its task file). Don't use it for a bug fix (its failing test is the spec) or to write test code.
+description: Write or revise the test spec at specs/<slug>/tests.md - what gets tested, as short, plainly written stories that the user approves, each with an exact Given/When/Then block that agents write the test and build the feature from. Covers every user story in the PRD, then gates on the test-spec-critic agent. Use after /spec and before /breakdown, when the user asks what will be tested, for test stories, acceptance tests or a test plan for a feature, or when an approved story has to change. Also for new functionality too small for a spec (the stories go in its task file). Don't use it for a bug fix (its failing test is the spec) or to write test code.
 argument-hint: <slug | task file>
 ---
 
@@ -40,7 +40,7 @@ code becomes the test.
 
 ## 2. Write the stories
 **Which ones.** Each user story in the PRD needs a story where it works, a story where something
-goes wrong, and a place in at least one whole visit (come in, do several things, leave). Take the
+goes wrong, and a place in at least one whole visit (one person comes in, does several things, leaves). Take the
 trouble from the PRD's Unhappy paths, the spec's failure tables and its trust boundaries.
 
 **Story or unit test?** Everything in Unhappy paths gets a story. For any other case, ask what
@@ -54,16 +54,28 @@ It can be one more try in a story that already does nearly the same (in its word
 user sees what was left out, and the builder covers it.
 
 Data that belongs to someone gets a story for each thing that can be done to it, tried by someone
-with no access. Where people can have some access but not all, someone like that tries it too.
+with no access. Where people can have some access but not all, someone like that tries each one too;
+one story can hold those tries.
 
 About ten stories is a feature. More than that means it's two: propose the split.
 
-**The story** is for someone who doesn't read code:
-- One person with a name does one thing. Two or three short sentences, words a five-year-old could
-  follow, no status codes or field names.
-- **Like you're five:** one everyday picture of the same thing.
-- **We know it works when:** the promise, in what you would see. The test has to keep all of it.
-- **Checked by:** the kinds of test, in plain words.
+**The story** is for someone who doesn't read code. Write it like a page of product documentation:
+- The title says what happens: "Sam can't open Alex's report".
+- Two to five short sentences in the present tense: what a named person does, then what the app shows
+  them. Bring in a second person only when the story needs one (Alex shares, Sam opens). A whole visit
+  can run longer.
+- Use the app's own words: the label on the button, the name of the page, the message as it appears.
+  With no screen, use the verbs a person would (shares, opens) and quote the message from the spec;
+  where the app shows nothing, leave that out.
+- No status codes, field names or internal names, here or anywhere else the user reads: the Coverage
+  table, "Left to unit tests" and the open questions.
+- Say the thing itself. No analogies, jokes or storytelling, and no words that can't be checked
+  ("correctly", "gracefully", "seamlessly").
+  - Not: Sam peeks at Alex's report, but the app keeps the secret safe.
+  - But: Sam opens the address of Alex's report. The app shows "Report not found".
+- **Expected result:** what is true afterwards, as something the person could check. The test has to
+  check all of it.
+- **Checked by:** the kind of test, in plain words.
 
 **The block** is for agents, and says the same thing exactly:
 - `Covers`: the `US-n` and `R-n` it proves. Every R-ID is in some block, or in "Requirements with
@@ -92,7 +104,8 @@ What only the user can settle is written down, so it is there for whoever reads 
 - A box in the Coverage table you can't fill says `Missing: <question>`.
 - Anything else is a line under `## Open questions` with your recommended answer: a value or an
   action the documents don't give, or a mistake you found in the PRD or the spec (don't edit them
-  here). Write the story the way you recommend.
+  here). Write the story the way you recommend, even where an approved document says otherwise: the
+  question is what tells the user.
 
 Run `${CLAUDE_PLUGIN_ROOT}/scripts/story-check.sh specs/<slug>`. Fix every `problem` line; the
 questions are its `open` lines. Ask the user about those one at a time (as in /prd). An answer
