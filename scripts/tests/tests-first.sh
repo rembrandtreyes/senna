@@ -211,13 +211,19 @@ file Grep "$D/sealed.tgz"; ok "nor searched" '[ "$code" -eq 2 ]'
 file Read "$D/report.md"; ok "the report is" '[ "$code" -eq 0 ]'
 file Write "$D/state"; ok "the script's own files are not edited" '[ "$code" -eq 2 ]'
 file Read "$r/.env"; ok "secrets are still kept out" '[ "$code" -eq 2 ] && grep -q "looks like a secret" <<<"$err"'
-for c in 'tar -xzf .harness/tests-first/T-1-shipping/sealed.tgz -C /tmp/x' 'cat .harness/tests-first/*/sealed.tgz | gunzip' 'rm -rf .harness/tests-first' 'echo open > .harness/tests-first/T-1-shipping/state' 'cd .harness/tests-first/T-1-shipping && tar xzf sealed.tgz' 'cp x .harness/tests-first/T-1-shipping/lock'; do
+for c in 'tar -xzf .harness/tests-first/T-1-shipping/sealed.tgz -C /tmp/x' 'cat .harness/tests-first/*/sealed.tgz | gunzip' 'rm -rf .harness/tests-first' 'echo open > .harness/tests-first/T-1-shipping/state' 'cd .harness/tests-first/T-1-shipping && tar xzf sealed.tgz' 'cp x .harness/tests-first/T-1-shipping/lock' 'cd .harness && tar xf tests-first/T-1-shipping/sealed.tgz'; do
   shell "$c"; ok "blocked: $c" '[ "$code" -eq 2 ]'
 done
 for c in 'cat .harness/tests-first/T-1-shipping/report.md' '.harness/bin/tests-first verify' 'git commit -m "Say what .harness/tests-first/ and sealed.tgz are, and how to approve"' 'tests-first unlock "wrong"' 'ls .harness/tests-first'; do
   shell "$c"; ok "allowed: $c" '[ "$code" -eq 0 ]'
 done
 shell 'HARNESS_MODE=interactive .harness/bin/tests-first approve' auto; ok "auto mode: no approving by another name" '[ "$code" -eq 2 ]'
+for c in '.harness/bin/tests-first --task T-1 unlock "x"' '"$PWD/.harness/bin/tests-first" approve' 'bash plugins/core/scripts/tests-first.sh "drop" x'; do
+  shell "$c" auto; ok "auto mode, blocked: $c" '[ "$code" -eq 2 ]'
+done
+for c in '.harness/bin/tests-first write T-3 --note "approve only 50"' 'gh pr create --draft --title "tests-first approve" --body x' 'grep -rn "tests-first approve" docs'; do
+  shell "$c" auto; ok "auto mode, allowed: $c" '[ "$code" -eq 0 ]'
+done
 shell '.harness/bin/tests-first verify' auto; ok "auto mode: verify is fine" '[ "$code" -eq 0 ]'
 stop; ok "nothing changed: the gate is quiet" '[ "$code" -eq 0 ]'
 echo 'exit 0' > "$r/tests/shipping.test.sh"

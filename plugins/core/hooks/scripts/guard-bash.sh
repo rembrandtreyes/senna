@@ -399,12 +399,12 @@ case "$cmd" in *tests-first*)
     case "$seg" in *tests-first*) ;; *) continue ;; esac
     s=" $(lead "$seg") "
     has_re "$s" "^ (${GIT}(commit|tag|notes|log|grep)|gh|#)([[:space:]]|$)" && continue
-    if has_re "$s" '\.harness/tests-first'; then
+    if has_re "$s" '\.harness/tests-first|tests-first/[^[:space:]]*sealed'; then
       if has_re "$s" 'sealed' || has_re "$s" '>[[:space:]>|]*[^[:space:]]*\.harness/tests-first' || ! has_re "$s" '^ (cat|head|tail|less|ls|wc|jq|grep|rg|diff|test|\[|echo|printf)[[:space:]]'; then
         block ".harness/tests-first/ is changed only by .harness/bin/tests-first, and holds tests that stay hidden until the work is done"
       fi
     fi
-    if is_strict && has_re "$s" 'tests-first(\.sh)?[[:space:]]+([^;&|]*[[:space:]])?(approve|unlock|reveal|drop)([[:space:]]|$)' && ! has_re "$s" '^ (echo|printf|grep|rg|cat)[[:space:]]'; then
+    if is_strict && has_re "$s" 'tests-first(\.sh)?["'"'"']?([[:space:]]+--[a-z]+[[:space:]]+[^[:space:]]+)*[[:space:]]+["'"'"']?(approve|unlock|reveal|drop)(["'"'"'[:space:]]|$)' && ! has_re "$s" '^ (echo|printf|grep|rg|cat)[[:space:]]'; then
       block "approving, unlocking, revealing or dropping the tests written first in $(harness_mode) mode, where nobody is there to decide"
     fi
   done <<SEGS
