@@ -2061,6 +2061,11 @@ to ask in an unattended run and reviewed nothing; hand-made copies stayed in the
 40 that a run could catch. Two blind readers with step 3's instruction caught all of those and threw out
 no true one, so that step stays.
 
+**Since, in core 0.32.3:** a PR that is already merged gave `/hunt` an empty diff (0 files on each of
+seven merged PRs here), because its commits are in the base by then. It now takes the base from before
+the merge, and an empty diff stops the hunt in place of reading as "no bugs". `/vet` and `pr-story` find
+the base the old way and still have the gap.
+
 **Next, if anything:** not more work on the script. Both versions found all 12 planted bugs wherever
 they looked, so a harder benchmark comes before new finders.
 
