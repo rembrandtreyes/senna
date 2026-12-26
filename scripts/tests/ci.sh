@@ -43,7 +43,7 @@ ok "workflow: runs scripts/lint.sh" 'grep -qE "^[[:space:]]+run: scripts/lint\.s
 ok "workflow: no step is allowed to fail quietly" '! grep -qE "continue-on-error|\|\|[[:space:]]*true" "$W"'
 ok "workflow: every action is pinned to a commit" '[ "$(grep -cE "^[[:space:]]+-?[[:space:]]*uses:" "$W")" -ge 1 ] && ! grep -E "^[[:space:]]+-?[[:space:]]*uses:" "$W" | grep -qvE "@[0-9a-f]{40}([[:space:]]|$)"'
 ok "workflow: the token is read-only" 'grep -qE "^permissions:" "$W" && grep -qE "^  contents: read" "$W" && ! grep -qE ": write" "$W"'
-ok "workflow: Linux and macOS (bash 3.2)" 'grep -q "ubuntu-latest" "$W" && grep -q "macos-latest" "$W"'
+ok "workflow: Linux and macOS (bash 3.2)" 'grep -qE "^        os: \[ubuntu-latest, macos-[a-z0-9-]+\]$" "$W"'
 
 if [ "$fails" -gt 0 ]; then echo "ci: $fails of $checks checks failed"; exit 1; fi
 echo "ci: $checks checks passed"
