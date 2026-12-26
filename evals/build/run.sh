@@ -9,7 +9,8 @@
 #       [--model <id>] [--effort high] [--app <script>] [--sealed <dir>]
 #
 # The cases stay outside this repo. A case is <cases-dir>/<id>/task.md (the request, what the app
-# must offer, the approved stories) and case.env (BASE=<commit in --repo>). --kits is the folder
+# must offer, the approved stories) and case.env (BASE=<commit in --repo>), and base.patch if that
+# commit cannot run as it is: everyone starts with it applied. --kits is the folder
 # kits.sh filled. arms/<arm>.txt says how that contestant works: one prompt per line, all in one
 # session, @REQUEST@ and @TASK@ filled in, "env NAME=value" lines for its settings, "trace <path>" for the
 # working files it leaves, which grade.sh takes out so a reviewer can't tell who built what.
@@ -133,8 +134,8 @@ build_one() {
   work="$parent/repo"; home="$kits/$arm/home"
   rm -rf "${home:?}"; mkdir -p "$home" && tar -x -C "$home" -f "$kits/$arm/home.tar" || return 1
   # The task is part of the base commit, so a kit that reviews its branch sees only its own work.
-  tree_at "$repo" "$(cfg "$id" BASE)" "$work" main && mkdir -p "$work/tasks" && cp "$cases_dir/$id/task.md" "$work/tasks/$id.md" \
-    && (cd "$work" && git add -f "tasks/$id.md" && git commit -q --amend --no-edit && git checkout -q -b "feat/$id" && echo /node_modules >> .git/info/exclude) \
+  case_tree "$repo" "$cases_dir/$id" "$work" \
+    && (cd "$work" && git checkout -q -b "feat/$id" && echo /node_modules >> .git/info/exclude) \
     || { echo "build: could not make the starting tree for $id" >&2; return 1; }
   base="$(git -C "$work" rev-parse HEAD)"
   if [ -n "$app" ] && ! "$app" start "$work" "$id" > "$rd/app.log" 2>&1; then echo "build: the app did not start for $id $arm, see $rd/app.log" >&2; return 1; fi
@@ -155,7 +156,7 @@ build_one() {
     # Claude Code may run a subagent in the background; 0 waits for it however long it takes.
     (cd "$work" && {
       unset CLAUDE_CODE_REMOTE; export HOME="$home" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
-      while IFS= read -r x; do export "${x?}"; done < <(sed -n 's/^env //p' "$here/arms/$arm.txt")
+      while IFS= read -r x; do export "${x?}"; done < <(sed -n 's/^env //p' "$here/arms/$arm.txt"; cat "$kits/$arm/env" 2>/dev/null)
       printf '%s\n' "$step" | with_timeout "$secs" claude "$@" --max-budget-usd "$left" ${sid:+--resume "$sid"}
     }) > "$rd/step-$n.jsonl" 2> "$rd/step-$n.err"; rc=$?
     res="$(jq -Rc 'fromjson? | select(.type == "result")' "$rd/step-$n.jsonl" 2>/dev/null | tail -n 1)"

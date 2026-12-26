@@ -16,6 +16,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
+import { addedLines } from "./added.mjs";
 
 const [treeArg, ...rest] = process.argv.slice(2);
 const opt = (name, fallback) => { const i = rest.indexOf(name); return i < 0 ? fallback : rest[i + 1]; };
@@ -26,22 +27,13 @@ const run = (cmd, args, ok = [0]) => {
   try { return execFileSync(cmd, args, { cwd: tree, encoding: "utf8", maxBuffer: 1e9, stdio: ["ignore", "pipe", "pipe"] }); }
   catch (e) { if (ok.includes(e.status)) return e.stdout; throw new Error(`${cmd.split("/").pop()} failed (${e.status}): ${String(e.stderr || e.message).slice(0, 600)}`); }
 };
-const counted = (f) => /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f) && !/(^|\/)(__tests__|__mocks__|tests?|e2e|node_modules|\.next)\//.test(f) && !/\.(test|spec|stories|d)\.\w+$|(^|\/)database\.ts$/.test(f);
-
-/** file -> the line ranges the build added */
-const added = new Map();
-let file = null;
-for (const line of run("git", ["diff", "-U0", "--no-renames", "--diff-filter=AM", `${base}...HEAD`]).split("\n")) {
-  if (line.startsWith("+++ ")) { file = line.slice(6); if (!counted(file)) file = null; else added.set(file, []); }
-  const hunk = file && line.match(/^@@ .* \+(\d+)(?:,(\d+))? @@/);
-  if (hunk && hunk[2] !== "0") added.get(file).push([+hunk[1], +hunk[1] + (hunk[2] ? +hunk[2] : 1) - 1]);
-}
+const added = addedLines(tree, base);
 const touches = (f, from, to = from) => (added.get(relative(tree, resolve(tree, f))) ?? []).some(([a, b]) => a <= to && b >= from);
 const newFile = (f) => { try { run("git", ["cat-file", "-e", `${base}:${f}`]); return false; } catch { return true; } };
 const say = (kind, list) => { for (const x of list) console.error(`${kind}\t${x}`); return list.length; };
+if (!added.size) { console.log("0\t0\t0"); process.exit(0); }
 const tmp = mkdtempSync(join(tmpdir(), "quality."));
 try {
-  if (!added.size) { console.log("0\t0\t0"); process.exit(0); }
   run(bin("jscpd"), ["--silent", "--reporters", "json", "--output", tmp, "--pattern", "**/*.{ts,tsx,js,jsx,mjs,cjs}", "--ignore", "**/node_modules/**,**/.next/**,**/__tests__/**,**/*.test.*,**/*.spec.*,**/e2e/**,**/database.ts", "."]);
   const clones = JSON.parse(readFileSync(join(tmp, "jscpd-report.json"), "utf8")).duplicates;
   const dup = say("duplication", clones.filter((c) => [c.firstFile, c.secondFile].some((s) => touches(s.name, s.start, s.end))).map((c) => `${c.firstFile.name}:${c.firstFile.start}-${c.firstFile.end} = ${c.secondFile.name}:${c.secondFile.start}-${c.secondFile.end}`));

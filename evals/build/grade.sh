@@ -13,8 +13,9 @@
 # first, as in run.sh. If that exits 3, the build's own dependencies or migrations don't work: that
 # is a result, so the checks run as `check.sh <tree> broken` and say which ones are lost. Any other
 # failure is ours. Run again after one: the labels stay, and builds already checked are left alone.
-# --tools <dir> also counts code quality on each build (quality.mjs) into quality.tsv: label,
-# duplication, unused code, complexity. No model is called.
+# --tools <dir> also counts, on each build, the faults its tests don't notice (mutate.mjs) and its
+# code quality (quality.mjs) into quality.tsv: label, weak tests, duplication, unused code,
+# complexity. No model is called.
 # Exit 0 = every build is checked, 1 = one could not be, 2 = usage.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -49,8 +50,8 @@ mkdir -p "$out/blind"; touch "$out/checks.tsv" "$out/quality.tsv"; bad=0
 while IFS='	' read -r label id arm <&4; do
   t="$out/blind/$label"
   if [ ! -d "$t/.git" ]; then
-    { tree_at "$repo" "$(sed -n 's/^BASE=//p' "$cases_dir/$id/case.env" | head -n 1)" "$t" main && mkdir -p "$t/tasks" && cp "$cases_dir/$id/task.md" "$t/tasks/$id.md" \
-      && (cd "$t" && git add -f "tasks/$id.md" && git commit -q --amend --no-edit && git checkout -q -b feature \
+    { case_tree "$repo" "$cases_dir/$id" "$t" \
+      && (cd "$t" && git checkout -q -b feature \
         && { [ ! -s "$out/builds/$id.$arm/patch.diff" ] || git apply --index --whitespace=nowarn "$out/builds/$id.$arm/patch.diff"; } \
         && while IFS= read -r x; do [ -z "$x" ] || git cat-file -e "HEAD:$x" 2>/dev/null || git rm -rqf --ignore-unmatch -- "$x"; done <<< "$traces" \
         && git commit -q --allow-empty -m feature); } || { echo "grade: could not rebuild $label" >&2; rm -rf "${t:?}"; bad=1; continue; }
@@ -58,7 +59,7 @@ while IFS='	' read -r label id arm <&4; do
   if grep -q "^$label	" "$out/checks.tsv" && { [ -z "$tools" ] || grep -q "^$label	" "$out/quality.tsv"; }; then echo "$label: already checked"; continue; fi
   # The hidden checks go into a copy, so the tree a reviewer reads never holds them.
   c="$(mktemp -d "${TMPDIR:-/tmp}/build-check.XXXXXX")" || exit 1
-  cp -R "$t" "$c/repo"; rc=0; broken=""
+  cp -R "$t" "$c/repo"; rc=0; broken=""; w=""
   if [ -n "$app" ]; then "$app" start "$c/repo" "$id" > "$out/blind/$label.log" 2>&1; rc=$?; [ "$rc" != 3 ] || { broken=broken; rc=0; }; fi
   if grep -q "^$label	" "$out/checks.tsv"; then rc=kept
   elif [ "$rc" = 0 ]; then bash "$sealed/$id/check.sh" "$c/repo" $broken > "$c/checks" 2>> "$out/blind/$label.log" < /dev/null || rc=1; fi
@@ -68,7 +69,10 @@ while IFS='	' read -r label id arm <&4; do
     echo "$label: $(awk -F'\t' '$2 == "pass" {p++} END {print p + 0 " of " NR " checks passed"}' "$c/checks")"
   else echo "grade: the checks could not run on $label, see $out/blind/$label.log" >&2; bad=1; fi
   if [ -n "$tools" ] && ! grep -q "^$label	" "$out/quality.tsv"; then
-    if q="$(node "$here/quality.mjs" "$c/repo" --tools "$tools" 2>> "$out/blind/$label.log")"; then printf '%s\t%s\n' "$label" "$q" >> "$out/quality.tsv"
+    # A build whose dependencies don't install has tests that can't run: they notice nothing.
+    [ -z "$broken" ] || [ -d "$c/repo/node_modules" ] || w="--test false"
+    if q="$(node "$here/quality.mjs" "$c/repo" --tools "$tools" 2>> "$out/blind/$label.log")" \
+      && w="$(node "$here/mutate.mjs" "$c/repo" --tools "$tools" $w 2>> "$out/blind/$label.log")"; then printf '%s\t%s\t%s\n' "$label" "${w%%	*}" "$q" >> "$out/quality.tsv"
     else echo "grade: code quality could not be counted on $label, see $out/blind/$label.log" >&2; bad=1; fi
   fi
   [ -z "$app" ] || "$app" stop "$c/repo" "$id" >> "$out/blind/$label.log" 2>&1

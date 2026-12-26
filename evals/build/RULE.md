@@ -20,10 +20,12 @@ other kits, and than Claude Code with no kit?
 ## What is measured
 1. **Hidden checks passed.** Two kinds: the approved stories, tested by us, and the bugs that turned
    up after the feature first shipped. No contestant sees either.
-2. **Proven bugs left behind.** The same review runs on every finished build, by a reviewer who
-   isn't told who built it. A bug counts only with a test that fails on the build. One bug found
-   twice counts once. A failed hidden check isn't counted here again.
-3. **Weak tests.** How many deliberate faults the build's own tests don't notice.
+2. **Proven bugs left behind.** The same review runs on every finished build (`review.sh`): Claude
+   Code's own `/code-review`, with no kit loaded and not told who built it. A bug counts only with a
+   test that fails on the build and passes with a small fix. Bugs that one fix cures count once. A
+   failed hidden check isn't counted here again.
+3. **Weak tests.** Up to 20 deliberate faults are put into the code the build added, one at a time
+   (`mutate.mjs`). The count is the ones its own unit tests don't notice.
 4. **Code quality.** Duplicated blocks (jscpd), unused files and exports (knip) and functions over a
    complexity of 20 (eslint), in the lines the build added, tests left out. Each limit is the tool's
    own default (`quality.mjs`).
@@ -49,4 +51,4 @@ applies this and nothing else.
 - senna's bug search was tuned on reviews of the later fixes to three of the five features. senna
   holds no mention of those bugs, but that overlap is reported with the result.
 - The features come from one app, in one language.
-- The reviewer is a model. That is why a bug needs a failing test.
+- The reviewer is a model. That is why a bug needs a failing test and a fix that cures it.

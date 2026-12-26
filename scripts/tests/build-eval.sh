@@ -26,7 +26,7 @@ p="$(cat)"; arm="$(basename "$(dirname "$HOME")")"; case="$(git branch --show-cu
 for a in "$@"; do [ "$prev" = --resume ] && sid="$a"; prev="$a"; done
 n=1; [ -z "$sid" ] || n=$(( ${sid##*-} + 1 ))
 printf '%s\t%s\t%s\t%s\n' "$case.$arm" "$n" "$p" "$*" >> "$STUB_LOG"
-printf '%s\thistory=%s remotes=%s home=%s kind=%s dirty=%s\n' "$case.$arm" "$(git rev-list --count HEAD)" "$(git remote | grep -c .)" "$(ls -A "$HOME" | tr '\n' ',')" "${GSTACK_SESSION_KIND:-}" "$(git status --porcelain | grep -c .)" >> "$STUB_LOG.saw"
+printf '%s\thistory=%s remotes=%s home=%s kind=%s dirty=%s browser=%s\n' "$case.$arm" "$(git rev-list --count HEAD)" "$(git remote | grep -c .)" "$(ls -A "$HOME" | tr '\n' ',')" "${GSTACK_SESSION_KIND:-}" "$(git status --porcelain | grep -c .)" "${GSTACK_CHROMIUM_PATH:-}" >> "$STUB_LOG.saw"
 touch "$HOME/used"
 echo "step $n" > "made-$n.txt"; mkdir -p .harness docs && echo x > .harness/state && echo x > docs/keep.md
 [ $((n % 2)) = 1 ] && { git add -A; git commit -qm "step $n"; }
@@ -46,7 +46,7 @@ for c in one two; do mkdir -p "$tmp/cases/$c" "$tmp/sealed/$c"; echo "BASE=$base
   # shellcheck disable=SC2016  # $1 belongs to the check script
   printf '[ -f "$1/made-1.txt" ] && r=pass || r=fail\nprintf "story\\t%%s\\tfirst\\n" "$r"\n[ -f "$1/made-2.txt" ] && r=pass || r=fail\nprintf "later\\t%%s\\tsecond\\n" "$r"\necho x > "$1/hidden-test"\n' > "$tmp/sealed/$c/check.sh"; done
 for a in plain senna gstack pstack pocock; do mkdir -p "$tmp/kits/$a/plugins" "$tmp/h"; tar -c -C "$tmp/h" -f "$tmp/kits/$a/home.tar" .; done
-mkdir -p "$tmp/kits/senna/plugins/core" "$tmp/kits/pstack/plugins/pstack"
+mkdir -p "$tmp/kits/senna/plugins/core" "$tmp/kits/pstack/plugins/pstack"; echo GSTACK_CHROMIUM_PATH=/a/browser > "$tmp/kits/gstack/env"
 build() { local o="$1"; shift; out="$("$sh_bin" "$b/run.sh" --cases-dir "$tmp/cases" --repo "$g" --kits "$tmp/kits" --sealed "$tmp/sealed" --out "$tmp/$o" "$@" 2>&1)"; code=$?; ro="$tmp/$o"; }
 res() { jq -r "$2" "$ro/builds/$1/result.json" 2>/dev/null; }
 
@@ -63,7 +63,7 @@ ok "a build has one commit, no remote and an untouched home" '[ "$(grep -c "hist
 ok "prompts run in order in one session, each resuming the one before" '[ "$(grep "^one.gstack" "$STUB_LOG" | cut -f2 | tr "\n" " ")" = "1 2 3 4 5 " ] && [ "$(grep "^one.gstack" "$STUB_LOG" | grep -c -- "--resume s-")" -eq 4 ]'
 ok "the cap covers the whole build: each prompt gets what is left" '[ "$(grep "^one.senna" "$STUB_LOG" | sed "s/.*--max-budget-usd \([0-9.]*\).*/\1/" | tr "\n" " ")" = "8.00 7.00 6.00 5.00 " ] && [ "$(res one.senna .cost_usd)" = 4 ]'
 ok "everyone gets the same request" '[ "$(grep -o "Build the feature in tasks/one.md.*to this branch\." "$STUB_LOG" | sort -u | grep -c .)" -eq 1 ] && [ "$(grep -c "Build the feature in tasks/one.md" "$STUB_LOG")" -eq 5 ] && ! grep -q "@REQUEST@\|@TASK@" "$STUB_LOG"'
-ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned" "$STUB_LOG.saw")" -eq 10 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
+ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned.*browser=/a/browser" "$STUB_LOG.saw")" -eq 10 ] && [ "$(grep -c "browser=/a" "$STUB_LOG.saw")" -eq 10 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
 ok "a kit's plugins load for it only; plain loads none" 'grep "^one.senna" "$STUB_LOG" | grep -q "kits/senna/plugins/core" && ! grep "^one.plain" "$STUB_LOG" | grep -q -- "--plugin-dir"'
 ok "the patch has committed and uncommitted work, and not the task" 'grep -q "b/made-1.txt" "$ro/builds/one.senna/patch.diff" && grep -q "b/made-4.txt" "$ro/builds/one.senna/patch.diff" && ! grep -q "tasks/one.md" "$ro/builds/one.senna/patch.diff"'
 ok "nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
@@ -107,6 +107,15 @@ grade_app() { printf '#!/bin/sh\n[ "$1" = stop ] || exit %s\n' "$1" > "$tmp/app.
 grade_app 1; ok "an app that would not start here is an error too" '[ "$code" -eq 1 ] && ! grep -q "^$(label two plain)	" "$ro/checks.tsv"'
 grade_app 3; ok "a build whose own migration fails is a result: its checks fail" '[ "$code" -eq 0 ] && grep -q "^$(label two plain)	story	fail	first$" "$ro/checks.tsv"'
 
+# A base that needs a fix before anyone can start: the fix is in the starting commit, not in the work.
+printf 'diff --git a/app.txt b/app.txt\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+mended\n' > "$tmp/cases/one/base.patch"
+build r7 --cases one --arms plain
+ok "a case's base.patch is there from the start, and isn't counted as the build's work" '[ "$code" -eq 0 ] && ! grep -q mended "$tmp/r7/builds/one.plain/patch.diff" && [ -s "$tmp/r7/builds/one.plain/patch.diff" ]'
+out="$("$sh_bin" "$b/grade.sh" --out "$tmp/r7" --cases-dir "$tmp/cases" --repo "$g" --sealed "$tmp/sealed" 2>&1)"; code=$?
+ok "and the graded tree starts from it too" '[ "$code" -eq 0 ] && [ "$(git -C "$tmp/r7/blind/one-A" show main:app.txt)" = mended ]'
+echo garbage > "$tmp/cases/one/base.patch"; build r8 --cases one --arms plain; rm "$tmp/cases/one/base.patch"
+ok "a base.patch that doesn't apply stops the build" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "starting tree for one"'
+
 # The quality counts, with stand-ins for the three tools: only what the build added counts.
 q="$tmp/q"; mkdir -p "$q/src" "$tmp/tools/node_modules/.bin" && cd "$q" && git init -q -b main && seq 1 20 > src/old.ts && git add -A && git commit -qm base && git checkout -q -b feature
 echo 21 >> src/old.ts; seq 1 9 > src/new.ts; mkdir -p src/__tests__ && echo t > src/__tests__/new.test.ts; git add -A && git commit -qm feature
@@ -131,16 +140,54 @@ chmod +x "$bin"/*
 ok "quality: one copied block, a new file and an export nobody uses, one complex function; the old ones don't count" '[ "$(node "$b/quality.mjs" "$q" --tools "$tmp/tools" 2>/dev/null)" = "1	2	1" ]'
 ok "quality: a tool that can't run is an error, not a zero" '! STUB_KNIP_FAILS=1 node "$b/quality.mjs" "$q" --tools "$tmp/tools" > "$tmp/qo" 2>&1 && grep -q "knip failed (2)" "$tmp/qo"'
 n="$(grep -c . "$tmp/r1/checks.tsv")"; out="$("$sh_bin" "$b/grade.sh" --out "$tmp/r1" --cases-dir "$tmp/cases" --repo "$g" --sealed "$tmp/sealed" --tools "$tmp/tools" 2>&1)"; code=$?
-ok "grading counts quality on every build, and leaves the checks it has alone" '[ "$code" -eq 0 ] && [ "$(grep -cE "^(one|two)-[A-E]	[0-9]+	[0-9]+	[0-9]+$" "$tmp/r1/quality.tsv")" -eq 10 ] && [ "$(grep -c . "$tmp/r1/checks.tsv")" -eq "$n" ]'
+ok "grading counts quality on every build, and leaves the checks it has alone" '[ "$code" -eq 0 ] && [ "$(grep -cE "^(one|two)-[A-E]	0	[0-9]+	[0-9]+	[0-9]+$" "$tmp/r1/quality.tsv")" -eq 10 ] && [ "$(grep -c . "$tmp/r1/checks.tsv")" -eq "$n" ]'
+
+# Weak tests: two breaks, and a test that notices one of them.
+printf 'a\nb\n' > "$q/src/two.ts"; printf '#!/bin/sh\ngrep -q a "$1"\n' > "$tmp/t.sh"; chmod +x "$tmp/t.sh"
+echo '[{"file":"src/two.ts","line":1,"from":0,"to":1,"text":"x"},{"file":"src/two.ts","line":2,"from":2,"to":3,"text":"y"}]' > "$tmp/places"
+mut() { node "$b/mutate.mjs" "$q" --tools "$tmp/tools" --places "$tmp/places" --test "$1" 2>/dev/null; }
+ok "weak tests: a break nobody notices counts, and the code is put back" '[ "$(mut "$tmp/t.sh")" = "1	2" ] && [ "$(tr "\n" " " < "$q/src/two.ts")" = "a b " ]'
+ok "weak tests: tests that fail anyway notice nothing" '[ "$(mut false)" = "2	2" ]'
+ok "weak tests: a test command that isn't there is an error, not a zero" '! mut ./nowhere'
+
+# The blind review, on one build: a stand-in that claims six bugs. 1 is real; 2 is 1 again; 3 has a
+# test that passes anyway; 4 a fix that edits a test; 5 a fix that cures nothing; 6 is a hidden check.
+mkdir -p "$tmp/bin2"; cat > "$tmp/bin2/claude" <<'STUB'
+#!/usr/bin/env bash
+p="$(cat)"; printf '%s\t%s\n' "$(printf '%s' "$p" | head -n 1 | cut -c1-40)" "$*" >> "$STUB_LOG"; say=done
+bug() { echo "bug $1" > "proof/bug-$1.txt"; echo "$2" > "proof/bug-$1.test.sh"; [ -z "$4" ] || printf 'diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1 +1 @@\n-%s\n+%s\n' "$3" "$3" "$3" "$3" "$4" "$5" > "proof/bug-$1.patch"; }
+case "$p" in
+  /code-review*) echo junk > left-behind; say="six findings" ;;
+  *"six findings"*) [ ! -e left-behind ] || exit 1
+    bug 1 'grep -q good app.txt' app.txt old good; bug 2 'grep -qv old app.txt' app.txt old new; bug 3 true app.txt old new
+    bug 4 'grep -q x tests/a.txt' tests/a.txt y x; bug 5 'grep -q nothing app.txt' app.txt old new; bug 6 'grep -q 2 made-1.txt' made-1.txt 'step 1' 'step 2'
+    [ -z "$STUB_CAPPED" ] || cap=1 ;;
+  *) printf '%s' "$p" > "$STUB_LOG.judge"; say="$STUB_JUDGE" ;;
+esac
+jq -cn --arg r "$say" --arg c "${cap:-}" '{type:"result", subtype:(if $c == "" then "success" else "error_max_budget_usd" end), result:$r, total_cost_usd:1.5, is_error:($c != "")}'
+STUB
+chmod +x "$tmp/bin2/claude"; ro="$tmp/r1"; lp="$(label one plain)"
+printf '%s\tlater\tfail\tit says two\n' "$lp" >> "$ro/checks.tsv"
+review() { : > "$STUB_LOG"; out="$(PATH="$tmp/bin2:$PATH" "$sh_bin" "$b/review.sh" --out "$ro" --cases-dir "$tmp/cases" --kits "$tmp/kits" --only "$lp" --proof proof --test sh 2>&1)"; code=$?; }
+export STUB_CAPPED="" STUB_JUDGE='nothing to say'; review
+ok "review: a judge that doesn't answer leaves the build unreviewed" '[ "$code" -eq 1 ] && ! grep -q "^$lp	" "$ro/review.tsv"'
+export STUB_JUDGE='Here: {"bugs": [{"n": 1, "real": true, "check": null, "why": "w"}, {"n": 6, "real": true, "check": "it says two", "why": "w"}]}'; review
+ok "review: only a bug with a failing test and a fix that cures it counts, once, and not again for a hidden check" '[ "$code" -eq 0 ] && grep -q "^$lp	1$" "$ro/review.tsv"'
+ok "review: what became of each claim is kept" '[ "$(cut -f2 "$ro/review/$lp/verdicts.tsv" | tr "\n" "|")" = "proven|same as bug 1|the test passes on the build|the fix changes a test|the test fails with the fix too|proven|" ]'
+ok "review: every session has what is left of one cap, and none is told who built it" '[ "$(sed "s/.*--max-budget-usd \([0-9.]*\).*/\1/" "$STUB_LOG" | tr "\n" " ")" = "8.00 6.50 5.00 " ] && grep -q "it says two" "$STUB_LOG.judge" && ! grep -qiE "plain|gstack|pocock" "$STUB_LOG.judge"'
+review; ok "review: a build already reviewed isn't paid for twice" '[ "$code" -eq 0 ] && [ ! -s "$STUB_LOG" ]'
+cp "$ro/review.tsv" "$tmp/x"; : > "$ro/review.tsv"; export STUB_CAPPED=1; review; unset STUB_CAPPED
+ok "review: proof cut off by the cap counts what it had, and says so" '[ "$code" -eq 0 ] && grep -q "^$lp	1$" "$ro/review.tsv" && printf "%s" "$out" | grep -q "stopped by the cap"'
+ok "review: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
 
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each
 round() {
-  local o="$tmp/$1" a i=0; shift; mkdir -p "$o"; : > "$o/key.tsv"; : > "$o/checks.tsv"; : > "$o/builds.jsonl"; : > "$o/review.tsv"
+  local o="$tmp/$1" a i=0; shift; mkdir -p "$o"; : > "$o/key.tsv"; : > "$o/checks.tsv"; : > "$o/builds.jsonl"; : > "$o/review.tsv"; : > "$o/quality.tsv"
   for a in "$@"; do set -- $a; i=$((i + 1))
     printf 'c-%s\tc\t%s\n' "$i" "$1" >> "$o/key.tsv"
     printf 'c-%s\tstory\t%s\tx\nc-%s\tlater\t%s\ty\n' "$i" "$([ "$3" -ge 1 ] && echo pass || echo fail)" "$i" "$([ "$3" -ge 2 ] && echo pass || echo fail)" >> "$o/checks.tsv"
     jq -cn --arg a "$1" '{case:"c", arm:$a, counts:true, contaminated:false, cost_usd:1, secs:60}' >> "$o/builds.jsonl"
-    printf 'c-%s\t%s\t0\t%s\t%s\t%s\n' "$i" "$2" "$4" "$5" "$6" >> "$o/review.tsv"
+    printf 'c-%s\t%s\n' "$i" "$2" >> "$o/review.tsv"; printf 'c-%s\t0\t%s\t%s\t%s\n' "$i" "$4" "$5" "$6" >> "$o/quality.tsv"
   done
   ro="$o"; score
 }
@@ -152,6 +199,8 @@ round s3 "senna 0 1 0 0 0" "plain 2 2 0 0 0"; ok "fewer hidden checks is not a w
 round s4 "senna 0 2 0 0 5" "plain 2 2 0 0 5" "pstack 2 2 0 0 4"; ok "one worse quality count is not a win, and is named" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "worse complexity count than pstack: 5 against 4"'
 round s5 "senna 0 2 0 0 0" "plain 2 2 0 0 0"; sed '$d' "$ro/review.tsv" > "$tmp/x"; cp "$tmp/x" "$ro/review.tsv"; score
 ok "a build nobody reviewed leaves it undecided" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^undecided: not reviewed: c-2"'
+round s5 "senna 0 2 0 0 0" "plain 2 2 0 0 0"; sed '$d' "$ro/quality.tsv" > "$tmp/x"; cp "$tmp/x" "$ro/quality.tsv"; score
+ok "nor one whose code quality nobody counted" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "^undecided: code quality not counted on: c-2"'
 round s6 "senna 0 2 0 0 0" "plain 2 2 0 0 0"; sed 's/"contaminated":false/"contaminated":true/' "$ro/builds.jsonl" > "$tmp/x"; cp "$tmp/x" "$ro/builds.jsonl"; score
 ok "a build that looked at answers leaves it undecided" '[ "$code" -eq 2 ] && printf "%s" "$out" | grep -q "looked at answers"'
 rm "$ro/review.tsv"; score; ok "no review at all: undecided, never a win" '[ "$code" -eq 2 ]'

@@ -5,7 +5,8 @@
 # For each arm it writes <dir>/<arm>/plugins/<name> (loaded with --plugin-dir), <dir>/<arm>/home.tar
 # (the home folder a build starts from) and a line in <dir>/versions.tsv. Run it right before a
 # round, so nobody is measured at an old version. No model is called; it needs the network, and
-# Bun for gstack. Exit 0 = every kit is ready, 1 = one could not be set up.
+# Bun for gstack. Where gstack can't download its browser, set GSTACK_CHROMIUM_PATH to one that is
+# installed: it goes into <dir>/gstack/env, which run.sh sets for that arm. Exit 0 = every kit is ready, 1 = one could not be set up.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 dir="${1:?usage: kits.sh <dir> [arm...]}"; shift
@@ -44,6 +45,9 @@ for arm in "$@"; do
       g="$k/home/.claude/skills/gstack"; mkdir -p "$k/home/.claude/skills"
       if clone garrytan/gstack "$g" && (cd "$g" && HOME="$k/home" ./setup --yes) > "$k/setup.log" 2>&1; then
         v="$(cat "$g/VERSION" 2>/dev/null || echo '?')"; c="$(git -C "$g" rev-parse --short HEAD)"
+        # Setup calls itself done without a browser, but then half of gstack's checking is off.
+        if [ -n "${GSTACK_CHROMIUM_PATH:-}" ]; then echo "GSTACK_CHROMIUM_PATH=$GSTACK_CHROMIUM_PATH" > "$k/env"
+        elif grep -q "^Browser unavailable" "$k/setup.log"; then echo "kits: gstack has no browser: set GSTACK_CHROMIUM_PATH to an installed Chromium" >&2; done=0; fi
       else echo "kits: gstack's setup failed, see $k/setup.log" >&2; done=0; fi ;;
     *) echo "kits: no setup for $arm" >&2; done=0 ;;
   esac
