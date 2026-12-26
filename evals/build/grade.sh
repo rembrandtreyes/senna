@@ -9,8 +9,11 @@
 # kind, pass|fail, name). A case's hidden checks are <sealed>/<id>/check.sh, run as
 # `check.sh <tree>` in a copy of the tree. It prints one line per check, "<kind><TAB>pass|fail<TAB><name>",
 # where kind is `story` (an approved story) or `later` (a bug that turned up after the feature first
-# shipped), and exits 0 when it could run them all, whatever they say. Run again after a failure: the labels
-# stay, and builds already checked are left alone. No model is called.
+# shipped), and exits 0 when it could run them all, whatever they say. --app <script> gets the app ready
+# first, as in run.sh. If that exits 3, the build's own dependencies or migrations don't work: that
+# is a result, so the checks run as `check.sh <tree> broken` and say which ones are lost. Any other
+# failure is ours. Run again after one: the labels stay, and builds already checked are left alone.
+# No model is called.
 # Exit 0 = every build is checked, 1 = one could not be, 2 = usage.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -53,9 +56,9 @@ while IFS='	' read -r label id arm <&4; do
   if grep -q "^$label	" "$out/checks.tsv"; then echo "$label: already checked"; continue; fi
   # The hidden checks go into a copy, so the tree a reviewer reads never holds them.
   c="$(mktemp -d "${TMPDIR:-/tmp}/build-check.XXXXXX")" || exit 1
-  cp -R "$t" "$c/repo"; rc=0
-  [ -z "$app" ] || "$app" start "$c/repo" "$id" > "$out/blind/$label.log" 2>&1 || rc=1
-  if [ "$rc" = 0 ]; then bash "$sealed/$id/check.sh" "$c/repo" > "$c/checks" 2>> "$out/blind/$label.log" < /dev/null || rc=1; fi
+  cp -R "$t" "$c/repo"; rc=0; broken=""
+  if [ -n "$app" ]; then "$app" start "$c/repo" "$id" > "$out/blind/$label.log" 2>&1; rc=$?; [ "$rc" != 3 ] || { broken=broken; rc=0; }; fi
+  if [ "$rc" = 0 ]; then bash "$sealed/$id/check.sh" "$c/repo" $broken > "$c/checks" 2>> "$out/blind/$label.log" < /dev/null || rc=1; fi
   if [ "$rc" = 0 ] && awk -F'\t' '!($1 ~ /^(story|later)$/ && $2 ~ /^(pass|fail)$/ && $3 != "") {exit 1} END {if (!NR) exit 1}' "$c/checks"; then
     sed "s/^/$label	/" "$c/checks" >> "$out/checks.tsv"
     echo "$label: $(awk -F'\t' '$2 == "pass" {p++} END {print p + 0 " of " NR " checks passed"}' "$c/checks")"

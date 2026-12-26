@@ -102,6 +102,10 @@ cp "$ro/key.tsv" "$tmp/key1"; grade
 ok "grading again keeps the labels and checks nothing twice" '[ "$code" -eq 0 ] && cmp -s "$ro/key.tsv" "$tmp/key1" && [ "$(grep -c . "$ro/checks.tsv")" -eq 20 ]'
 sed "/^$(label two plain)	/d" "$ro/checks.tsv" > "$tmp/c" && cp "$tmp/c" "$ro/checks.tsv"; echo 'exit 3' > "$tmp/sealed/two/check.sh"; grade
 ok "checks that could not run are an error, not a zero" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "could not run on $(label two plain)"'
+printf 'printf "story\\t%%s\\tfirst\\n" "$([ "$2" = broken ] && echo fail || echo pass)"\n' > "$tmp/sealed/two/check.sh"
+grade_app() { printf '#!/bin/sh\n[ "$1" = stop ] || exit %s\n' "$1" > "$tmp/app.sh"; out="$("$sh_bin" "$b/grade.sh" --out "$tmp/r1" --cases-dir "$tmp/cases" --repo "$g" --sealed "$tmp/sealed" --app "$tmp/app.sh" 2>&1)"; code=$?; }
+grade_app 1; ok "an app that would not start here is an error too" '[ "$code" -eq 1 ] && ! grep -q "^$(label two plain)	" "$ro/checks.tsv"'
+grade_app 3; ok "a build whose own migration fails is a result: its checks fail" '[ "$code" -eq 0 ] && grep -q "^$(label two plain)	story	fail	first$" "$ro/checks.tsv"'
 
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each
 round() {
