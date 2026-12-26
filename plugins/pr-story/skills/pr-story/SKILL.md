@@ -38,12 +38,24 @@ and decision folder that exist. Use its output instead of recomputing any of tha
 - the fix commits pr-facts lists (`git show --stat <sha>`). A past bug in the same spot is a
   question worth asking.
 
-For a GitHub PR that isn't checked out: `gh pr view <n> --json baseRefName,headRefName,headRefOid`
-(not the title, body, or commits yet; see 3b), then `git fetch origin <baseRefName> pull/<n>/head`
-(this refreshes the base too and leaves the working tree alone). Pass
-`origin/<baseRefName> <headRefOid> <headRefName>` to pr-facts, and the first two to `git diff`.
+For a GitHub PR that isn't checked out: `gh api repos/{owner}/{repo}/pulls/<n> --jq '{baseRefName:
+.base.ref, baseRefOid: .base.sha, headRefName: .head.ref, headRefOid: .head.sha, merged,
+mergeCommit: .merge_commit_sha}'` (not the title, body, or commits yet; see 3b), then
+`git fetch origin <baseRefName> pull/<n>/head` (this refreshes the base too and leaves the working
+tree alone). Pass `origin/<baseRefName> <headRefOid> <headRefName>` to pr-facts, and diff
+`<headRefOid>` against the merge-base it prints.
 Don't run a PR's code or tests when its author can't push to the repo, unless the user says so,
 and then only in a scratch worktree.
+
+A PR that is `merged`, checked out or not: `origin/<baseRefName>` holds its commits, so against that
+there is no change left. Take the base from before the merge: `git fetch origin <mergeCommit>
+pull/<n>/head` instead (the base branch may be gone), and pass `<mergeCommit>~1` to pr-facts in
+place of `origin/<baseRefName>`. With no `<mergeCommit>`, or one that is the head itself, fetch and
+pass `<baseRefOid>`. Say in the story's first line that the PR is merged.
+
+When pr-facts prints `nothing committed` or `no net change`, there is no story: stop, and say so
+and why. A branch that is already merged is one reason: ask for its PR number. Never report it as a
+change with nothing to find.
 
 ## 2. Pick the questions
 Read `references/checklists/core.md`, plus the file for each other checklist pr-facts names.
