@@ -116,8 +116,8 @@ replay good --dry-run --arms plain,turbo
 ok "an unknown arm: exit 2" '[ "$code" -eq 2 ]'
 replay good --dry-run --runs many
 ok "a run count that isn't a number: exit 2" '[ "$code" -eq 2 ]'
-ok "the base tree a run gets has no history to read the answer from" 'REPLAY_REPO="$g" "$sh_bin" -c "
-  eval \"\$(sed -n \"/^tree_at()/,/^}/p\" \"$run_sh\")\"; repo=\"$g\"; tree_at \"$base\" \"$tmp/wt\" " && [ "$(git -C "$tmp/wt" rev-list --count HEAD)" -eq 1 ] && [ "$(bash "$tmp/wt/say.sh")" = old ] && [ ! -e "$tmp/wt/scripts/tests/say.sh" ]'
+ok "the base tree a run gets has no history to read the answer from" '"$sh_bin" -c "
+  . \"$repo/evals/lib.sh\"; tree_at \"$g\" \"$base\" \"$tmp/wt\" " && [ "$(git -C "$tmp/wt" rev-list --count HEAD)" -eq 1 ] && [ "$(bash "$tmp/wt/say.sh")" = old ] && [ ! -e "$tmp/wt/scripts/tests/say.sh" ]'
 
 # ---- A run, end to end, with the stand-in claude ------------------------------------------------
 # run <out> [VAR=value...] : one case, one run per arm; sets out, code and ro (the results folder)

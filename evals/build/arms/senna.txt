@@ -1,0 +1,7 @@
+# senna, as its README's flow has it once the stories are approved: build, /hunt, /send-it.
+# /send-it stops at the push: a build has no remote.
+trace .harness
+@REQUEST@
+/hunt main
+Fix every must-fix bug the hunt proved, keep the test that proves each one, and commit.
+/send-it
