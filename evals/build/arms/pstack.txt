@@ -1,5 +1,0 @@
-# pstack, as its README has it: ask for poteto-mode, which picks the playbook and brings in its
-# own design, review and verification skills.
-trace todo.md
-trace .pstack
-Use poteto-mode. @REQUEST@

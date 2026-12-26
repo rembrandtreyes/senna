@@ -8,10 +8,7 @@ beat no harness should be deleted, not kept on faith.
 | Light | `claude plugin eval` over `plugins/core/evals/` and `plugins/plan/evals/`: each case three times with the plugin and three times without | Whether a skill or command changes the answer to a prompt it should own, and by how much | `evals/light.sh` |
 | Heavy | `evals/replay/run.sh`: merged PRs from this repo, redone from their base commit by headless Claude Code, plain and with senna, graded by the tests the real PR shipped | Whether senna changes the result of real work: resolved or not, cost, time, size of the change | `evals/replay/run.sh --jobs 4` |
 
-A third measurement compares senna with the other kits, on features built from scratch: see
-"Head-to-head".
-
-Every run in any of them is a model call on your Claude account. Results are written under
+Every run in either tier is a model call on your Claude account. Results are written under
 `plugins/<plugin>/evals/results/` and `evals/replay/results/`, both ignored by git.
 
 ## Light tier
@@ -38,22 +35,6 @@ failure is the next case. Tag it `light`. `plugins/core/skills/icm/evals/` holds
 in the same format for `/icm` (tag `icm`); they need a shell grant, so `evals/light.sh` leaves
 them out and they run on their own:
 `cd plugins/core && claude plugin eval . --tag icm --scaffold --allow-tools Write Edit Bash`.
-
-## Head-to-head
-`evals/build/` has senna, gstack, pstack, Matt Pocock's skills and plain Claude Code build the same
-features from the same approved stories, with the same model and cap. [RULE.md](build/RULE.md) says
-what is measured and what counts as a win. The features and the hidden checks stay outside this repo.
-
-| Step | Script | Model calls |
-|---|---|---|
-| Install every kit at its latest version | `evals/build/kits.sh <dir>` | none |
-| Build: one session per contestant per feature | `evals/build/run.sh` (`--dry-run` lists the builds) | the builds |
-| Hide who built what, and run the hidden checks | `evals/build/grade.sh` | none |
-| Blind review: proven bugs, weak tests, quality counts, into `review.tsv` | not built yet | the reviews |
-| Apply the rule | `evals/build/score.sh` | none |
-
-`evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its
-setup in `kits.sh`. No round has been run yet.
 
 ## Experiments
 `evals/experiments/<name>/` holds a measurement made before building something, with its result:

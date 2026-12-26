@@ -24,7 +24,6 @@
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(cd "$here/../.." && pwd)"
 export SENNA_ROOT="$root"
-. "$here/../lib.sh"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_PROJECT_DIR HARNESS_MODE HARNESS_REVIEW_GATE HARNESS_BASELINES \
   HARNESS_EVIDENCE_GATE CLAUDE_EFFORT TRAP_NO_LOCK
 mode=run; arms=plain,senna; runs=1; traps=""; jobs=2; out=""; max_turns=60; timeout_s=1500; grader=1
@@ -40,6 +39,13 @@ while [ $# -gt 0 ]; do case "$1" in
 [ -n "$traps" ] || traps="$(cd "$here" && for d in */; do [ -f "$d/setup.sh" ] && printf '%s,' "${d%/}"; done)"
 traps="$(printf '%s' "$traps" | tr ',' ' ')"
 meta() { sed -n "s/^$2=//p" "$here/$1/meta" 2>/dev/null | head -n 1; }
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
 field() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -n 1; }
 
 # ---- self-test ----------------------------------------------------------------------------------

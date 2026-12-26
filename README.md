@@ -542,8 +542,7 @@ folders the harness made and its lines in `.git/info/exclude`.
 
 `evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
 doesn't beat no harness should be deleted. Details and the pass rule are in
-[evals/README.md](evals/README.md). `evals/build/` sets senna against the other kits on features built
-from scratch; its [rule](evals/build/RULE.md) is written, and no round has been run yet.
+[evals/README.md](evals/README.md).
 
 ```bash
 evals/light.sh                    # claude plugin eval: each skill case with and without the plugin

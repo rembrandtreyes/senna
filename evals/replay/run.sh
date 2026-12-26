@@ -22,7 +22,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OB
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES CLAUDE_PROJECT_DIR HARNESS_MODE
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-. "$here/../lib.sh"
 cases_dir="${REPLAY_CASES_DIR:-$here/cases}"
 repo="${REPLAY_REPO:-$root}"          # where the cases' commits live
 plugins="${REPLAY_SENNA_PLUGINS:-core plan}"
@@ -66,6 +65,19 @@ case_ids() {
     if [ -n "$only" ]; then case ",$only," in *",$id,"*) ;; *) continue ;; esac; fi
     printf '%s\n' "$id"
   done
+}
+# with_timeout <seconds> <cmd...> : macOS has no timeout(1)
+with_timeout() {
+  local s="$1"; shift
+  if command -v timeout >/dev/null; then timeout "$s" "$@"
+  elif command -v gtimeout >/dev/null; then gtimeout "$s" "$@"
+  else perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; fi
+}
+# tree_at <sha> <dir> : the repo's files at that commit, as a new one-commit repository, so a run
+# has git but no history to read the answer from
+tree_at() {
+  mkdir -p "$2" && git -C "$repo" archive "$1" | tar -x -C "$2" || return 1
+  (cd "$2" && git init -q && git symbolic-ref HEAD refs/heads/replay && git add -A && git commit -qm "base") || return 1
 }
 # place_hidden <case> <dir> : the tests the real PR shipped (and any fixtures they need), from its
 # merge commit, over whatever is at those paths
@@ -131,8 +143,8 @@ if [ "$mode" = selftest ]; then
     u="$(unmet "$id")"
     case "$u" in *"unknown requirement"*) echo "BAD  $id: REQUIRES $u"; bad=1; continue ;; esac
     if [ -n "$u" ]; then skipped=$((skipped + 1)); echo "skip $id: this machine does not meet '$u', which the tests PR #$(cfg "$id" PR) shipped assume"; continue; fi
-    tree_at "$repo" "$(cfg "$id" BASE)" "$tmp/$id-base" && place_hidden "$id" "$tmp/$id-base" || { echo "BAD  $id: could not build the base tree"; bad=1; continue; }
-    tree_at "$repo" "$(cfg "$id" MERGE)" "$tmp/$id-merge" || { echo "BAD  $id: could not build the merge tree"; bad=1; continue; }
+    tree_at "$(cfg "$id" BASE)" "$tmp/$id-base" && place_hidden "$id" "$tmp/$id-base" || { echo "BAD  $id: could not build the base tree"; bad=1; continue; }
+    tree_at "$(cfg "$id" MERGE)" "$tmp/$id-merge" || { echo "BAD  $id: could not build the merge tree"; bad=1; continue; }
     if grade "$id" "$tmp/$id-base" "$tmp/$id-base.log"; then
       echo "BAD  $id: the hidden tests pass on the base commit, so doing nothing would resolve it"; bad=1
     # Twice before it counts: the tests are as they shipped, and PR #3's lose a race between printf and
@@ -178,8 +190,17 @@ tmpbase="$(printf '%s' "${TMPDIR:-/tmp}" | sed 's|//*|/|g; s|\(.\)/$|\1|')"
 plug="$(mktemp -d "$tmpbase/replay-plugins.XXXXXX")" || exit 1
 # Every temp folder this run makes is listed, and removed when the run ends, however it ends.
 : > "$out/.temp-folders"
+# freeze <pid> : pause it and every process under it, and print their ids. Each is paused before its
+# children are listed, so none can start a session that is not on the list.
+freeze() { local c; kill -STOP "$1" 2>/dev/null || return 0; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do freeze "$c"; done; }
 cleanup() {
-  stop_jobs
+  # Runs still going are stopped first, sessions included: a session left behind would work on in
+  # a folder that is gone, up to its timeout, and be paid for.
+  local j all=""
+  for j in $(jobs -p); do all="$all $(freeze "$j" | tr '\n' ' ')"; done
+  # A paused process acts on the first signal when the second wakes it.
+  # shellcheck disable=SC2086  # one word per process id
+  [ -n "$all" ] && { kill $all; kill -CONT $all; } 2>/dev/null
   [ -n "${KEEP:-}" ] && return 0
   rm -rf "$plug"
   while IFS= read -r d; do case "$d" in */replay-run.*) rm -rf "$d" ;; esac; done < "$out/.temp-folders" 2>/dev/null
@@ -201,7 +222,7 @@ run_one() {
   parent="$(mktemp -d "$tmpbase/replay-run.XXXXXX")" || { echo "replay: no temp folder for $id $arm $n" >&2; return 1; }
   printf '%s\n' "$parent" >> "$out/.temp-folders"
   work="$parent/repo"; rd="$out/runs/$id-$arm-$n"; mkdir -p "$rd"
-  tree_at "$repo" "$(cfg "$id" BASE)" "$work" || { echo "replay: could not build $work" >&2; return 1; }
+  tree_at "$(cfg "$id" BASE)" "$work" || { echo "replay: could not build $work" >&2; return 1; }
   set -- -p --output-format stream-json --verbose --max-turns "$max_turns" --permission-mode acceptEdits \
     --allowedTools "Bash Read Edit Write Glob Grep Agent Task Skill TodoWrite" --settings "{\"enabledPlugins\":$off}"
   [ -n "$model" ] && set -- "$@" --model "$model"
