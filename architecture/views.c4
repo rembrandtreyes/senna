@@ -103,7 +103,7 @@ views {
   }
 
   dynamic view planningPipeline {
-    title 'Planning: route to PRD to spec to review to sign-off'
+    title 'Planning: route to PRD to spec to review to sign-off to test spec'
     developer -> claudeCode 'new feature request'
     claudeCode -> harness.plan.route 'classify'
     harness.plan.route -> harness.plan.prd 'feature (after user confirms)'
@@ -129,6 +129,10 @@ views {
     claudeCode -> harness.plan.feedback '/debrief'
     harness.plan.feedback -> claudeAi 'read feedback, write statuses'
     harness.plan.feedback -> project.specs 'feedback.md, sign-off'
+    harness.plan.feedback -> harness.plan.testSpec 'next'
+    harness.plan.testSpec -> harness.plan.testSpecCritic 'gate'
+    harness.plan.testSpec -> project.specs 'tests.md, user approves the stories'
+    harness.plan.testSpec -> harness.core.breakdown 'approved'
   }
 
   dynamic view releaseHarness {

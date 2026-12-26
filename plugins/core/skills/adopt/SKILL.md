@@ -33,8 +33,8 @@ One row per skill, then stop for the user:
 | Skill | What it is for | Step | Paths | What it would run | Clashes |
 |---|---|---|---|---|---|
 
-- **Step:** `plan` (loads with /breakdown, /prd, /spec), `build` (before code is written; give
-  `paths` when it covers part of the repo, e.g. `src/api/**`), `verify` and `ship` (with
+- **Step:** `plan` (loads with /breakdown, /prd, /spec, /test-spec), `build` (before code is written;
+  give `paths` when it covers part of the repo, e.g. `src/api/**`), `verify` and `ship` (with
   /send-it), `review` (with /vet and the reviewer), or `all`. The script's `suggested_step` is a
   keyword guess; decide from what the skill says.
 - **What it would run:** copy `runs` as it is, every line: commands injected on load, tools it

@@ -233,7 +233,7 @@ work_hash() {
 subject_hash() {
   local r; r="$(project_dir)"
   case "$1" in
-    */prd.md) doc_hash "$r/$1" ;;
+    */prd.md|*/tests.md) doc_hash "$r/$1" ;;
     */spec.md) spec_bundle_hash "$r/$(dirname "$1")" ;;
     *) work_hash ;;
   esac

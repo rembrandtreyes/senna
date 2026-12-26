@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Fixture test for the repo's own CI: scripts/lint.sh fails on a shellcheck finding and passes a
-# clean script, and .github/workflows/validate.yml runs both checks on pushes and pull requests
-# with a pinned action and read-only permissions. The lint checks are skipped where shellcheck
-# is not installed.
+# clean script, and .github/workflows/validate.yml runs both checks once on every push, and on pull
+# requests from forks, with a pinned action and read-only permissions. The lint checks are skipped
+# where shellcheck is not installed.
 # Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
 # shellcheck disable=SC2034  # out and code are read inside the eval'd checks
 set -uo pipefail
@@ -35,7 +35,9 @@ ok "lint: no shellcheck is exit 2, never a pass" '[ "$code" -eq 2 ] && printf "%
 
 W="$repo/.github/workflows/validate.yml"
 ok "workflow: exists" '[ -f "$W" ]'
-ok "workflow: runs on every push and pull request, with no branch filter" 'grep -qE "^  push:[[:space:]]*$" "$W" && grep -qE "^  pull_request:[[:space:]]*$" "$W" && ! grep -qE "^[[:space:]]+(branches|paths)(-ignore)?:" "$W"'
+ok "workflow: starts on every push and pull request, with no branch filter" 'grep -qE "^  push:[[:space:]]*$" "$W" && grep -qE "^  pull_request:[[:space:]]*$" "$W" && ! grep -qE "^[[:space:]]+(branches|paths)(-ignore)?:" "$W"'
+once="if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository"
+ok "workflow: a push is checked once: only a fork's pull request runs besides the push" '[ "$(grep -cE "^    if:" "$W")" -eq 1 ] && grep -qxF "    $once" "$W"'
 ok "workflow: runs scripts/validate.sh" 'grep -qE "^[[:space:]]+run: scripts/validate\.sh[[:space:]]*$" "$W"'
 ok "workflow: runs scripts/lint.sh" 'grep -qE "^[[:space:]]+run: scripts/lint\.sh[[:space:]]*$" "$W"'
 ok "workflow: no step is allowed to fail quietly" '! grep -qE "continue-on-error|\|\|[[:space:]]*true" "$W"'

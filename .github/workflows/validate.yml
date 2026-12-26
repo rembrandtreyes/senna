@@ -1,7 +1,8 @@
-# Runs the repo's own checks on every push and pull request: scripts/validate.sh (JSON, bash
-# syntax, synced helpers, versions, frontmatter, built-in name collisions, every fixture test in
-# scripts/tests/, the architecture model) and scripts/lint.sh (shellcheck). macOS is in the matrix
-# because the hooks have to run on its bash 3.2 and BSD tools, and /bin/bash there is 3.2.
+# Runs the repo's own checks once on every push, and on pull requests from forks (their pushes
+# don't run here): scripts/validate.sh (JSON, bash syntax, synced helpers, versions, frontmatter,
+# built-in name collisions, every fixture test in scripts/tests/, the architecture model) and
+# scripts/lint.sh (shellcheck). macOS is in the matrix because the hooks have to run on its bash 3.2
+# and BSD tools, and /bin/bash there is 3.2.
 name: validate
 
 on:
@@ -18,6 +19,9 @@ concurrency:
 jobs:
   validate:
     name: validate (${{ matrix.os }})
+    # A pull request from this repo was already checked by its push. Running it again doubled the wait
+    # for a macOS machine, and jobs that get none are cancelled after 15 minutes.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:

@@ -60,5 +60,9 @@ Why now, links, constraints, and assumptions made during planning.
   `it("returns 429 over the limit (R-3)")`, `def test_limit_429():  # R-3`). The reviewer runs
   `scripts/rid-check.sh <task>` (in the core plugin), which fails the task if a listed R-ID has no
   test among the files the task changed.
+- **A test for a story in `tests.md`** keeps the story's number and title as its name, with its R-IDs:
+  `Story 2: Sam tries to get Alex's report (R-4)`. The user compares those names with what they
+  approved. If building it shows a story is wrong, stop and take it to the user; don't change the
+  story or its test to match the code.
 - If building it shows the spec is wrong (a contract, data shape, or failure behavior has to
   differ), update spec.md in the same PR and say so in the Log. The spec is a living document.

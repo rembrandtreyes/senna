@@ -42,7 +42,7 @@ step_of() {
        if [ -e "$root/.claude/skills/$1" ] || [ -e "$root/.claude/commands/$1.md" ]; then return 0; fi ;;
   esac
   case "${1##*:}" in
-    breakdown|prd|spec) echo plan ;;
+    breakdown|prd|spec|test-spec) echo plan ;;
     worktree) echo build ;;
     vet|design-review|reviewer|security-auditor) echo review ;;
     send-it) echo "verify ship" ;;

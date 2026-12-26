@@ -37,11 +37,14 @@ EOF
     elif signed_off "$d"; then parts="$parts; signed off"
     else parts="$parts; feedback: none open, not signed off"; fi
   fi
+  if [ -f "$d/tests.md" ]; then
+    tests="$(spec_header "$d" Status tests.md)"; parts="$parts; test spec ${tests:-no status}"
+  fi
   lines="$lines
 - \`$slug\`: $parts"
 done
 
 [ -n "$lines" ] || exit 0
 echo "## Specs in progress (plan plugin)$lines"
-echo "Next steps: stale deck → /present; unpublished → /publish; open feedback → /debrief; signed off → /breakdown <slug>."
+echo "Next steps: stale deck → /present; unpublished → /publish; open feedback → /debrief; signed off → /test-spec <slug>; test spec approved → /breakdown <slug>."
 exit 0

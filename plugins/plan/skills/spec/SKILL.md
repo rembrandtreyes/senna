@@ -127,7 +127,8 @@ Run the **spec-critic** agent with the spec path and the depth. On FAIL, fix and
 user only for facts you don't have. After 3 failed rounds, stop and show the remaining failures.
 
 A Stop hook checks this (spec and model together), like the PRD's. On PASS: set `Status: in review`, give the user a short summary (the ask, the chosen design in
-two sentences, milestones with their R-IDs, open questions), and suggest `/present` next.
+two sentences, milestones with their R-IDs, open questions), and suggest `/present` next, or
+`/test-spec <slug>` when nobody else will review the design.
 
 ## Revising after feedback
 If `prd.md` has a `Source:` line, check the source first (`import-prd.md`, "When the source
@@ -137,7 +138,8 @@ Bump `Version`, add a dated changelog entry that summarizes what changed and why
 feedback IDs from `feedback.md` (for example, `F-7`). If a change reverses an ADR, set that ADR to
 `Superseded by NNN` and write the new one; never edit an accepted ADR's decision. Update the
 coverage table and the model (then re-run `model.mjs flows`), re-run the critic, and tell the
-user the deck is stale until `/present` runs.
+user the deck is stale until `/present` runs. If `tests.md` exists, name the stories that cite what
+changed: `/test-spec <slug>` revises them.
 
 ## After it ships
 When the feature is implemented, fold `model/proposal.c4` into `architecture/` in the same change
