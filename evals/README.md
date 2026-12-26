@@ -48,8 +48,8 @@ what is measured and what counts as a win. The features and the hidden checks st
 |---|---|---|
 | Install every kit at its latest version | `evals/build/kits.sh <dir>` | none |
 | Build: one session per contestant per feature | `evals/build/run.sh` (`--dry-run` lists the builds) | the builds |
-| Hide who built what, and run the hidden checks | `evals/build/grade.sh` | none |
-| Blind review: proven bugs, weak tests, quality counts, into `review.tsv` | not built yet | the reviews |
+| Hide who built what, run the hidden checks and count code quality | `evals/build/grade.sh` (`quality.mjs` does the counting) | none |
+| Blind review: proven bugs and weak tests, into `review.tsv` with the quality counts | not built yet | the reviews |
 | Apply the rule | `evals/build/score.sh` | none |
 
 `evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its

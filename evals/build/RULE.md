@@ -24,8 +24,9 @@ other kits, and than Claude Code with no kit?
    isn't told who built it. A bug counts only with a test that fails on the build. One bug found
    twice counts once. A failed hidden check isn't counted here again.
 3. **Weak tests.** How many deliberate faults the build's own tests don't notice.
-4. **Code quality.** Duplicated blocks, unused code and complexity over the limit, counted by the
-   same tools in the lines the build added.
+4. **Code quality.** Duplicated blocks (jscpd), unused files and exports (knip) and functions over a
+   complexity of 20 (eslint), in the lines the build added, tests left out. Each limit is the tool's
+   own default (`quality.mjs`).
 5. **Cost and time**, shown beside the score. They don't decide it.
 
 ## Who wins

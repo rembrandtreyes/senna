@@ -107,6 +107,32 @@ grade_app() { printf '#!/bin/sh\n[ "$1" = stop ] || exit %s\n' "$1" > "$tmp/app.
 grade_app 1; ok "an app that would not start here is an error too" '[ "$code" -eq 1 ] && ! grep -q "^$(label two plain)	" "$ro/checks.tsv"'
 grade_app 3; ok "a build whose own migration fails is a result: its checks fail" '[ "$code" -eq 0 ] && grep -q "^$(label two plain)	story	fail	first$" "$ro/checks.tsv"'
 
+# The quality counts, with stand-ins for the three tools: only what the build added counts.
+q="$tmp/q"; mkdir -p "$q/src" "$tmp/tools/node_modules/.bin" && cd "$q" && git init -q -b main && seq 1 20 > src/old.ts && git add -A && git commit -qm base && git checkout -q -b feature
+echo 21 >> src/old.ts; seq 1 9 > src/new.ts; mkdir -p src/__tests__ && echo t > src/__tests__/new.test.ts; git add -A && git commit -qm feature
+bin="$tmp/tools/node_modules/.bin"
+cat > "$bin/jscpd" <<'STUB'
+#!/bin/sh
+while [ "$1" != --output ]; do shift; done
+c() { printf '{"firstFile":{"name":"%s","start":%s,"end":%s},"secondFile":{"name":"src/old.ts","start":1,"end":4}}' "$1" "$2" "$3"; }
+echo "{\"duplicates\":[$(c src/new.ts 1 5),$(c src/old.ts 6 9)]}" > "$2/jscpd-report.json"
+STUB
+cat > "$bin/knip" <<'STUB'
+#!/bin/sh
+[ -z "$STUB_KNIP_FAILS" ] || { echo "no config" >&2; exit 2; }
+echo '{"issues":[{"file":"src/new.ts","files":[{"name":"src/new.ts"}]},{"file":"src/old.ts","exports":[{"name":"before","line":3},{"name":"added","line":21}]}]}'
+STUB
+cat > "$bin/eslint" <<'STUB'
+#!/bin/sh
+case "$*" in *__tests__*) exit 2 ;; esac
+echo "[{\"filePath\":\"$PWD/src/old.ts\",\"messages\":[{\"line\":3,\"message\":\"before\"},{\"line\":21,\"message\":\"added\"}]}]"; exit 1
+STUB
+chmod +x "$bin"/*
+ok "quality: one copied block, a new file and an export nobody uses, one complex function; the old ones don't count" '[ "$(node "$b/quality.mjs" "$q" --tools "$tmp/tools" 2>/dev/null)" = "1	2	1" ]'
+ok "quality: a tool that can't run is an error, not a zero" '! STUB_KNIP_FAILS=1 node "$b/quality.mjs" "$q" --tools "$tmp/tools" > "$tmp/qo" 2>&1 && grep -q "knip failed (2)" "$tmp/qo"'
+n="$(grep -c . "$tmp/r1/checks.tsv")"; out="$("$sh_bin" "$b/grade.sh" --out "$tmp/r1" --cases-dir "$tmp/cases" --repo "$g" --sealed "$tmp/sealed" --tools "$tmp/tools" 2>&1)"; code=$?
+ok "grading counts quality on every build, and leaves the checks it has alone" '[ "$code" -eq 0 ] && [ "$(grep -cE "^(one|two)-[A-E]	[0-9]+	[0-9]+	[0-9]+$" "$tmp/r1/quality.tsv")" -eq 10 ] && [ "$(grep -c . "$tmp/r1/checks.tsv")" -eq "$n" ]'
+
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each
 round() {
   local o="$tmp/$1" a i=0; shift; mkdir -p "$o"; : > "$o/key.tsv"; : > "$o/checks.tsv"; : > "$o/builds.jsonl"; : > "$o/review.tsv"
