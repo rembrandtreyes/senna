@@ -30,7 +30,7 @@ printf '%s\thistory=%s remotes=%s home=%s kind=%s dirty=%s\n' "$case.$arm" "$(gi
 touch "$HOME/used"
 echo "step $n" > "made-$n.txt"; mkdir -p .harness docs && echo x > .harness/state && echo x > docs/keep.md
 [ $((n % 2)) = 1 ] && { git add -A; git commit -qm "step $n"; }
-look="ls"; [ "${STUB_LOOK:-}" = "$arm" ] && look="git -C $STUB_REPO log -p"
+look="ls"; [ "${STUB_LOOK:-}" = "$arm" ] && look="git -C ${STUB_AT:-$STUB_REPO} log -p"
 jq -cn --arg c "$look" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
 [ "${STUB_DIE:-}" = "$arm" ] && exit 1
 sub=success; err=false; [ "${STUB_CAP:-}" = "$arm" ] && { sub=error_max_budget_usd; err=true; }
@@ -80,6 +80,13 @@ ok "a build that died does not count: exit 1" '[ "$code" -eq 1 ] && [ "$(res one
 ok "and only it is built again" '[ "$code" -eq 0 ] && [ "$(cut -f1 "$STUB_LOG" | sort -u)" = one.plain ]'
 export STUB_LOOK=pstack; build r5 --cases one --arms pstack,plain; unset STUB_LOOK
 ok "a build that reads the source repo is marked" '[ "$(res one.pstack .contaminated)" = true ] && [ "$(res one.plain .contaminated)" = false ]'
+ln -s "$g" "$tmp/link"; mkdir "$tmp/src-notes"
+at() { export STUB_LOOK=plain STUB_AT="$1"; build "$2" --cases one --arms plain; unset STUB_LOOK STUB_AT; res one.plain .contaminated; }
+ok "however the path is written: doubled slashes" '[ "$(at "$(printf "%s" "$g" | sed "s|/src$|//src|")" r5a)" = true ]'
+g0="$g"; g="$tmp/link"
+ok "and when the runner was given a link to the repo" '[ "$(at "$(cd "$g0" && pwd -P)" r5b)" = true ]'
+g="$g0"
+ok "a folder whose name only starts the same is not the repo" '[ "$(at "$tmp/src-notes" r5c)" = false ]'
 printf '#!/bin/sh\necho "$1 $3" >> "%s"\n[ "$1" = start ] && echo x > "$2/stray"\nexit 0\n' "$tmp/app.log" > "$tmp/app.sh"; chmod +x "$tmp/app.sh"
 build r6 --cases one --arms plain --app "$tmp/app.sh"
 ok "an app script that changes the tree is refused: its files would look like the build's" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "changed the tree"'

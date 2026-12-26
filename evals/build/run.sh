@@ -107,14 +107,20 @@ stop_left() {
   done
   return 0
 }
-# looked <transcripts...> : how many tool calls name a place that holds answers
+# looked <this build's folder> <transcripts...> : how many tool calls name a place that holds answers.
+# A path counts as written or with its links resolved, and however many slashes it is written with
+# (a macOS temp folder's name ends in one).
 looked() {
-  local own="$1"; shift
+  local own="$1" d; shift
   cat "$@" 2>/dev/null | jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .input | tostring' 2>/dev/null \
-    | awk -v own="$own" -v a="$repo" -v b="$cases_dir" -v c="$out" -v d="$sealed" '
-      { s = $0; while ((p = index(s, own)) > 0) s = substr(s, 1, p - 1) substr(s, p + length(own))
-        if (index(s, a "/") || index(s, a " ") || index(s, b) || index(s, c) || (d != "" && index(s, d)) || s ~ /build-run\./) n++ }
-      END { print n + 0 }'
+    | awk -v own="$own" '
+      FNR == NR { place[++n] = $0; next }
+      { s = $0; gsub(/\/\/+/, "/", s)
+        while ((p = index(s, own)) > 0) s = substr(s, 1, p - 1) substr(s, p + length(own))
+        hit = (s ~ /build-run\./)
+        for (i = 1; i <= n; i++) if (index(s, place[i] "/") || index(s, place[i] " ") || index(s, place[i] "\"")) hit = 1
+        looks += hit }
+      END { print looks + 0 }' <(for d in "$repo" "$cases_dir" "$out" "$sealed"; do [ -z "$d" ] || { echo "$d"; (cd "$d" && pwd -P); }; done | sort -u) -
 }
 
 build_one() {
