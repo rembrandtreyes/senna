@@ -14,7 +14,8 @@ sh_bin=bash; [ -x /bin/bash ] && sh_bin=/bin/bash
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/guards-test.XXXXXX")" || exit 1
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home"
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 r="$tmp/repo"; mkdir -p "$r" "$HOME" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main && echo x > a.txt && git add -A && git commit -qm init

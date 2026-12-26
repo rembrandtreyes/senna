@@ -12,7 +12,8 @@ sh_bin=bash; [ -x /bin/bash ] && sh_bin=/bin/bash
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/harness-dir-test.XXXXXX")" || exit 1
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home"
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg"
 mkdir -p "$HOME"
 
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x

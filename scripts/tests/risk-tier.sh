@@ -17,7 +17,9 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/risk-tier-test.XXXXXX")" || exit 1
 tmp="$(cd "$tmp" && pwd -P)"
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# With no core.excludesFile set, git still reads $XDG_CONFIG_HOME/git/ignore (or ~/.config/git/ignore),
+# where `claude plugin install --scope local` writes **/.claude/settings.local.json: an empty folder.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$tmp/xdg"
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
 # and leaves before printf has written its last line, which happens on a busy machine.
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }

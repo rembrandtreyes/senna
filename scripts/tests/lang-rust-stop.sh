@@ -19,7 +19,8 @@ trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 fails=0; checks=0
 
 # The stub is first on PATH, ahead of any real cargo on the machine.
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home" CARGO_LOG="$tmp/cargo.log"
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg" CARGO_LOG="$tmp/cargo.log"
 export PATH="$tmp/bin:$PATH"
 mkdir -p "$tmp/bin" "$tmp/repo" "$HOME" && cd "$tmp/repo" || exit 1
 r="$(pwd -P)"
