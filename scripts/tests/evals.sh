@@ -212,6 +212,30 @@ ok "a run stopped half way: it had made its folders, it exits 130, and none is l
 i=0; while pgrep -f "$tmp/bin/claude" >/dev/null 2>&1 && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
 ok "a run stopped half way: its sessions are stopped too" '! pgrep -f "$tmp/bin/claude" >/dev/null 2>&1'
 pkill -f "$tmp/bin/claude" 2>/dev/null
+# The same, stopped just before the second run starts its session: its `date` (the step before) waits
+# until the runner has listed what is under it, and the runner then gets half a second to miss it.
+w="$tmp/race"; mkdir -p "$w"
+cat > "$w/date" <<STUB
+#!/usr/bin/env bash
+if [ "\$*" = +%s ] && ! mkdir "$w/first" 2>/dev/null; then
+  echo \$\$ > "$w/held"; i=0; while [ ! -e "$w/listed" ] && [ "\$i" -lt 200 ]; do sleep 0.05; i=\$((i + 1)); done
+fi
+exec "$(command -v date)" "\$@"
+STUB
+cat > "$w/pgrep" <<STUB
+#!/usr/bin/env bash
+"$(command -v pgrep)" "\$@"; rc=\$?
+if [ "\$1" = -P ] && [ "\$2" = "\$(cat "$w/held" 2>/dev/null)" ]; then : > "$w/listed"; sleep 0.5; fi
+exit "\$rc"
+STUB
+chmod +x "$w/date" "$w/pgrep"; : > "$STUB_LOG"
+PATH="$w:$PATH" STUB_SLEEP=20 REPLAY_REPO="$g" REPLAY_CASES_DIR="$tmp/good" "$sh_bin" "$run_sh" --cases a-good --runs 1 --jobs 2 --out "$tmp/out-race" > "$tmp/stop.txt" 2>&1 &
+runner=$!
+i=0; while { [ ! -s "$STUB_LOG" ] || [ ! -s "$w/held" ]; } && [ "$i" -lt 100 ]; do sleep 0.2; i=$((i + 1)); done
+kill -TERM "$runner" 2>/dev/null; wait "$runner"; code=$?
+i=0; while pgrep -f "$tmp/bin/claude" >/dev/null 2>&1 && [ "$i" -lt 25 ]; do sleep 0.2; i=$((i + 1)); done
+ok "a run stopped as it starts a session: that one is stopped too" '[ "$code" -eq 130 ] && [ -e "$w/listed" ] && ! pgrep -f "$tmp/bin/claude" >/dev/null 2>&1'
+pkill -f "$tmp/bin/claude" 2>/dev/null
 
 # ---- The summary's arithmetic -----------------------------------------------------------------
 
