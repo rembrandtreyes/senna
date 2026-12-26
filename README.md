@@ -75,10 +75,10 @@ with you, so you never ship alone.
   (unit, integration, or the running app) that fails on the change, passes with the fix, and
   fails again without it. A script (`prove.sh`) does the runs and files both patches and the
   logs, and `/hunt` repeats every proof in a fresh copy before it reports it as proven. The
-  review covers uncommitted and untracked files, and code from a fork is not run without your
-  yes. The tests come back in the report for the author to keep, and each must-fix a user would
-  meet (a page, an API route, a job) is also reproduced in the running app, against local
-  services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  review covers uncommitted and untracked files, and a PR that is already merged; code from a fork
+  is not run without your yes. The tests come back in the report for the author to keep, and each
+  must-fix a user would meet (a page, an API route, a job) is also reproduced in the running app,
+  against local services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
   must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
@@ -156,9 +156,15 @@ In Claude Code, once per machine:
 ```
 
 > [!NOTE]
-> Installed plugins are a cached copy. After pushing harness changes, run
-> `/plugin marketplace update senna`. Installed under the old name `my-harness`? Run
-> `/plugin marketplace remove my-harness`, then the four commands above.
+> Installed plugins are a cached copy, and auto-update is off unless you turn it on. After harness
+> changes are pushed, run `/plugin`, open the **Marketplaces** tab, select `senna` (auto-update is
+> here too) and choose **Update marketplace**, then run `/reload-plugins`. In a shell it takes two
+> steps, since the first only refreshes the list: `claude plugin marketplace update senna`, then
+> `claude plugin update core@senna`, and the same for each other plugin you installed.
+> `claude plugin list` shows the versions you have.
+>
+> Installed under the old name `my-harness`? Run `/plugin marketplace remove my-harness`, then the
+> four commands above.
 
 Then set up your machine and each project:
 

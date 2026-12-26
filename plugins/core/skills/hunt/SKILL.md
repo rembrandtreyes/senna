@@ -25,9 +25,15 @@ this file. Subagents read them themselves: pass the absolute path, never paste t
     plus uncommitted changes and untracked files. If it names a file it left out as a secret, say
     so in the report. The merge-base is `git merge-base <base> HEAD`.
   - A PR number: `gh api repos/{owner}/{repo}/pulls/<n> --jq '{title, body, base: .base.ref,
-    head: .head.sha, fork: (.head.repo.full_name != .base.repo.full_name)}'`, then `git fetch
-    origin <base> pull/<n>/head`; the merge-base is `git merge-base origin/<base> <head>`. The
-    code is not checked out, so everyone reads files with `git show <head>:<path>`.
+    head: .head.sha, merged, merge: .merge_commit_sha, old_base: .base.sha, files: .changed_files,
+    fork: (.head.repo.full_name != .base.repo.full_name)}'`, then `git fetch origin <base>
+    pull/<n>/head`; the merge-base is `git merge-base origin/<base> <head>`. The code is not
+    checked out, so everyone reads files with `git show <head>:<path>`.
+  - A PR that is `merged`: `origin/<base>` holds its commits, so a diff against it is mostly empty.
+    Take the base from before the merge: `git fetch origin <merge> pull/<n>/head` (the base branch
+    may be gone), and the merge-base is `git merge-base <merge>~1 <head>`. With no `<merge>`, or one
+    that is the head itself, fetch `<old_base>` and use it in place of `<merge>~1`. The report's
+    scope line says that the PR is merged, so what it finds may be fixed since.
 - **May its code run?** A PR from a fork (`fork: true`) is someone else's code: nobody runs it, its
   tests or its scripts unless the user says so for this PR, in the arguments or in answer to your
   question. Ask once, with AskUserQuestion, before the finders start. When you don't have that tool
@@ -36,8 +42,10 @@ this file. Subagents read them themselves: pass the absolute path, never paste t
   report's scope line says that nothing of it was run and how to allow it (`/hunt <n>, you may run
   its code`).
 - **The diff.** Write `git diff -U5 <merge-base> <head>` to `.harness/hunt/<name>.diff`;
-  `git diff --numstat` gives the size per file. Leave out lockfiles, snapshots, generated files
-  and vendored code.
+  `git diff --numstat` gives the size per file. When it is empty, stop and say that there was
+  nothing to review and why: never report that as no bugs. When a PR's diff has another number of
+  files than its `files`, say both in the scope line. Leave out lockfiles, snapshots, generated
+  files and vendored code.
 - **What it should do.** The task file (`.harness/current-task`), else the PR title and body,
   else the commit messages. Note its path or save it next to the diff.
 - **Rules.** The CLAUDE.md / AGENTS.md files at the root and in each changed file's folders.
@@ -67,8 +75,8 @@ posted.
 ## 2b. Finders from `/code-review` (a level was given)
 Instead of section 2, run Claude Code's built-in review with the Skill tool: skill `code-review`,
 args `<level> --include-nits --include-pre-existing <target>`. The target is `<merge-base>..<head>`
-(for a branch: without it the review skips untracked files and picks its own base), or the PR
-number, followed by `, with a focus on <focus>` when there is one. Pass no other flag: `--fix` and
+(for a branch or a merged PR: without it the review picks its own base, and skips untracked files),
+or the number of an open PR, followed by `, with a focus on <focus>` when there is one. Pass no other flag: `--fix` and
 `--comment` would act on the findings, and `--max-findings` stays set for the user's later
 reviews. Wait for its report. Some apps hand you the review's instructions instead: follow them
 through to their `ReportFindings` call, the one time you read the code yourself. Such a review may
