@@ -504,6 +504,38 @@ The parts that are *you* travel, and the parts that are *theirs* plug in.
 4. **Promote generic improvements back** to your personal repo only if they contain nothing
    company-specific.
 
+#### Try it on your own first
+
+One feature is a fair trial, and it asks nothing of the team: the harness is on for you alone, and
+none of its files show in `git status`. From the root of their repo:
+
+```bash
+claude plugin marketplace add rembrandtreyes/senna
+claude plugin install core@senna --scope local
+claude plugin install plan@senna --scope local
+printf '%s\n' specs/ tasks/ .harness/ .claude/settings.local.json >> .git/info/exclude
+```
+
+`--scope local` turns a plugin on for this clone only. The last line hides the harness's files in
+this clone only; leave out `specs/` or `tasks/` if the repo already has that folder. Add the
+`lang-*` plugin the same way when you start to build.
+
+- **Skip `templates/project-settings.json`.** Committed, it installs the plugins for everyone who
+  trusts the repo.
+- **Start with `/route`**, or with `/spec <path or link>` if the team already wrote a PRD. Split a
+  big feature into slices, and take one from spec to pull request before you spec the next.
+- **Run `/adopt`** if the repo has its own skills, so the team's conventions win.
+- **Say no to LikeC4** when `/spec` offers it: it adds a dev dependency to their `package.json`.
+  The spec gets a component table instead.
+- **Build one task at a time.** Hidden files don't reach a new `/worktree`, and git refuses to add
+  a hidden task file, so tell `/send-it` to leave that commit out.
+- **Sharing is a separate decision.** `/send-it` pushes your branch and opens a draft PR.
+  `/publish` puts the review deck on claude.ai, under the account you're signed in with, or commits
+  it to their repo; to commit it, take `specs/` out of `.git/info/exclude` first.
+
+To undo it, run `claude plugin uninstall <name>@senna --scope local` for each plugin, then delete the
+folders the harness made and its lines in `.git/info/exclude`.
+
 ## Does it help? Measure it
 
 `evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
