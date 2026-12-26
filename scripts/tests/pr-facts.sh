@@ -15,7 +15,8 @@ fails=0; checks=0
 
 # Isolate the fixture from the user's git config (signing, hooks, default branch). A UTF-8
 # locale is where invalid bytes used to abort awk.
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 LANG=en_US.UTF-8
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$tmp/xdg" LANG=en_US.UTF-8
 r="$tmp/repo"; mkdir -p "$r" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main
 git config user.email t@example.com; git config user.name t

@@ -13,7 +13,8 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/anchor-check-test.XXXXXX")" || exit 1
 tmp="$(cd "$tmp" && pwd -P)"
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$tmp/xdg"
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
 st() { grep -F -- "$1" <<<"$out" | cut -f1 | head -n 1; }   # the status printed for an anchor
 

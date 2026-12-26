@@ -16,7 +16,8 @@ trap 'chmod -R u+w "$tmp" 2>/dev/null; [ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT
 [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
 
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home"
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HOME="$tmp/home" XDG_CONFIG_HOME="$tmp/xdg"
 r="$tmp/repo"; mkdir -p "$r" "$HOME" && cd "$r" || exit 1
 git init -q && git symbolic-ref HEAD refs/heads/main
 git config user.email t@example.com; git config user.name t; git config commit.gpgsign false
