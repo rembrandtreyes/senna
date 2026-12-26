@@ -14,10 +14,17 @@ never load a skill straight from the map file. Where a team skill and senna diff
 wins; senna's guards, review gate and asking before outward actions stay on.
 
 1. **What to review.**
-   - **A PR number:** `gh pr view <n> --json baseRefName,headRefName,headRefOid,isCrossRepository`
+   - **A PR number:** `gh api repos/{owner}/{repo}/pulls/<n> --jq '{baseRefName: .base.ref,
+     baseRefOid: .base.sha, headRefOid: .head.sha, merged, mergeCommit: .merge_commit_sha,
+     isCrossRepository: (.head.repo.full_name != .base.repo.full_name)}'`
      (not the title or body yet: the story is told from the code first), then
      `git fetch origin <baseRefName> pull/<n>/head`, which leaves the working tree alone. Base
      is `origin/<baseRefName>`, head is `<headRefOid>`, and the code isn't checked out.
+   - **A PR that is `merged`:** `origin/<baseRefName>` holds its commits, so a diff against that is
+     empty. Take the base from before the merge: run `git fetch origin <mergeCommit> pull/<n>/head`
+     instead (the base branch may be gone), and base is `<mergeCommit>~1`. With no `<mergeCommit>`,
+     or one that is the head itself, fetch `<baseRefOid>` in its place, and base is that commit.
+     The report says under its title that the PR is merged, so what it finds may be fixed since.
    - **A base branch, or nothing:** the current branch and its uncommitted changes, against that
      base (default `origin/main`).
    - Nobody runs a PR's code or tests unless it's checked out, and never for a PR from a fork
@@ -25,14 +32,20 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      (`git worktree add --detach <scratch path> <headRefOid>`).
 2. **The diff, for the research agent** (it has no shell): write
    `git diff -U10 <merge-base> <head>` (or against the working tree, for the current branch) to
-   `.harness/vet/<pr-N or branch, / as __>.diff`.
+   `.harness/vet/<pr-N or branch, / as __>.diff`. The merge-base is `git merge-base <base> <head>`.
+   **When it is empty, stop here** (for the current branch, only if `git status` lists no
+   untracked files either): start no subagent, give no verdict, and say that there was nothing to
+   review and why. A branch that is already merged is one reason: ask for its PR number. Never
+   report an empty diff as PASS or as nothing found.
    **The decision records:** when `.harness/records-source` names a URL and
    `.harness/records/index.md` is missing or was synced more than a day ago, run the
    **records-sync** subagent with the URL first. If it can't reach the source, go on with the copy
    you have and say so in the report.
 3. **How much review.** Run `.harness/bin/risk-tier` (written at session start; without it,
    `risk-tier.sh` in the session context's "Harness scripts dir"), with `<base> <head>` after
-   it for a PR that is not checked out. It
+   it for a PR that is not checked out. It and the subagents get the base from step 1 as it is:
+   each works out the merge-base from it, so with `origin/<baseRefName>` a merged PR would have
+   nothing in it. The script
    prints `tier: high` with the paths that made it so (auth, payments, migrations, CI, agent
    settings, and whatever the project adds in `.harness/checks/risk-paths.txt`), or
    `tier: standard`. The word `full` in the input, a focus that names security, or a script
@@ -43,7 +56,8 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      branch's. For a PR, tell it to read the description itself (`gh pr view <n> --json body`)
      and check its claims, and that there's no task.
    - on the high tier only, the **best-practices** subagent (the diff file, and the focus if
-     one was given) and the **security-auditor** subagent, if installed.
+     one was given) and the **security-auditor** subagent, if installed (for a PR, the base and
+     head too: on its own it looks at the current branch).
 4. **The story, meanwhile.** If the `pr-story` skill is listed, invoke it in reviewer mode with
    the same PR number or base, and the focus as its flavour when it names one. Otherwise retell
    the change from the diff in a few lines, and say pr-story isn't installed.

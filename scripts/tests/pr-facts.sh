@@ -160,6 +160,35 @@ echo t2 >> z.sql && git commit -qam "t2" -m "$(printf 'Decision: a over b: c\nDe
 out="$(run main)"
 has "trailers unfolded and counted once" "decision trailers: 2 in this branch's commits"
 
+# A PR that is already merged: against the base as it is now a merge commit leaves nothing, so
+# SKILL.md passes the commit before the merge (<merge>~1), or the old base when the merge commit
+# is the head itself. The old base moves on after the branch leaves it, as it does in a real repo.
+git checkout -q -b base0 main && git checkout -q -b pr-m && echo one > pr1.txt && commit "pr one" && echo two > pr2.txt && commit "pr two"
+pr_head="$(git rev-parse HEAD)"
+git checkout -q base0 && echo b > on-base.txt && commit "on the base"; old_base="$(git rev-parse HEAD)"
+merged_ok() {
+  has "$1: both of the PR's files" "size: 2 changed lines (+2 -0) in 2 files"
+  has "$1: both of its commits" "commits: 2"
+  lacks "$1: nothing from the base" "on-base.txt"
+}
+git checkout -q -b by-merge "$old_base" && git merge -q --no-ff -m "Merge pull request" pr-m 2>/dev/null; echo l > later.txt; commit "later"
+out="$(run by-merge "$pr_head" pr-m)"
+has "merge commit, the base as it is now: nothing left" "nothing committed on pr-m since by-merge"
+out="$(run "by-merge~1~1" "$pr_head" pr-m)"; merged_ok "merge commit, the commit before it"
+git checkout -q -b by-squash "$old_base" && git merge -q --squash pr-m >/dev/null 2>&1; commit "squashed"
+out="$(run "by-squash~1" "$pr_head" pr-m)"; merged_ok "squash, the commit before it"
+git checkout -q -b by-rebase "$old_base" && git cherry-pick base0~1..pr-m >/dev/null 2>&1
+out="$(run "by-rebase~1" "$pr_head" pr-m)"; merged_ok "rebase, the commit before the last one"
+git checkout -q -b by-ff base0~1 && git merge -q --ff-only pr-m 2>/dev/null
+out="$(run by-ff "$pr_head" pr-m)"
+has "fast-forward, the head is the merge commit: nothing left" "nothing committed on pr-m since by-ff"
+out="$(run "base0~1" "$pr_head" pr-m)"; merged_ok "fast-forward, the old base"
+skill="$(dirname "$script")/../SKILL.md"
+out="$(tr '\n' ' ' < "$skill" | tr -s ' ')"
+has "SKILL.md: a merged PR's base is the commit before the merge" 'pass `<mergeCommit>~1` to pr-facts in place of `origin/<baseRefName>`'
+has "SKILL.md: no merge commit, or the head itself: the old base" 'With no `<mergeCommit>`, or one that is the head itself, fetch and pass `<baseRefOid>`'
+has "SKILL.md: nothing to tell stops the story" 'When pr-facts prints `nothing committed` or `no net change`, there is no story: stop'
+
 git clone -q --depth 1 --no-single-branch "file://$r" "$tmp/shallow" 2>/dev/null
 out="$(cd "$tmp/shallow" && git checkout -q feat/T-12-invites && run origin/main)"; code=$?
 code_is "shallow clone exits 2" 2; has "shallow clone named" "shallow clone"
