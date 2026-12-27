@@ -26,7 +26,7 @@ mkdir -p "$tmp/t" "$tmp/bin" "$tmp/answers"; export TMPDIR="$tmp/t" ANS="$tmp/an
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 HOME="$tmp" HARNESS_QA_STEP_TIMEOUT=0.6 HARNESS_QA_START_TIMEOUT=20
 printf '[diff]\n\tnoprefix = true\n[color]\n\tui = always\n' > "$tmp/gitconfig"
 fails=0; checks=0; out=""; err=""
-ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; printf '%s\n%s\n' "$out" "$err" | sed 's/^/    | /' | head -n 60; fails=$((fails + 1)); }; }
+ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; printf '%s\n%s\n' "$err" "$out" | sed 's/^/    | /' | head -n 60; fails=$((fails + 1)); }; }
 done_() { if [ "$fails" -eq 0 ]; then echo "qa $part: $checks checks passed"; exit 0; fi; echo "qa $part: $fails of $checks checks failed"; exit 1; }
 
 # ---- A project, a task, and stand-ins for the two models -------------------------------------------------
@@ -258,7 +258,12 @@ right
 mkdir -p "$r/.harness/checks"; printf 'echo changed > node_modules/.prisma/client.js; ls -ld node_modules/price > linked.txt\nexec node server.js app\n' > "$r/.harness/checks/app.sh"
 fresh; answer write "$api" "$(c 2 command passes 'run|cat linked.txt' 'see||price')"; Q run
 ok "packages are in the copy itself, not behind a link" '[ "$code" -eq 0 ] && ! grep -q -- "price ->" "$D/results.json"'
-ok "what a tool rewrites in them stays as it was in the project" '[ "$(cat "$r/node_modules/.prisma/client.js")" = made ] && ! printf "%s" "$err" | grep -q WARNING'
+ok "what a tool rewrites in them stays as it was in the project" '[ "$(cat "$r/node_modules/.prisma/client.js")" = made ]'
+ok "no warning about them when nothing wrote there" '! printf "%s" "$err" | grep -q WARNING'
+printf 'echo "// more" >> "%s/node_modules/price/index.js"\nexec node server.js app\n' "$r" > "$r/.harness/checks/app.sh"
+fresh; answer write "$api" "$(c 2 command passes 'run|node cli.js 49' 'see||shipping: 5')"; Q run
+ok "a warning, with the file, when something did" 'printf "%s" "$err" | grep -q "WARNING: something wrote into the project.s own installed packages.*node_modules/price/index.js"'
+echo 'module.exports = n => n.toFixed(2);' > "$r/node_modules/price/index.js"
 rm -r "$r/.harness/checks"
 
 # The code before the change that has no app to run

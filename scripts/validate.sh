@@ -13,6 +13,11 @@ while IFS= read -r f; do jq empty "$f" 2>/dev/null || err "invalid JSON: $f"; do
 while IFS= read -r f; do bash -n "$f" 2>/dev/null || err "bash syntax: $f"; done \
   < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*')
 
+# Bash 3.2, the Mac's, ends a $( ) at the ")" of a case pattern in it. That is not always a syntax error: when the
+# quotes after it happen to pair up, the script runs and the value is wrong. Put the case in a function.
+while IFS= read -r f; do err "case inside \$( ), which bash 3.2 cuts short: $f"; done \
+  < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -exec grep -nE '\$\([^()]*(^|[[:space:];])case [^()]* in [^()]*\)' /dev/null {} + | cut -c1-120)
+
 while IFS= read -r f; do [ -x "$f" ] || err "not executable: $f"; done \
   < <(find plugins \( -path '*/hooks/scripts/*.sh' -o -path '*/scripts/*.sh' \) -not -name common.sh)
 

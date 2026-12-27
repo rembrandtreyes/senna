@@ -125,6 +125,12 @@ own_packages() {
     done < <(find "$to" -type d \( -name .prisma -o -name .cache -o -name '.vite*' \) -prune)
   done < "$1/.git/prove/linked"
 }
+changed_packages() { # files in what is installed in the project that are newer than this run: nothing here should write there
+  local rel
+  while IFS= read -r rel; do
+    case "/$rel" in */node_modules) find -H "$top/$rel" -newer "$tmp/stamp" -type f ! -path '*/.cache/*' ! -path '*/.vite*' 2>/dev/null ;; esac
+  done < "$copy_after/.git/prove/linked"
+}
 clean_copy() { # as it was made: what a run built or saved there is gone, so every run starts the same
   git -C "$1" -c core.hooksPath=/dev/null reset -q --hard "$(cat "$1/.git/prove/head")" \
     && git -C "$1" -c core.hooksPath=/dev/null clean -ffdxq -e node_modules -e .venv -e venv -e vendor || die "cannot clean the scratch copy"
@@ -394,7 +400,7 @@ save() {
   take_task
   cat "$T/report.md"
   [ ! -s "$run/cost.txt" ] || say "claude reported \$$(awk '{ s += $1 } END { printf "%.2f", s }' "$run/cost.txt") for this run"
-  f="$(while IFS= read -r r; do case "/$r" in */node_modules) find -H "$top/$r" -newer "$tmp/stamp" -type f ! -path '*/.cache/*' ! -path '*/.vite*' 2>/dev/null ;; esac; done < "$copy_after/.git/prove/linked" | head -n 3)"
+  f="$(changed_packages | head -n 3)"
   [ -z "$f" ] || say "WARNING: something wrote into the project's own installed packages while this ran. Install them again: $f"
   if [ -n "$changed" ]; then say "the code changed while this ran, so the result is not filed as evidence: $me again"; exit 1; fi
   summary="$(jq -r '(.criteria | length) as $n | ([.criteria[] | select(.state == "shown")] | length) as $s | [.criteria[] | select(.state == "failed") | "C\(.n)"] as $f
