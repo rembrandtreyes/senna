@@ -248,7 +248,7 @@ X
   jq -s '.[0].loads.L1["50"] += .[1].loads.L1["50"] | .[0].loads.L1["200"] += .[1].loads.L1["200"] | .[0]' "$tmp/loads1.json" "$tmp/loads2.json" > "$tmp/loads.json"
   l() { jq -r --arg d "$1" ".loads.L1[\"$2\"][\$d] | $3" "$tmp/loads.json"; }
   ok "a load has its times, its memory and its data, and comes back after a crash" '[ "$(l journal 200 ".why == \"\" and .p50 > 0 and .p95 >= .p50 and .memory_mb > 1 and .disk_mb > 0 and .back_right and (.rounds | length) == 3")" = true ]'
-  yard measure "$(printf '%s' "$load" | jq -c '.[0] | [., (.op = "book" | .in = "{\"seat\": \"new-$i\", \"who\": \"ana\"}" | .expect = "{\"who\": \"ana\"}"), (.kept = false)]')"; look
+  more="$(printf '%s' "$load" | jq -c '.[0] | [., (.op = "book" | .in = "{\"seat\": \"new-$i\", \"who\": \"ana\"}" | .expect = "{\"who\": \"ana\"}"), (.kept = false)]')"; yard measure "$more"; look
   jq '.checks = []' "$tmp/yard.json" > "$tmp/yard1.json"; job "$tmp/yard1.json" "journal=cd journal && node poc/main.js" "memory=node memory/poc/main.js"; run_js loads "$tmp/job.json" "$tmp/loads4.json"
   back() { jq -c --arg d "$2" ".loads.$1[\"200\"][\$d] | [.why, .back_right, .back_saw]" "$tmp/loads4.json"; }
   ok "after the crash a load that writes asks for something new, so being refused is no wrong answer" '[ "$(back L2 journal) $(back L2 memory)" = "[\"\",true,null] [\"\",true,null]" ]'
@@ -262,7 +262,8 @@ fs.appendFileSync(process.env.POC_DATA + "/started", "x"); console.log('{"ready"
 require("readline").createInterface({ input: process.stdin }).on("line", l => { const { id, op, in: x } = JSON.parse(l), say = out => console.log(JSON.stringify({ id, out }));
   if (op === "book") { fs.appendFileSync(f, JSON.stringify([x.seat, process.pid]) + "\n"); return say(x); } const h = all().find(([s]) => s === x.seat); say({ who: "p" + x.seat, by: new Set(all().map(b => b[1])).size, up: fs.readFileSync(process.env.POC_DATA + "/started", "utf8").length }); });
 X
-  yard measure "$(printf '%s' "$load" | jq '.[0].programs = 2 | .[0].expect = "{\"who\": \"p$r\", \"by\": 2}"')" "$(c 1 "Both are up from the start" "$(s call 1 holder '{"seat": 1}' '{"up": 2}')" "$(s call 2 holder '{"seat": 1}' '{"up": 2}')")" "$stays"; look
+  more="$(printf '%s' "$load" | jq '.[0].programs = 2 | .[0].expect = "{\"who\": \"p$r\", \"by\": 2}"')"
+  yard measure "$more" "$(c 1 "Both are up from the start" "$(s call 1 holder '{"seat": 1}' '{"up": 2}')" "$(s call 2 holder '{"seat": 1}' '{"up": 2}')")" "$stays"; look
   job "$tmp/yard.json" "shared=node shared.js"; run_js checks "$tmp/job.json" "$tmp/out.json"; run_js loads "$tmp/job.json" "$tmp/loads3.json"
   ok "all the programs a check asks are up before its first step" '[ "$(got shared C1a .ok)" = true ]'
   ok "a load can be spread over two of them" '[ "$(jq -c "[.loads.L1[\"200\"].shared | .why, .wrong, .back_right]" "$tmp/loads3.json")" = "[\"\",null,true]" ]'
@@ -358,7 +359,7 @@ if [ "$part" = after ]; then
   P again seats --sizes "30 120"
   ok "measuring again asks no model" '[ "$code" -eq 0 ] && [ ! -f "$ANS/seen" ] && has "| at 120 |" && has "Measured again on" && has "at other sizes" && has "\`journal\` holds what was checked"'
   P open journal; where="$out"
-  ok "a prototype can be opened, set up and built" '[ "$code" -eq 0 ] && [ -f "$where/poc/main.js" ] && [ -f "$where/setup.txt" ] && told "node poc/main.js"'
+  ok "a prototype can be opened, set up and built" '[ "$code" -eq 0 ] && [ -f "$where/poc/main.js" ] && [ -f "$where/setup.txt" ] && told "node poc/main.js" && told "such as: {\"id\": 1, \"op\": \"book\", \"in\": {\"seat\": 1, \"who\": \"ana\"}}"'
   P open nobody; ok "one that is not there cannot" '[ "$code" -eq 2 ] && told "no prototype nobody: memory, journal"'
   P close; ok "and closed again" '[ "$code" -eq 0 ] && [ ! -e "$where" ] && [ -z "$(left)" ]'
   HARNESS_MODE=auto P pick journal "It keeps every booking"

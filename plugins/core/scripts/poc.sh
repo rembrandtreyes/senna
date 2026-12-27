@@ -507,7 +507,8 @@ do_open() {
   s="$(cat "$tmp/d/$design/copy")$rel"
   echo "$s"
   say "start it there with: POC_DATA=\"\$(mktemp -d)\" POC_RUN=try $(jq -r .start "$tmp/d/$design/answer.json")"
-  say "then type a call, such as: $(jq -r '.operations[0] | "{\"id\": 1, \"op\": \"\(.name)\", \"in\": \(.takes)}"' "$tmp/yard.json")"
+  v="$(jq -r '.operations[0] | "{\"id\": 1, \"op\": \"\(.name)\", \"in\": \(.takes)}"' "$tmp/yard.json")"
+  say "then type a call, such as: $v"
   say "$me close removes the folder"
 }
 

@@ -2420,6 +2420,8 @@ checks it. Core 0.37.0, plan 0.16.0:
   behind showed as C3 in one run and as C4 in the next. The call after a crash is a new one, since a repeated booking is
   rightly refused, and a load says whether its data has to outlive a crash at all. From the second round on, a lenient
   check is no reason for another round when a sound one covers the same criterion.
+- **Found by the Mac in CI:** bash 3.2 expands `{a, b}` before it looks into `"$( )"`, and can split such an argument in two. Put
+  the value in a variable first. `validate.sh` refuses it now, on one line, in every script (`scripts/brace-check.awk`).
 - **jq 1.7 and 1.8 differ:** `a or b as $x | …` takes `b` alone in 1.7 and `a or b` in 1.8, which CI has. Put the whole binding in
   brackets. To test with 1.8 where the machine has 1.7: the source is inside PyPI's `jq` package and builds in a minute.
 - **Not checked:** `agy` or Codex in any role, a design that needs a database service, a monorepo, languages other than
