@@ -342,7 +342,7 @@ second_look() { # second_look <round> : what the second model makes of it, in $t
     jq --slurpfile x "$tmp/facts.json" --slurpfile files "$tmp/files.json" '$x[0] as $x | $files[0] as $files
       | ([$x.yardstick.loads[].id] as $l | [$x.sizes[].n] as $n | [$l[] as $l | $n[] as $n | "\($l) at \($n)"]) as $at
       | def real($d): (.evidence | gsub("^[`\\s]+|[`\\s.]+$"; "")) as $e | ($e | gsub(","; "")) as $c | ($d.checks | has($e)) or any($at[]; . == $c) or $e == "size" or $e == "setup"
-            or (($e | capture("^(?<f>.+):(?<l>[0-9]+)(-[0-9]+)?$")) // null) as $p | $p != null and (($files[$d.name][$p.f] // 0) >= ($p.l | tonumber)) and ($p.l | tonumber) > 0;
+            or ((($e | capture("^(?<f>.+):(?<l>[0-9]+)(-[0-9]+)?$")) // null) as $p | $p != null and (($files[$d.name][$p.f] // 0) >= ($p.l | tonumber)) and ($p.l | tonumber) > 0);
       .designs |= map(. as $j | first($x.designs[] | select(.name == $j.name)) as $d | .no_ground = [(.good + .bad)[] | select(real($d) | not) | .evidence] | .good |= map(select(real($d))) | .bad |= map(select(real($d))))' "$run/judge-$s$try.json" > "$tmp/judge.json" || die "cannot read the second look"
     jq -r --slurpfile x "$tmp/facts.json" '. as $k | $x[0] as $x | ($x.designs[] | . as $d | [$k.designs[] | select(.name == $d.name)] as $j
         | if ($j | length) != 1 then "- The design \(.name) is in it \($j | length) times, and has to be there once." else ((.checks | to_entries[] | select(.value.ok | not) | .key) as $id | select([$j[0].failed[] | select(.id == $id)] | length == 0) | "- \($d.name) did not pass \($id), and failed does not say why."),

@@ -2412,13 +2412,16 @@ checks it. Core 0.37.0, plan 0.16.0:
 - **Checked:** fixture checks with stand-in models and small real prototypes (`scripts/tests/poc.sh`, four parts). Live, with
   Claude as writer and builder and Sonnet as checker: a Node booking service on two servers, twice (SQLite, a lock
   file, a journal; $2.55 and $2.89), and a Python product search (`difflib`, `rapidfuzz` with its own install, a trigram
-  index; $2.35). `again`, `open`, `close`, `status` and `pick` by hand on the second one.
+  index; $2.35). `again`, `open`, `close`, `status` and `pick` by hand on the second one. After the changes below, once more with
+  the journal alone ($1.70): the writer used the new steps, and all four kills landed in the middle.
 - **What the live runs changed:** a kill can come in the middle of calls, and the script looks for the moment
   when some are answered and others are not (158 of 160 in a stress test; the rest are marked). What was confirmed right before a kill can be
   asked after. All servers a check asks are up before it starts. A failure after a kill stands when a later run goes well: the lock file left
   behind showed as C3 in one run and as C4 in the next. The call after a crash is a new one, since a repeated booking is
   rightly refused, and a load says whether its data has to outlive a crash at all. From the second round on, a lenient
   check is no reason for another round when a sound one covers the same criterion.
+- **jq 1.7 and 1.8 differ:** `a or b as $x | …` takes `b` alone in 1.7 and `a or b` in 1.8, which CI has. Put the whole binding in
+  brackets. To test with 1.8 where the machine has 1.7: the source is inside PyPI's `jq` package and builds in a minute.
 - **Not checked:** `agy` or Codex in any role, a design that needs a database service, a monorepo, languages other than
   JavaScript and Python, `/spec` suggesting it in a live session, a run inside Orca, a real Mac by hand (CI runs the
   fixture checks there).
