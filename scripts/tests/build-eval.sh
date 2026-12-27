@@ -197,6 +197,26 @@ sed "/^$lp	/d" "$tmp/x" > "$ro/review.tsv"; review --budget none
 ok "review: without a cap no session gets one" '[ "$code" -eq 0 ] && [ "$(grep -c . "$STUB_LOG")" -ge 3 ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^$lp	1$" "$ro/review.tsv"'
 ok "review: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
 
+# The reviewer's luck, on two builds. A has bugs 1 and 2; B's review found one of its own, which is A's
+# bug 1 again. Bug 3 needs a file B hasn't got, and bug 4 was thrown out as a matter of taste.
+xo="$tmp/cross"; mkdir -p "$xo"
+for l in A B; do
+  t="$xo/blind/x-$l"; mkdir -p "$t" "$xo/review/x-$l/proof"
+  (cd "$t" && git init -q && echo old > app.txt && echo two > two.txt && { [ "$l" = B ] || echo a > only-a.txt; } && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm x && git checkout -q -b feature)
+done
+printf 'x-A\tx\tplain\nx-B\tx\tsenna\n' > "$xo/key.tsv"; printf 'x-A\t3\nx-B\t1\n' > "$xo/review.tsv"
+claim() { echo "bug $2" > "$xo/review/$1/proof/bug-$2.txt"; echo "$3" > "$xo/review/$1/proof/bug-$2.test.sh"; }
+claim x-A 1 'grep -q good app.txt || { echo AssertionError; exit 1; }'; claim x-A 2 'grep -q three two.txt || { echo AssertionError; exit 1; }'
+claim x-A 3 'cat only-a.txt || exit 1'; claim x-A 4 'echo AssertionError; exit 1'; claim x-B 1 'grep -q good app.txt || { echo AssertionError; exit 1; }'
+printf 'diff --git a/app.txt b/app.txt\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+good\n' > "$xo/review/x-B/proof/bug-1.patch"
+cp "$xo/review/x-B/proof/bug-1.patch" "$xo/review/x-A/proof/bug-1.patch"
+echo '{"bugs":[{"n":1,"real":true,"check":null},{"n":2,"real":true,"check":null},{"n":3,"real":true,"check":null},{"n":4,"real":false,"check":null}]}' > "$xo/review/x-A/judged.json"
+echo '{"bugs":[{"n":1,"real":true,"check":null}]}' > "$xo/review/x-B/judged.json"
+out="$("$sh_bin" "$b/cross.sh" --out "$xo" --proof proof --test sh 2>&1)"; code=$?
+ok "cross: each counted bug is tried on the other build, and what it already has isn't news" '[ "$code" -eq 0 ] && [ "$(cut -f1-3 "$xo/cross.tsv" | tr "\t\n" " |")" = "x-A x-B/1 counted: bug 1|x-B x-A/1 counted: bug 1|x-B x-A/2 fails|x-B x-A/3 does not fit|" ]'
+ok "cross: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
+"$sh_bin" "$b/cross.sh" --out "$tmp/nowhere" >/dev/null 2>&1; code=$?; ok "cross: before a review is a usage error" '[ "$code" -eq 2 ]'
+
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each
 round() {
   local o="$tmp/$1" a i=0; shift; mkdir -p "$o"; : > "$o/key.tsv"; : > "$o/checks.tsv"; : > "$o/builds.jsonl"; : > "$o/review.tsv"; : > "$o/quality.tsv"

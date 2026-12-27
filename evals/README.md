@@ -41,7 +41,7 @@ them out and they run on their own:
 
 ## Head-to-head
 `evals/build/` has senna, gstack, pstack, Matt Pocock's skills and plain Claude Code build the same
-features from the same approved stories, with the same model and cap. [RULE.md](build/RULE.md) says
+features from the same approved stories, with the same model and limits. [RULE.md](build/RULE.md) says
 what is measured and what counts as a win. The features and the hidden checks stay outside this repo.
 
 | Step | Script | Model calls |
@@ -50,10 +50,11 @@ what is measured and what counts as a win. The features and the hidden checks st
 | Build: one session per contestant per feature | `evals/build/run.sh` (`--dry-run` lists the builds) | the builds |
 | Hide who built what, run the hidden checks, count weak tests and code quality | `evals/build/grade.sh` (`mutate.mjs` and `quality.mjs` do the counting) | none |
 | Blind review: one reviewer for every build, and only bugs with a failing test and a fix count | `evals/build/review.sh` | three sessions a build at most |
+| Try each proven bug's test on the other builds of that feature, because a review can miss on one what it proves on another | `evals/build/cross.sh` | none |
 | Apply the rule | `evals/build/score.sh` | none |
 
 `evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its
-setup in `kits.sh`. No round has been run yet.
+setup in `kits.sh`. The first round started on 2026-12-27, without a spending cap. No result yet.
 
 One trial build has (2026-12-27): senna, on the download feature. It tested the runner and doesn't
 count towards the round, because its first step ran with the account's plugins loaded.
