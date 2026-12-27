@@ -390,7 +390,7 @@ save() {
   state="$(jq -r .state "$tmp/final.json")"
   if [ -f "$tmp/after.job.json" ] && jq -e 'any(.checks[]; .kind == "page")' "$tmp/final.json" >/dev/null; then
     jq --slurpfile f "$tmp/final.json" --arg shots "$tmp/ok/shots" '.shots = $shots | .checks = [$f[0].checks[] | {id, kind, title: "\(.id). \(.title)"}]' "$tmp/after.job.json" > "$tmp/sheets.json"
-    drive sheets "$tmp/sheets.json" 2> "$tmp/sheets.err" || say "the pictures could not be put side by side: $(tail -n 1 "$tmp/sheets.err")"
+    drive sheets "$tmp/sheets.json" 2> "$tmp/sheets.err" || say "not every picture could be put side by side: $(tail -n 5 "$tmp/sheets.err" | tr '\n' ' ')"
   fi
   mkdir -p "$new_t"; report > "$new_t/report.md" || die "cannot write the report"
   cp "$tmp/checks.json" "$new_t/checks.json"; cp "$tmp/final.json" "$new_t/results.json"; cp "$tmp/ok"/*.log "$new_t/" 2>/dev/null
@@ -421,7 +421,7 @@ save() {
   [ "$state" != failed ] || exit 1
 }
 report() { # Markdown that can go into a pull request as it is
-  jq -r --arg slug "$slug" --arg old "$(git -C "$top" rev-parse --short "$old")" --arg none "$no_before" --arg start "$(start_of "$copy_after$rel" | sed "s|^bash '.*/\.harness/checks/app\.sh'\$|.harness/checks/app.sh|")" --arg w "$writer" --arg k "$checker" "$QA$JQ"'
+  jq -r --arg slug "$slug" --arg old "$(git -C "$top" rev-parse --short "$old")" --arg none "$no_before" --arg pics "$(ls "$tmp/ok/shots" 2>/dev/null)" --arg start "$(start_of "$copy_after$rel" | sed "s|^bash '.*/\.harness/checks/app\.sh'\$|.harness/checks/app.sh|")" --arg w "$writer" --arg k "$checker" "$QA$JQ"'
     def text: clean | gsub("\\|"; "\\|");
     def came($c): if . == null then "not run" elif .ok then "every step came out" else "stopped at step \(.step), `\($c.steps[.step - 1] | line | gsub("`"; "\u02cb"))`: \(.saw | text)" end;
     def short: if . == null then "not run" elif .ok then "as described" else (.saw | text) end;
@@ -437,7 +437,7 @@ report() { # Markdown that can go into a pull request as it is
               "  - Before: \(.b | came($k))\(if .outcome == "same" then ". So this shows no difference." elif .outcome == "never" then ". It was expected to work before as well." else "" end)",
               "  - After: \(.a | came($k))\(if (.second.shows // "") != "" then ". \(.second.shows | text)" else "" end)",
               (.new_errors[] | "  - New with this change: \(text)"),
-              (if .kind == "page" then "  - Picture: \(.id).png" else empty end)),
+              (if .kind != "page" then empty elif ("\(.id).png" | IN($pics | splits("\n"))) then "  - Picture: \(.id).png" else "  - Picture: none, the browser could not make it" end)),
           ($r.gaps[] | select(.criterion == $c.n) | "- The second model misses: \(.missing | text)"), ""),
       ([(.looks_wrong[] | "- \(.id): \(.what | text)"), (.checks[] | select((.a.wide // 0) > 1 and (.b.wide // 0) <= 1) | "- \(.id): on a phone the page is \(.a.wide) pixels wider than the screen, and was not before"),
         (.checks[] | .id as $i | .new_logged[] | "- \($i): new in the browser console: \(text)")] | unique | if . == [] then empty else "**Worth a look** (nothing here changes the result)", .[], "" end),

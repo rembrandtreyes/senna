@@ -78,7 +78,8 @@ with you, so you never ship alone.
   review covers uncommitted and untracked files, and a PR that is already merged; code from a fork
   is not run without your yes. The tests come back in the report for the author to keep, and each
   must-fix a user would meet (a page, an API route, a job) is also reproduced in the running app,
-  against local services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  against local services. When you then ask for the fixes, a fresh subagent rechecks them before
+  they count: nobody has read that code yet, and a fix often gives old code a new job. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
   must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
@@ -677,7 +678,8 @@ folders the harness made and its lines in `.git/info/exclude`.
 
 `evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
 doesn't beat no harness should be deleted. Details and the pass rule are in
-[evals/README.md](evals/README.md).
+[evals/README.md](evals/README.md). `evals/build/` sets senna against the other kits on features built
+from scratch; its [rule](evals/build/RULE.md) is written, and no round has been run yet.
 
 ```bash
 evals/light.sh                    # claude plugin eval: each skill case with and without the plugin

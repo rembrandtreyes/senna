@@ -2376,3 +2376,22 @@ The third stage of the development team the owner asked for. Core 0.35.0, pr-sto
   them. Two runs that share a database see each other's rows unless `app.sh` resets it. Pictures cannot be
   uploaded to a pull request from a script, so the owner drops them in.
 - **Next, if the owner wants it:** rival prototypes for a design decision. Not started.
+
+## `/hunt`: a fix gets rechecked (2026-12-27)
+A trial build for the head-to-head left six bugs, and all six came from the fix for a bug `/hunt` had proved.
+The fix reused old code for new data, its one test passed, and nobody looked further. Core 0.36.0:
+- **`/hunt` section 6** says what to do when the user asks for the fixes: run every kind of value the new caller
+  can send through any old code a fix reuses, have a fresh subagent recheck the fixes, fix what it shows, and
+  say what is still wrong. **`references/recheck.md`** is that subagent's brief.
+- **Checked:** the same step of the same build again. Bugs brought in by the fix went from 6 to 3, for $2.21 where
+  the step cost $0.34 (evals/README.md, "Head-to-head").
+- **`/qa` and pictures:** the Intel Mac in CI failed twice on the before-and-after pictures. Chrome answered "Unable to
+  capture screenshot" for the first one and took the second a moment later. `shoot` in `qa-page.mjs` asks up to three
+  times for that answer only. Before this the log said only "Node.js v22.23.2", one failure kept the other pictures
+  back, and the report named a picture that was not there. Why Chrome does it is not known; it never did here on Linux.
+- **Linter versions:** the Mac in CI has shellcheck 0.12.0, the cloud machine 0.11.0. The new one also reports a pipe into
+  `grep -q` under `pipefail` (SC2337), which can turn a match into a miss. `pip install shellcheck-py` has it.
+- **Not checked:** any other change or language, `/vet` and `/send-it` (their reviewer already reads fixes again),
+  and whether a second recheck pays for itself.
+- **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck
+  adds about $2.

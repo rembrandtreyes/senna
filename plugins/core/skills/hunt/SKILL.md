@@ -10,9 +10,10 @@ Find the bugs a change adds, as many real ones as possible, each pinned to a lin
 check. Input: an optional level (`high`, `xhigh`, or `max` when the user typed it), then a base
 branch (default `origin/main`, else `main`) or a PR number, then an optional focus. Without a
 level, /hunt's own finders search (section 2); with one, `/code-review` at that level does
-(section 2b). Never edit, commit, post or fix: the output is a report.
+(section 2b). Never edit, commit, post or fix: the output is a report. Fixes come only when the user
+asks for them after it, the way section 6 says.
 
-Finder and verifier briefs are in `references/finders.md` and `references/verifier.md` next to
+The briefs are `references/finders.md`, `references/verifier.md` and `references/recheck.md` next to
 this file. Subagents read them themselves: pass the absolute path, never paste the briefs.
 
 ## 1. Scope
@@ -169,3 +170,22 @@ Proofs: .harness/hunt/<name>.proofs/<id>/ (test.patch, fix.patch, both logs) · 
 - If no must-fix survives, say so plainly. Don't pad any section.
 - The proof tests are the author's to keep: offer to add them to the branch as regression
   tests (`git apply` each test.patch), and add them only when the user says so.
+
+## 6. When the user then asks for the fixes
+Now you edit. A `fix.patch` is the smallest change that turned one test green: a start, not a
+reviewed fix.
+1. Keep the version you start from: `prove snapshot` prints it (`<before>`).
+2. Put in each fix with its test. **When a fix calls, moves or shares code that was already there,
+   that code gets a new job.** List the kinds of value its new caller can send, from the code that
+   writes them, and run each kind through it before you rely on it. Where the old callers need it to
+   stay as it is, give the new caller its own version; don't leave the loss in and mention it.
+3. Run the project's checks, then **have the fixes rechecked**. You wrote them, so your own reading is
+   not the recheck. Start one fresh `general-purpose` subagent, in the foreground, with the path of
+   `references/recheck.md`, `<before>`, `<after>` (`prove snapshot` again), `<name>`, the path of
+   `prove.sh`, the findings you fixed with their Failure lines, and how the project runs its tests.
+4. Fix what it shows with a run, each with a test that failed first: the fix brought it in, so it is
+   part of what was asked. If that changed code, recheck once more, with this round's `<before>` and
+   the earlier blocks. Two rechecks at most.
+5. Commit when that was asked. Then say, per finding: what was fixed, what the recheck found, and what
+   is still wrong, each with its failure. A loss you know of is still wrong, never a side note under
+   a fixed bug.

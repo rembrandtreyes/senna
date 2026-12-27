@@ -1,0 +1,6 @@
+# Matt Pocock's skills, as the README and /ask-matt have it: set the repository up once, then
+# /implement, which runs its own /tdd and /code-review.
+trace .scratch
+trace docs/agents
+/mattpocock-skills:setup-matt-pocock-skills Use local files for issues, the default labels and the default docs layout. Nobody is there to answer questions.
+/mattpocock-skills:implement @REQUEST@

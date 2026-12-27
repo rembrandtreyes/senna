@@ -1,0 +1,2 @@
+# Plain Claude Code, no kit. A kit that can't beat this isn't worth installing.
+@REQUEST@

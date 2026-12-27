@@ -8,7 +8,10 @@ beat no harness should be deleted, not kept on faith.
 | Light | `claude plugin eval` over `plugins/core/evals/` and `plugins/plan/evals/`: each case three times with the plugin and three times without | Whether a skill or command changes the answer to a prompt it should own, and by how much | `evals/light.sh` |
 | Heavy | `evals/replay/run.sh`: merged PRs from this repo, redone from their base commit by headless Claude Code, plain and with senna, graded by the tests the real PR shipped | Whether senna changes the result of real work: resolved or not, cost, time, size of the change | `evals/replay/run.sh --jobs 4` |
 
-Every run in either tier is a model call on your Claude account. Results are written under
+A third measurement compares senna with the other kits, on features built from scratch: see
+"Head-to-head".
+
+Every run in any of them is a model call on your Claude account. Results are written under
 `plugins/<plugin>/evals/results/` and `evals/replay/results/`, both ignored by git.
 
 ## Light tier
@@ -35,6 +38,63 @@ failure is the next case. Tag it `light`. `plugins/core/skills/icm/evals/` holds
 in the same format for `/icm` (tag `icm`); they need a shell grant, so `evals/light.sh` leaves
 them out and they run on their own:
 `cd plugins/core && claude plugin eval . --tag icm --scaffold --allow-tools Write Edit Bash`.
+
+## Head-to-head
+`evals/build/` has senna, gstack, pstack, Matt Pocock's skills and plain Claude Code build the same
+features from the same approved stories, with the same model and cap. [RULE.md](build/RULE.md) says
+what is measured and what counts as a win. The features and the hidden checks stay outside this repo.
+
+| Step | Script | Model calls |
+|---|---|---|
+| Install every kit at its latest version | `evals/build/kits.sh <dir>` | none |
+| Build: one session per contestant per feature | `evals/build/run.sh` (`--dry-run` lists the builds) | the builds |
+| Hide who built what, run the hidden checks, count weak tests and code quality | `evals/build/grade.sh` (`mutate.mjs` and `quality.mjs` do the counting) | none |
+| Blind review: one reviewer for every build, and only bugs with a failing test and a fix count | `evals/build/review.sh` | three sessions a build at most |
+| Apply the rule | `evals/build/score.sh` | none |
+
+`evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its
+setup in `kits.sh`. No round has been run yet.
+
+One trial build has (2026-12-27): senna, on the download feature. It tested the runner and doesn't
+count towards the round, because its first step ran with the account's plugins loaded.
+
+| Measured | Result |
+|---|---|
+| Hidden checks | 11 of 11 |
+| Proven bugs left | 6 |
+| Faults its tests missed | 5 of 20 |
+| Duplicated blocks, unused exports, complex functions | 0, 1, 0 |
+| Cost | $7.87 to build, $2.77 to review |
+
+- **senna didn't check its own fixes.** `/hunt` proved that edited posts downloaded as HTML source.
+  The step after it fixed that by reusing the editor's converter, and all six bugs are formatting
+  that this converter loses or garbles. Nothing looked at the fix.
+- **$8 is too little for senna's four steps.** It ran out before `/send-it`.
+- **The fault counter was wrong at first.** It ran only the default vitest setup and said 14 of 20,
+  because this build keeps its database tests in a setup of their own. It now runs them all.
+
+**The fixing step again, with a recheck (core 0.36.0).** `/hunt` now says that a fix is new code nobody
+has read, and has a fresh subagent recheck it. The same session was put back to the point after the hunt's
+report, with the same code and the same proof, and given the same prompt. The steps before the report were
+left out of its memory, to save reloading them.
+
+| Measured | Trial | With the recheck |
+|---|---|---|
+| Hidden checks | 11 of 11 | 11 of 11 |
+| Proven bugs left | 7 (the review counted 6) | 4 |
+| of those, brought in by the fix | 6 | 3 |
+| Faults its tests missed | 5 of 20 | 3 of 20 |
+| Cost of the fixing step | $0.34 | $2.21 |
+
+- **All six bugs of the first fix are gone**, by the tests that had proved them. It ran the editor's real
+  output through the old converter first, saw what got lost, and wrote a converter for the export alone. The
+  recheck then found six more problems in that version.
+- **The three that are left are rarer:** a post that starts with a typed HTML tag, a typed `<br>`, and a link
+  with `>` in its address. The recheck had reported the first two. senna fixed them in part and said that they
+  were still wrong. It had $2.30 for the step, so there was no second recheck.
+- **The review is not steady.** The seventh bug, a download too large for the host, is in both builds: its
+  test fails on both. The first review found it and threw it out, the second counted it. One build and one
+  review each is a small sample, so a difference of one bug in the round says little.
 
 ## Experiments
 `evals/experiments/<name>/` holds a measurement made before building something, with its result:
