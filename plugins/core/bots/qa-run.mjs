@@ -176,8 +176,9 @@ const job = JSON.parse(readFileSync(a, "utf8"));
 mkdirSync(job.shots, { recursive: true });
 if (cmd === "sheets") {
   const b = await needBrowser(job.project);
-  for (const c of job.checks) if (c.kind === "page") await sheet(b, job.shots, c.id, c.title);
-  await b.close(); process.exit(0);
+  let missed = 0;   // one that cannot be made is said on a line of its own, and does not keep the others back
+  for (const c of job.checks) if (c.kind === "page") try { await sheet(b, job.shots, c.id, c.title); } catch (e) { missed = 1; console.error(`${c.id}: ${short(e.message, 300)}`); }
+  await b.close().catch(() => {}); process.exit(missed);
 }
 if (cmd !== "run") { console.error("usage: qa-run.mjs probe|run|sheets|stop"); process.exit(2); }
 let b = null, stopping = false;

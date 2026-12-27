@@ -203,6 +203,9 @@ if [ "$part" = page ]; then
   ok "a button that is not there: the writer hears what is" 'asked write-2 | grep -q "there is no button: Continue on the page" && asked write-2 | grep -q "\"buttons\":\[\"Apply\",\"Pay\"\]"'
   ok "the second model gets the pictures" 'grep -qx C1a-before.png "$ANS/check-2.pictures" && grep -qx C1a-after-phone.png "$ANS/check-2.pictures"'
   ok "one picture of each check, before beside after, is with the evidence" 'ls "$r"/.harness/evidence/*/C1a.png "$r"/.harness/evidence/*/C2a.png >/dev/null && [ ! -e "$(ls -d "$r"/.harness/evidence/*/ | head -n 1)C1a-after.png" ]'
+  mkdir -p "$tmp/shots/C1a.png"; jq -n --arg p "$r" --arg s "$tmp/shots" '{project: $p, shots: $s, checks: [("C1a", "C2a") | {id: ., kind: "page", title: .}]}' > "$tmp/sheets.json"
+  err="$(node "$bots/qa-run.mjs" sheets "$tmp/sheets.json" 2>&1 >/dev/null)"; code=$?
+  ok "a picture that cannot be made: says which and why, and the others are still made" '[ "$code" -eq 1 ] && printf "%s" "$err" | tail -n 1 | grep -q "^C1a: .*EISDIR" && [ -f "$tmp/shots/C2a.png" ]'
   fresh; answer write "$(c 1 page fails 'open|/cart?total=50' 'see||Shipping: $5')" "$page5"; Q run
   ok "\$5 is not \$5.00: numbers are compared whole" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "\"Shipping: free\""'
   echo 'exports.shipping = total => (total >= 50 ? 0 : 5); exports.broken = true;' > "$r/lib.js"

@@ -390,7 +390,7 @@ save() {
   state="$(jq -r .state "$tmp/final.json")"
   if [ -f "$tmp/after.job.json" ] && jq -e 'any(.checks[]; .kind == "page")' "$tmp/final.json" >/dev/null; then
     jq --slurpfile f "$tmp/final.json" --arg shots "$tmp/ok/shots" '.shots = $shots | .checks = [$f[0].checks[] | {id, kind, title: "\(.id). \(.title)"}]' "$tmp/after.job.json" > "$tmp/sheets.json"
-    drive sheets "$tmp/sheets.json" 2> "$tmp/sheets.err" || say "the pictures could not be put side by side: $(tail -n 1 "$tmp/sheets.err")"
+    drive sheets "$tmp/sheets.json" 2> "$tmp/sheets.err" || say "not every picture could be put side by side: $(tail -n 5 "$tmp/sheets.err" | tr '\n' ' ')"
   fi
   mkdir -p "$new_t"; report > "$new_t/report.md" || die "cannot write the report"
   cp "$tmp/checks.json" "$new_t/checks.json"; cp "$tmp/final.json" "$new_t/results.json"; cp "$tmp/ok"/*.log "$new_t/" 2>/dev/null
