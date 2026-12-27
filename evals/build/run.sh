@@ -72,7 +72,7 @@ done
 [ -n "$ids" ] || { echo "build: no cases in $cases_dir" >&2; exit 1; }
 n_builds=0; for id in $ids; do for a in $arms; do n_builds=$((n_builds + 1)); done; done
 if [ "$mode" = dryrun ]; then
-  for id in $ids; do for a in $arms; do echo "$id $a: $(grep -cvE '^(#|env |$)' "$here/arms/$a.txt") prompt(s)"; done; done
+  for id in $ids; do for a in $arms; do echo "$id $a: $(prompts "$a" | grep -c .) prompt(s)"; done; done
   echo "build: $n_builds build(s), at most \$$(awk -v n="$n_builds" -v b="$budget" 'BEGIN {printf "%.2f", n * b}')"
   exit 0
 fi
@@ -95,8 +95,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-# Installed copies of senna's plugins are off for everyone; the senna arm loads its own.
-off="$(jq -c '{enabledPlugins: ([.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries)}' "$root/.claude-plugin/marketplace.json")"
+off="$(only_the_kit "$root")" || exit 1
 request='Build the feature in @TASK@. Its test stories are approved: write the tests they ask for, and run them and the checks this repository has. Nobody is there to answer questions, so decide what you have to and go on. Work in this repository only. There is no remote: do not push or open a pull request. Commit the finished work to this branch.'
 
 # stop_left <home> : stop what a build left running (a dev server, a stand-in). Its processes carry

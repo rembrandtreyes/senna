@@ -21,6 +21,14 @@ case_tree() {
   [ ! -f "$2/base.patch" ] || (cd "$3" && git apply --index --whitespace=nowarn "$(cd "$2" && pwd)/base.patch") || return 1
   mkdir -p "$3/tasks" && cp "$2/task.md" "$3/tasks/$(basename "$2").md" && (cd "$3" && git add -f tasks && git commit -q --amend --no-edit)
 }
+# only_the_kit <senna checkout> : settings that switch off the plugins an account brings along: senna's
+# own, if installed, and the ones Claude Code copies from the account into every new home folder. A
+# contestant gets its kit through --plugin-dir, and "plain" gets none.
+only_the_kit() {
+  { jq -r '.plugins[].name + "@senna"' "$1/.claude-plugin/marketplace.json"
+    for d in "$HOME"/.claude/plugins/synced/*/*/; do [ ! -d "$d" ] || echo "$(basename "$d")@synced"; done
+  } | jq -Rnc '{enabledPlugins: ([inputs | {key: ., value: false}] | from_entries)}'
+}
 # freeze <pid> : pause it and every process under it, and print their ids. Each is paused before its
 # children are listed, so none can start a session that is not on the list.
 freeze() { local c; kill -STOP "$1" 2>/dev/null || return 0; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do freeze "$c"; done; }

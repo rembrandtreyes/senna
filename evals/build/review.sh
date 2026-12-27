@@ -44,7 +44,7 @@ out="$(cd "$out" && pwd)"; cases_dir="$(cd "$cases_dir" && pwd)"; kits="$(cd "$k
 [ -z "$app" ] || app="$(cd "$(dirname "$app")" && pwd)/$(basename "$app")"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.com GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.com
-off="$(jq -c '{enabledPlugins: ([.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries)}' "$root/.claude-plugin/marketplace.json")"
+off="$(only_the_kit "$root")" || exit 1
 work=""
 cleanup() { stop_jobs; [ -z "$work" ] || { [ -z "$app" ] || "$app" stop "$work/repo" "$id" >/dev/null 2>&1; rm -rf "${work:?}"; }; }
 trap cleanup EXIT
