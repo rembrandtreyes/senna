@@ -73,7 +73,7 @@ count towards the round, because its first step ran with the account's plugins l
 - **The fault counter was wrong at first.** It ran only the default vitest setup and said 14 of 20,
   because this build keeps its database tests in a setup of their own. It now runs them all.
 
-**The fixing step again, with a recheck (core 0.35.0).** `/hunt` now says that a fix is new code nobody
+**The fixing step again, with a recheck (core 0.36.0).** `/hunt` now says that a fix is new code nobody
 has read, and has a fresh subagent recheck it. The same session was put back to the point after the hunt's
 report, with the same code and the same proof, and given the same prompt. The steps before the report were
 left out of its memory, to save reloading them.

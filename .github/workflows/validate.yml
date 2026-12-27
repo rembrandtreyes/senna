@@ -59,8 +59,13 @@ jobs:
         if: runner.os == 'Linux'
         run: npm ci --no-audit --no-fund
 
+      - name: Browser driver, for the page checks in scripts/tests/qa.sh (the images have Chrome)
+        run: npm install --no-audit --no-fund --ignore-scripts --prefix "$HOME/.cache/senna/present" playwright-core@1.63.0
+
       - name: scripts/validate.sh
         run: scripts/validate.sh
+        env:
+          QA_TEST_PAGE: 1 # a missing browser is a failure here, not a skip
 
       - name: scripts/lint.sh (shellcheck)
         run: scripts/lint.sh

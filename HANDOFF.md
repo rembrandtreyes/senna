@@ -2324,12 +2324,62 @@ running app, reviews. This is the tests-first stage. Core 0.34.0:
 - **Known gaps:** the hidden tests are on the builder's disk, so the guards stop an accident, not intent. A
   helper that is not locked (an existing one, or a test setup file) can still be changed. A worktree does not get the
   tests of the checkout it was made from.
-- **Next, if the owner wants it:** proof from the running app before and after a change, then rival prototypes
-  for a design decision. Neither is started.
+- **Next:** proof from the running app before and after a change (done, see below), then rival prototypes
+  for a design decision (not started).
+
+## Script tests: one per processor, parts included (2026-12-27)
+The Intel Mac in CI failed #28 on two checks with a time limit: the supply-lock check at session start (2.3s of
+2) and the nine repeats of a proven fix (8 fitted in 10 seconds). `pr-bot.sh` and `tests-first.sh` each started two
+halves at once, on top of the one test per processor. `validate.sh` now runs the parts that a test names in a
+`# parts:` line as tests of their own, and prove.sh's test sets its own window (`PROVE_SECONDS`). No limit is
+changed. Core 0.34.1. Measured on Linux: the supply-lock check takes 0.34s alone and 1.0s on an overloaded machine.
+
+## Proof from the running app, before and after (2026-12-27)
+The third stage of the development team the owner asked for. Core 0.35.0, pr-story 0.1.3:
+- **`scripts/qa.sh`** (`/qa`): one model turns a task's criteria into steps, the script starts the app from the code
+  before the change and from the code as it is now, takes both through the same steps and decides, and a second
+  model says whether the steps ask for what the task says. `again` repeats them after a fix with no model.
+- **`bots/qa-run.mjs`** starts, drives and stops the app (pages, requests, commands), `bots/qa-page.mjs` is the
+  browser part. Steps are data in a fixed shape, never code. The brief, the schema and the runner are checked
+  against each other.
+- **What the script decides:** new behaviour has to fail before and pass after, and what stays has to pass on both;
+  numbers and words are compared whole (`$5` is not in `$50`); a new page error or a new 500 fails; an expectation
+  the app did not meet cannot be changed or dropped by the writer, only taken back by the second model; steps
+  that lead nowhere twice are a finding. A check the second model does not agree with does not count.
+- **Evidence:** a pass, a fail, or "nothing to run" is filed with `evidence.sh` for the tree that was run, so the review
+  gate and `/send-it` (steps 2 and 4) take it. Not settled: nothing is filed.
+- **Copies:** made with `prove.sh open` in `~/.cache/senna/qa`, but with packages of their own (cloned on a Mac,
+  hard-linked elsewhere): Next.js 16 answers 500 from a folder whose `node_modules` are links out of it.
+- **Shared now:** finding the project, the task and its criteria moved from `tests-first.sh` to `bots/task.sh`.
+- **Also here:** the supply-lock speed check failed on the Intel Mac on `main` again (2.36s of 2) after #29, on code that
+  had passed on its branch. `validate.sh` now runs a test file with a line `# alone` after the others, with
+  nothing beside it, and that file is the first. The limit is as it was.
+- **Found by the Mac in CI:** a `case` inside `$( )`. Bash 3.2 ends the substitution at the pattern's `)`, and the quotes
+  after it paired up, so there was no syntax error, only a warning about the project's packages on every run.
+  `validate.sh` now refuses that pattern when it is on one line, in every script.
+- **Stopping the app:** its processes are found by a variable in their environment, and one that is being replaced by the
+  program it starts has none for a moment. One look missed 5 of 120 in a stress test, so `stop` wants five empty looks
+  in a row (0 of 180 since). A signal between starting the runner and keeping its process id is covered too.
+- **Checked:** fixture checks with stand-in models and a small server (`scripts/tests/qa.sh`, three parts). Live, with
+  Claude as writer and Sonnet as checker: a Vite app with a right change passed ($0.15), and a Next.js app with a
+  planted mistake at the edge (free shipping over $50 instead of from $50) failed on exactly that check ($0.21), and
+  passed with `again` once it was fixed. A Python API with a story's exact block in its task and two planted mistakes
+  (no `Retry-After` header, a limit that never ends) failed on both ($0.27), and passed once they were fixed ($0.16).
+- **What the live runs changed:** the writer put a whole Python program in a `run` step to wait out a limit, so there is
+  now a `wait` step (120 seconds at most) and a program written into a command is refused; the report named folders
+  of this machine, and no longer does; a check that found something has to come back with the same steps, since an
+  easier number would have made the finding go away.
+- **Not checked:** `agy` or Codex in either role, an app with a database or a sign-in, a monorepo, pnpm or yarn,
+  a Go or Rust app, a story that is only in `specs/<slug>/tests.md`, `/send-it` using it in a live session, a real Mac by hand (CI runs
+  the fixture checks there).
+- **Known gaps:** no phone apps. Both versions run with the packages installed now, also when the change updated
+  them. Two runs that share a database see each other's rows unless `app.sh` resets it. Pictures cannot be
+  uploaded to a pull request from a script, so the owner drops them in.
+- **Next, if the owner wants it:** rival prototypes for a design decision. Not started.
 
 ## `/hunt`: a fix gets rechecked (2026-12-27)
 A trial build for the head-to-head left six bugs, and all six came from the fix for a bug `/hunt` had proved.
-The fix reused old code for new data, its one test passed, and nobody looked further. Core 0.35.0:
+The fix reused old code for new data, its one test passed, and nobody looked further. Core 0.36.0:
 - **`/hunt` section 6** says what to do when the user asks for the fixes: run every kind of value the new caller
   can send through any old code a fix reuses, have a fresh subagent recheck the fixes, fix what it shows, and
   say what is still wrong. **`references/recheck.md`** is that subagent's brief.

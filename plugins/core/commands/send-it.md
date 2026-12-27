@@ -39,7 +39,11 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      more. Two runs at most; what still survives goes in the PR description with the reason
      (code not worth a test, a mutant that changes nothing). Never weaken or delete a test, and
      never edit the mutation command, to get it to pass.
-2. **Run it, and file what you saw.** Passing checks are not the change working. Invoke the
+2. **Run it, and file what you saw.** Passing checks are not the change working. First
+   `.harness/bin/qa status`. `passed` or `skipped`: this step is done. `stale`: the task has checks for the running
+   app, so run `.harness/bin/qa again`; it files its own evidence, and a check that fails is fixed in the
+   code. `failed` or `unsettled`: stop and tell me. Exit 3 means there are none: say in one line that `/qa` would give
+   proof from before and after, and go on by hand. Invoke the
    `run` skill (Claude Code's: it launches the app and drives it so you can see the change). Do
    not try `verify`: Claude Code's `/verify` only runs when the user types it (the Skill tool
    refuses it), though a `/verify` the user ran this session on this code counts. If `run` is not
@@ -64,7 +68,9 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    file anywhere else in the repo changes the tree and makes step 2's evidence stale): what
    changed, why, how it was verified (what step 2 ran and saw), a line for anything step 1's
    two checks left (a count that is worse or was accepted, with the reason; mutants that
-   survived), and the task link. If the `pr-story` skill is listed, invoke it in author mode to write it
+   survived), and the task link. When step 2's evidence folder has a `qa.md`, its table of before and after
+   goes in as it is, and you tell me which pictures there (`C1a.png`...) to drop into the pull request: they
+   cannot be uploaded from here. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
 5. **Review, as much as the change needs.** Run `.harness/bin/risk-tier` (written at session
    start; without it, `risk-tier.sh` in the "Harness scripts dir"). `tier: standard` gets one

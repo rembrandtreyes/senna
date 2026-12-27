@@ -13,6 +13,11 @@ while IFS= read -r f; do jq empty "$f" 2>/dev/null || err "invalid JSON: $f"; do
 while IFS= read -r f; do bash -n "$f" 2>/dev/null || err "bash syntax: $f"; done \
   < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*')
 
+# Bash 3.2, the Mac's, ends a $( ) at the ")" of a case pattern in it. That is not always a syntax error: when the
+# quotes after it happen to pair up, the script runs and the value is wrong. Put the case in a function.
+while IFS= read -r f; do err "case inside \$( ), which bash 3.2 cuts short: $f"; done \
+  < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -exec grep -nE '\$\([^()]*(^|[[:space:];])case [^()]* in [^()]*\)' /dev/null {} + | cut -c1-120)
+
 while IFS= read -r f; do [ -x "$f" ] || err "not executable: $f"; done \
   < <(find plugins \( -path '*/hooks/scripts/*.sh' -o -path '*/scripts/*.sh' \) -not -name common.sh)
 
@@ -55,18 +60,29 @@ out="$(bash scripts/check-budget.sh 2>&1)" || err "over the context budget (scri
 $out"
 
 # Script tests: each builds its own scratch repo and exits non-zero on failure. One after the other they
-# take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first.
+# take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first. A file with
+# a "# parts: a b" line is run once for each part. Starting its parts itself would put more tests on the
+# machine than it has processors, and the ones that hold something to a time limit then fail. A file with a
+# line "# alone" is one of those: it runs after the others, with nothing beside it.
 logs="$(mktemp -d)" || exit 1
 trap 'rm -rf "${logs:?}"' EXIT
 jobs="${VALIDATE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
-# shellcheck disable=SC2011,SC2012  # plain names, and find cannot sort by size
-ls -S scripts/tests/*.sh | xargs -P "$jobs" -I{} \
-  sh -c 'n="$2/${1##*/}"; bash "$1" > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs"
-for t in scripts/tests/*.sh; do
-  n="$logs/${t##*/}"; code="$(cat "$n.exit" 2>/dev/null)"
-  [ "$code" = 0 ] || err "test failed: $t (exit ${code:-unknown})
+# shellcheck disable=SC2012  # plain names, and find cannot sort by size
+ls -S scripts/tests/*.sh | while IFS= read -r t; do
+  parts="$(sed -n 's/^# parts: //p' "$t" | head -n 1)"
+  l=pool; grep -q '^# alone' "$t" && l=alone
+  for p in ${parts:-all}; do echo "$t:$p"; echo "$t:$p" >> "$logs/$l"; done
+done > "$logs/list"
+: >> "$logs/pool"; : >> "$logs/alone"
+run_tests() { xargs -P "$1" -I{} \
+  sh -c 't="${1%:*}"; p="${1##*:}"; n="$2/${t##*/}.$p"; [ "$p" != all ] || p=""; bash "$t" ${p:+"$p"} > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs" < "$2"; }
+run_tests "$jobs" "$logs/pool"; run_tests 1 "$logs/alone"
+[ -s "$logs/list" ] || err "no script tests were found"
+while IFS= read -r t; do
+  p="${t##*:}"; t="${t%:*}"; n="$logs/${t##*/}.$p"; code="$(cat "$n.exit" 2>/dev/null)"
+  [ "$code" = 0 ] || err "test failed: $t$([ "$p" = all ] || echo " $p") (exit ${code:-unknown})
 $(cat "$n.log" 2>/dev/null)"
-done
+done < "$logs/list"
 
 # Architecture model (only when the likec4 dev dependency is installed).
 if [ -d architecture ] && [ -x node_modules/.bin/likec4 ]; then

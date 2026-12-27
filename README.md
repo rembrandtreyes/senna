@@ -131,7 +131,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -211,6 +211,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
                   locked while it is built, some of them hidden (see "Tests before code")
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
+/qa               the app from before the change and from after it, taken through the same steps, with
+                  pictures side by side (see "Proof from the running app")
 /send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
                   fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
@@ -490,6 +492,43 @@ write. To read the hidden tests, run `.harness/bin/tests-first show --hidden` in
 from reading it in passing, not one that sets out to. A test can only be as good as its criterion, which is
 why you approve the list. `HARNESS_TESTS_GATE=off` turns the Stop check off.
 
+## Proof from the running app
+
+Tests that pass are not the app working. `/qa <task>` runs the app twice, once from the code before the change
+and once from the code as it is now, and a script, `.harness/bin/qa`, decides what counts:
+
+1. **Written.** One model turns the task's criteria into steps: open a page and click, send a request, or run a
+   command. It reads the code to find the way, and takes what to expect from the task.
+2. **Run twice.** The script starts the app in a scratch copy of each version, takes both through the same steps,
+   and stops everything it started. A check for something new has to fail on the old code and pass on the new.
+   One for something that should stay has to pass on both. A page that throws an error it didn't throw
+   before fails, whatever the steps say.
+3. **No talking it round.** When the app shows something else than a check expects, that is a finding. The writer
+   may find another way to the same place, and may not change what is expected there.
+4. **Checked.** A second model compares each check with the task and looks at the pictures. A check it doesn't
+   agree with doesn't count.
+
+The steps click, send and save for real, and a check may run a command, all in the copies but with your
+permissions, as a test would. So point the app at local or test services only.
+
+You get a table of before and after, a picture of each page before beside after (at desktop and phone width),
+and the answers and output from both. A pass is filed as evidence for exactly this code, so `/send-it` and the review
+gate take it, and it goes stale when the code changes. After a fix, `.harness/bin/qa again` repeats the
+same checks in seconds and asks no model. The four live runs so far cost between $0.15 and $0.27.
+
+**Starting the app.** It takes the `dev` or `start` script from `package.json`, and gives the app a free port in
+`PORT`; one that picks its own and prints its address works too. For anything else, or an app that needs a
+database first, `.harness/checks/app.sh` says how (`templates/harness-checks/app.sh` has examples). Your `.env`
+files are not copied: put what the app needs in `.harness/app.env`, which git ignores, for local or test
+services only.
+
+**What it can't do.** Phone apps (Expo, React Native), sign-ins that the project's own setup has no test account
+for, and what only a person can judge. It says so in the report, by criterion, instead of passing them. It needs Node 18,
+and for pages Playwright with a browser: the project's own, or one for all projects
+(`npm install --prefix ~/.cache/senna/present playwright-core`, with Google Chrome). Both runs use the
+packages that are installed now. If they share a database, what the first run saves is there for the second, unless
+`app.sh` resets it.
+
 ## Pull request bots
 
 A bot built from a prompt does something a little different each time. These two are a script,
@@ -558,6 +597,7 @@ replace a plugin's defaults for that project:
 | `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
 | `pr-quality.sh <changed files>` | the linters and type checks the quality bot runs |
 | `bot-test.sh <test file>` | how the bug bot and `/tests-first` run one test |
+| `app.sh` | how `/qa` starts the app (a free port is in `PORT`) |
 | `quality-rules.md` (not a script) | nothing: it adds your conventions to the quality bot's checklist |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
@@ -682,7 +722,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /tests-first /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /tests-first /qa /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief, /test-spec
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
