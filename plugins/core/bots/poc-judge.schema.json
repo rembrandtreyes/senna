@@ -1,0 +1,133 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "designs",
+    "choose"
+  ],
+  "properties": {
+    "designs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "faithful",
+          "drift",
+          "failed",
+          "good",
+          "bad",
+          "scales",
+          "still_open"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "faithful": {
+            "type": "boolean"
+          },
+          "drift": {
+            "type": "string"
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "fault",
+                "why"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "fault": {
+                  "type": "string",
+                  "enum": [
+                    "design",
+                    "build",
+                    "check"
+                  ]
+                },
+                "why": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "good": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "point",
+                "evidence"
+              ],
+              "properties": {
+                "point": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "bad": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "point",
+                "evidence"
+              ],
+              "properties": {
+                "point": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "scales": {
+            "type": "string"
+          },
+          "still_open": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "choose": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "why",
+        "unless"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        },
+        "unless": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

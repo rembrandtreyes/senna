@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.36.0"
+      "version": "0.37.0"
     },
     {
       "name": "lang-ts",
@@ -41,7 +41,7 @@
       "name": "plan",
       "source": "./plugins/plan",
       "description": "Planning pipeline: intake router, /prd, /spec, reviewer lenses, /present review decks, /debrief feedback ledger, /test-spec stories to approve before the build, with requirement IDs traced into tasks and tests.",
-      "version": "0.15.1"
+      "version": "0.16.0"
     },
     {
       "name": "pr-story",

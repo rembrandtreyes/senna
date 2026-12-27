@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154,SC2034
 # Asking a model for one step, with a fixed answer shape. Sourced by the scripts that use models
-# (scripts/pr-bot.sh, scripts/tests-first.sh), which set:
+# (scripts/pr-bot.sh, scripts/tests-first.sh, scripts/qa.sh, scripts/poc.sh), which set:
 #   run          the folder that gets each step's prompt, answer and errors
 #   tmp          a scratch folder
 #   model_limit  seconds for one call; budget: dollars for one claude call
@@ -14,7 +14,7 @@ can_ask() {
   case "$1" in
     claude|claude:?*) command -v claude >/dev/null || die "the $2 is $1, and claude is not installed" ;;
     agy|agy:?*) command -v agy >/dev/null || die "the $2 is $1, and agy (Google's Antigravity CLI) is not installed. Install it, or name another model: --$2 claude:sonnet"
-      [ "${3:-}" != writes ] || die "agy only reads here, and the $2 writes a test: use it as the checker" ;;
+      [ "${3:-}" != writes ] || die "agy only reads here, and the $2 writes files: use it as the checker" ;;
     codex|codex:?*) command -v codex >/dev/null || die "the $2 is $1, and codex is not installed. Install it, or name another model: --$2 claude:sonnet"
       [ -n "${CODEX_API_KEY:-}" ] || codex login status >/dev/null 2>&1 || die "the $2 is $1, and codex is not signed in: run codex login" ;;
     cmd:?*) [ -x "${1#cmd:}" ] || die "the $2 is $1, which is not a program" ;;

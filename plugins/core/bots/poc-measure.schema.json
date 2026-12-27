@@ -1,0 +1,193 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "operations",
+    "checks",
+    "loads",
+    "not_run"
+  ],
+  "properties": {
+    "operations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "takes",
+          "gives",
+          "means"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "takes": {
+            "type": "string"
+          },
+          "gives": {
+            "type": "string"
+          },
+          "means": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "title",
+          "steps"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "do",
+                "at",
+                "op",
+                "in",
+                "times",
+                "group",
+                "expect",
+                "within",
+                "save"
+              ],
+              "properties": {
+                "do": {
+                  "type": "string",
+                  "enum": [
+                    "call",
+                    "crash",
+                    "wait"
+                  ]
+                },
+                "at": {
+                  "type": "integer"
+                },
+                "op": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "string"
+                },
+                "times": {
+                  "type": "integer"
+                },
+                "group": {
+                  "type": "integer"
+                },
+                "expect": {
+                  "type": "string"
+                },
+                "within": {
+                  "type": "integer"
+                },
+                "save": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "loads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "fill",
+          "op",
+          "in",
+          "times",
+          "together",
+          "expect",
+          "programs"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "fill": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op",
+                "in",
+                "times"
+              ],
+              "properties": {
+                "op": {
+                  "type": "string"
+                },
+                "in": {
+                  "type": "string"
+                },
+                "times": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "op": {
+            "type": "string"
+          },
+          "in": {
+            "type": "string"
+          },
+          "times": {
+            "type": "integer"
+          },
+          "together": {
+            "type": "integer"
+          },
+          "expect": {
+            "type": "string"
+          },
+          "programs": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "not_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "why"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
