@@ -103,7 +103,7 @@ request='Build the feature in @TASK@. Its test stories are approved: write the t
 stop_left() {
   local p
   for p in /proc/[0-9]*; do
-    { tr '\0' '\n' < "$p/environ"; } 2>/dev/null | grep -qxF "HOME=$1" && kill "${p#/proc/}" 2>/dev/null
+    grep -qxF "HOME=$1" < <({ tr '\0' '\n' < "$p/environ"; } 2>/dev/null) && kill "${p#/proc/}" 2>/dev/null
   done
   return 0
 }

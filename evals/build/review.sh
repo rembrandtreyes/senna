@@ -85,7 +85,7 @@ verdict() {
   local n="$1" m
   [ -s "$rd/proof/bug-$n.patch" ] && ls "$rd/proof/bug-$n".test.* >/dev/null 2>&1 || { echo "no test or no fix"; return; }
   # A fix that edits a test could make anything pass.
-  if grep -E '^(\+\+\+|---) ' "$rd/proof/bug-$n.patch" | grep -qE '(__tests__|__mocks__|\.(test|spec)\.|(^|/)(tests?|e2e)/)'; then echo "the fix changes a test"; return; fi
+  if grep -qE '^(\+\+\+|---) (.*(__tests__|__mocks__|\.(test|spec)\.)|(.*/)?(tests?|e2e)/)' "$rd/proof/bug-$n.patch"; then echo "the fix changes a test"; return; fi
   as_built; { fails "$n" && fails "$n"; } || { echo "the test passes on the build"; return; }
   with_fix "$n" || { echo "the fix does not apply"; return; }
   ! fails "$n" || { echo "the test fails with the fix too"; return; }

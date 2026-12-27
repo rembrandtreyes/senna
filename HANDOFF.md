@@ -2389,6 +2389,8 @@ The fix reused old code for new data, its one test passed, and nobody looked fur
   capture screenshot" for the first one and took the second a moment later. `shoot` in `qa-page.mjs` asks up to three
   times for that answer only. Before this the log said only "Node.js v22.23.2", one failure kept the other pictures
   back, and the report named a picture that was not there. Why Chrome does it is not known; it never did here on Linux.
+- **Linter versions:** the Mac in CI has shellcheck 0.12.0, the cloud machine 0.11.0. The new one also reports a pipe into
+  `grep -q` under `pipefail` (SC2337), which can turn a match into a miss. `pip install shellcheck-py` has it.
 - **Not checked:** any other change or language, `/vet` and `/send-it` (their reviewer already reads fixes again),
   and whether a second recheck pays for itself.
 - **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck
