@@ -372,6 +372,7 @@ ok "/hunt runs no code from a fork without a yes" 'grep -qF "fork: (.head.repo.f
 ok "/hunt <level> passes the range, the nits and the focus on" 'grep -qF -- "--include-nits --include-pre-existing <target>" "$sk" && grep -qF "<merge-base>..<head>" "$sk" && grep -qF "with a focus on <focus>" "$sk"'
 ok "/hunt sets an earlier hunt's proofs aside" 'grep -qF "prove begin --name" "$sk"'
 ok "/hunt reruns the proofs and reports from the record" 'grep -qF "prove rerun --name" "$sk" && grep -qF "prove status --name" "$sk"'
+ok "/hunt has the fixes rechecked by someone else before they count" 'grep -qF "one fresh \`general-purpose\` subagent" "$sk" && grep -qF "references/recheck.md" "$sk" && [ -s "${ve%/*}/recheck.md" ]'
 ok "the verifiers prove with the script, in its scratch copy" '[ "$(grep -oE "bash <prove.sh> (open|run|reset|close)" "$ve" | sort -u | wc -l)" -eq 4 ]'
 
 echo "prove: $checks checks, $fails failed"

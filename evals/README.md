@@ -66,12 +66,35 @@ count towards the round, because its first step ran with the account's plugins l
 | Duplicated blocks, unused exports, complex functions | 0, 1, 0 |
 | Cost | $7.87 to build, $2.77 to review |
 
-- **senna doesn't check its own fixes.** `/hunt` proved that edited posts downloaded as HTML source.
+- **senna didn't check its own fixes.** `/hunt` proved that edited posts downloaded as HTML source.
   The step after it fixed that by reusing the editor's converter, and all six bugs are formatting
   that this converter loses or garbles. Nothing looked at the fix.
 - **$8 is too little for senna's four steps.** It ran out before `/send-it`.
 - **The fault counter was wrong at first.** It ran only the default vitest setup and said 14 of 20,
   because this build keeps its database tests in a setup of their own. It now runs them all.
+
+**The fixing step again, with a recheck (core 0.35.0).** `/hunt` now says that a fix is new code nobody
+has read, and has a fresh subagent recheck it. The same session was put back to the point after the hunt's
+report, with the same code and the same proof, and given the same prompt. The steps before the report were
+left out of its memory, to save reloading them.
+
+| Measured | Trial | With the recheck |
+|---|---|---|
+| Hidden checks | 11 of 11 | 11 of 11 |
+| Proven bugs left | 7 (the review counted 6) | 4 |
+| of those, brought in by the fix | 6 | 3 |
+| Faults its tests missed | 5 of 20 | 3 of 20 |
+| Cost of the fixing step | $0.34 | $2.21 |
+
+- **All six bugs of the first fix are gone**, by the tests that had proved them. It ran the editor's real
+  output through the old converter first, saw what got lost, and wrote a converter for the export alone. The
+  recheck then found six more problems in that version.
+- **The three that are left are rarer:** a post that starts with a typed HTML tag, a typed `<br>`, and a link
+  with `>` in its address. The recheck had reported the first two. senna fixed them in part and said that they
+  were still wrong. It had $2.30 for the step, so there was no second recheck.
+- **The review is not steady.** The seventh bug, a download too large for the host, is in both builds: its
+  test fails on both. The first review found it and threw it out, the second counted it. One build and one
+  review each is a small sample, so a difference of one bug in the round says little.
 
 ## Experiments
 `evals/experiments/<name>/` holds a measurement made before building something, with its result:

@@ -51,5 +51,7 @@ applies this and nothing else.
 - Five features can show a large difference, not a small one, and one build each can be lucky.
 - senna's bug search was tuned on reviews of the later fixes to three of the five features. senna
   holds no mention of those bugs, but that overlap is reported with the result.
+- senna's recheck of its own fixes was added after a trial build of one of the five features, the
+  downloads. That result is shown apart as well as in the total.
 - The features come from one app, in one language.
 - The reviewer is a model. That is why a bug needs a failing test and a fix that cures it.

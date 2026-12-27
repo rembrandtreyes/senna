@@ -2326,3 +2326,16 @@ running app, reviews. This is the tests-first stage. Core 0.34.0:
   tests of the checkout it was made from.
 - **Next, if the owner wants it:** proof from the running app before and after a change, then rival prototypes
   for a design decision. Neither is started.
+
+## `/hunt`: a fix gets rechecked (2026-12-27)
+A trial build for the head-to-head left six bugs, and all six came from the fix for a bug `/hunt` had proved.
+The fix reused old code for new data, its one test passed, and nobody looked further. Core 0.35.0:
+- **`/hunt` section 6** says what to do when the user asks for the fixes: run every kind of value the new caller
+  can send through any old code a fix reuses, have a fresh subagent recheck the fixes, fix what it shows, and
+  say what is still wrong. **`references/recheck.md`** is that subagent's brief.
+- **Checked:** the same step of the same build again. Bugs brought in by the fix went from 6 to 3, for $2.21 where
+  the step cost $0.34 (evals/README.md, "Head-to-head").
+- **Not checked:** any other change or language, `/vet` and `/send-it` (their reviewer already reads fixes again),
+  and whether a second recheck pays for itself.
+- **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck
+  adds about $2.
