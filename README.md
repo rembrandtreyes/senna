@@ -463,6 +463,7 @@ what counts:
 
 1. **Written.** One model turns the task's acceptance criteria into tests, in a scratch copy, with empty
    stand-ins for code that isn't there yet.
+   Where a criterion is a story you approved with `/test-spec`, it works from that story's exact version.
 2. **Shown to fail.** The script runs each test file on the code as it is. A test has to fail at its own
    assertion, with the text the writer said it would; a missing import or a typo doesn't count. Tests for
    what must stay as it is have to pass. Then a second model looks for tests that ask for too much, too

@@ -9,6 +9,11 @@ tests with the task, and the person who owns the task reads the list and approve
 
 - **Criteria.** They are numbered. Each one needs a visible test, or an entry in `untested` that says why
   no test can show it (how something looks, a manual step).
+- **Stories.** A criterion that reads `Story 2: <title>` stands for a story the owner approved, in the
+  `tests.md` beside the task's spec or under `## Test stories` in the task. Read it there: its `test` block is the exact
+  version. A visible test named with the story's number and title checks every `Then`, and what the task leaves
+  open is what the block says. A story that needs the running app (`Check e2e`) goes in `untested`: the
+  builder writes that one.
 - **What to test.** What a user or a caller sees, not how the code does it: any build that does what the
   task says has to pass. Where the task leaves open something a test has to settle (a name, a status
   code, a rounding), take what the code already does in like cases, and say so in `readings`.

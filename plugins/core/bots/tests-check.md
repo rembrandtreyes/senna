@@ -11,6 +11,10 @@ Give one verdict for each test, against the numbered criterion it names:
 - `wrong`: it asks for the opposite of the task, or for a result the task rules out.
 - `weak`: a build that gets this criterion wrong would pass.
 
+A criterion that reads `Story 2: <title>` stands for that story's `test` block, in the `tests.md` beside the
+task's spec or under `## Test stories` in the task. The block is part of what the task says: read it, and
+judge against every `Then`.
+
 `reason`: for anything but `ok`, name that build: what it does, and why the test fails or passes for it. If
 you cannot name one, the verdict is `ok`. A test marked hidden is not shown to the builder: judge whether
 someone who has only the task, the `readings` and the `interface` could be expected to pass it.

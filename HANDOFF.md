@@ -2303,6 +2303,9 @@ running app, reviews. This is the tests-first stage. Core 0.34.0:
   or unpack `.harness/tests-first/`, and `tests-gate.sh` (Stop) compares hashes and asks for a `verify` once the
   task is in review. `approve`, `unlock`, `reveal` and `drop` are refused in parallel and auto modes, except from
   a terminal.
+- **With `/test-spec`:** that is where the owner approves what gets tested; this writes and locks the tests for
+  it. `/breakdown` puts a story in a task as its title only, so both briefs now say to read the story's block in
+  `tests.md` (added when the two were merged; no live run has used it yet).
 - **Shared with the bug bot now:** `bots/models.sh` (asking a model) and `bots/test-command.sh` (running one
   test file; for Go, only that file's tests). Also new: `prove.sh said` and `baselines.sh count`.
 - **Fixed on the way, in the bug bot:** from the second try on, a new file in the trial fix was not passed to

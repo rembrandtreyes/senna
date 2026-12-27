@@ -119,6 +119,9 @@ ok "a hidden test is a number to whoever reads the output" 'grep -qF "1 hidden t
 ok "nothing readable on disk gives it away" '! grep -rqi "secret-edge\|shipping-edge" "$r/.harness" && [ ! -d "$r/.harness/hunt/tests-T-1-shipping.proofs" ] && [ -z "$(ls "$tmp/t")" ]'
 ok "the writer gets the criteria by number and the project's rubric" 'grep -q "^C2. The total stays as it is" "$ANS/write-1.asked" && grep -q "user-visible behavior or contract" "$ANS/write-1.asked"'
 ok "the checker gets the tests and not the expected text" 'grep -q "SECRET-EDGE" "$ANS/check-1.asked" && ! grep -q "\"expect\"" "$ANS/check-1.asked"'
+fresh; mkdir -p "$r/specs/shipping"; echo "Then  shipping is free" > "$r/specs/shipping/tests.md"
+echo 'cat specs/shipping/tests.md > "$ANS/story"' >> "$ANS/write.sh"; T write; rm -r "${r:?}/specs"
+ok "the writer can read an approved story that isn't committed yet, and both models are told to" '[ "$code" -eq 0 ] && grep -q "shipping is free" "$ANS/story" && grep -qF "Story 2: <title>" "$ANS/write-1.asked" && grep -qF "Story 2: <title>" "$ANS/check-1.asked"'
 T show; ok "show prints the report again" '[ "$code" -eq 0 ] && grep -qF "**C1.**" <<<"$out"'
 T show --hidden; ok "show --hidden refuses without a terminal" '[ "$code" -eq 2 ] && ! grep -qi secret-edge <<<"$out$err"'
 if command -v python3 >/dev/null; then
