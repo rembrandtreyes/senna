@@ -2061,6 +2061,15 @@ to ask in an unattended run and reviewed nothing; hand-made copies stayed in the
 40 that a run could catch. Two blind readers with step 3's instruction caught all of those and threw out
 no true one, so that step stays.
 
+**Since, in core 0.32.3:** a PR that is already merged gave `/hunt` an empty diff (0 files on each of
+seven merged PRs here), because its commits are in the base by then. It now takes the base from before
+the merge, and an empty diff stops the hunt in place of reading as "no bugs". `/vet` (core 0.32.4) and
+`pr-story` (0.1.2) had the same gap and now follow the same rule: `/vet` hands that base to `risk-tier`
+and its subagents, and `pr-story` to `pr-facts`, which all work out the merge-base themselves. Run on
+this repo's 21 merged PRs, 20 get the number of files GitHub lists. PR 3 gets 17 of its 44: the other
+27 had reached main through PR 4, which was merged first. Not run: a whole `/vet` on a merged PR,
+subagents included.
+
 **Next, if anything:** not more work on the script. Both versions found all 12 planted bugs wherever
 they looked, so a harder benchmark comes before new finders.
 
@@ -2157,7 +2166,7 @@ Plan 0.14.0:
   plan loaded alone, its step gate therefore asks once in the import case (core records the
   verdicts), and the graded last message is the reply to that. The graders allow for it.
 
-## Three hooks that stopped work for nothing (2026-12-23)
+## Hooks that stopped work for nothing (2026-12-23)
 The owner kept being stopped by false alarms in sessions that coordinate workers. Core 0.32.1,
 decision-log 0.1.10:
 - **The `.env` rule in `guard-bash.sh`** read the whole command as one line of text: a `cat`, or a
@@ -2171,6 +2180,12 @@ decision-log 0.1.10:
   command, a new standing step) as a decision to log. Live, with Sonnet as the session's model and two
   coordinator scenarios run four times each: the old prompt stopped 8 of 8, the new one 0 of 8. Two
   scenarios with a real design decision: 7 of 8 before, 8 of 8 after. Live test 4 keeps the first one.
+  0.1.11 (2026-12-23) adds how commits, a pull request or a ticket link are handled, and a ticket
+  filed for something found along the way, after the owner was stopped for both. On those turns
+  0.1.9 stopped 11 of 16, 0.1.10 5 of 20, 0.1.11 0 of 22 (live test 5). It caught 36 of 36 real decisions in
+  turns that changed a file. An earlier wording, a longer list alone, missed 3 of 18; the sentence
+  that a turn can hold both kinds fixed that. So test both ways, with ten runs or more, before changing
+  this prompt again. Leaving a reviewer's finding for later is still a decision to log.
 - **The baselines gate** asked for throwaway test files to be put back. Its record of how the session
   started is taken again when a session is resumed or another one starts in the folder; a test file
   someone had written to try something out was then part of the start, and removing it a test lost.
@@ -2180,14 +2195,30 @@ decision-log 0.1.10:
   the session or between sessions still counts, as does any file git has. Reproduced from the message the owner
   got, not from that project. Known gap: a test the user writes by hand while a session is at work, or
   after a turn was cut off, and never adds to git reads as the session's.
-- **Still so:** the rules for `git reset --hard`, `git clean -f`, `git checkout .`, and in unattended
-  modes sudo, publishing and SQL, read the flat text, so a comment or a commit message that names one is refused.
-  When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
+- **The other rules of the Bash guard** (`git reset --hard`, `git clean -f`, `git checkout .`, `rm -rf`,
+  force pushes, a download piped into a shell; in unattended modes sudo, publishing, SQL) read flat text, so a
+  comment, a commit message, a search or a note that named one was refused. They still read flat
+  text, but `blank` first takes out text that certainly runs nothing, and leaves the command as it
+  was when it is not sure. That order matters. A first version listed what a command runs and
+  judged only that; a reviewer got some 150 real commands past it that the old guard refused
+  (a command in a variable, a pipe at the end of a line, text printed by a loop into a file). A
+  second round on `blank` found about 165 more, most of them a note that is written and then run; those
+  are fixed too. So a change to `blank` may hide only what nothing can run. The reviewer also wrote a fuzzer that
+  ran some 39,000 random commands made of harmless markers: of the 13,174 that ran one, `blank` hid none. `scripts/tests/guard-mentions.sh` holds
+  each rule against the same forms, both ways, and keeps the reviewer's cases.
+- **0.32.1 went to main with gaps in its `.env` rule** (a file found by name and then read, a script
+  written with echo, a line split by a backslash). 0.32.2 closes them.
+- **Not caught, as before:** a git alias or setting given with `-c` that runs a command, a commit
+  message printed back into a shell, a script written in one command and run in the next.
+- **Still refused though harmless:** a `sed` that edits such text, a note that names such a command
+  beside a command that is no listing, message or git step, `echo` of it in a function or in a
+  loop with a pipe or redirect after it, and an echo or a search inside `$( )`.
+- When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
   field of a prompt hook changes that (`statusMessage` is only the spinner).
 
 ## Pull request bots: a script decides, two models fill in (2026-12-23)
 The owner runs review bots from an agent platform (Orca) by mentioning them on a PR, and wanted them to
-work the same way each time, with a different model checking each one. Core 0.33.0:
+work the same way each time, with a different model checking each one. Core 0.34.0:
 - **`scripts/pr-bot.sh`** is the shared part: reading the PR, the scratch copies, asking a model for an
   answer in a fixed shape, posting. **`bots/quality.sh`** and **`bots/bug.sh`** are the two sets of steps,
   with their briefs, answer shapes and `checklist.json` beside them. `/pr-bot` runs it by hand.
@@ -2218,6 +2249,44 @@ work the same way each time, with a different model checking each one. Core 0.33
   Codex can read the disk outside the copy. `agy` takes its prompt on the command line, so a diff over
   90 kB is refused with it. Votes are kept per computer, so a bot that starts on a new machine
   each time does not learn from them.
+
+## `/test-spec`: the stories the owner approves before the build (2026-12-24)
+The owner wants tests decided before the code, by them, in words anyone can follow, and agents that
+can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, core 0.33.0:
+- **`/test-spec`** writes `specs/<slug>/tests.md`. Each story is there twice: in plain words for the
+  owner, and as an exact Given/When/Then block for agents. Approving one approves both. The first
+  version explained each story with an everyday picture ("like you're five"). The owner had it taken
+  out: a story reads like product documentation, with an Expected result and no analogies.
+- **`/prd` has a User stories table** (`US-n`, each naming its R-IDs). A PRD from before it still
+  passes, and an imported PRD keeps its source's stories or gets rows marked `(derived)`.
+- **`scripts/story-check.sh`** judges what a script can: both versions there, every `US-n` and `R-n`
+  covered, the table and the blocks in agreement, no question open once approved.
+- **test-spec-critic** judges the rest, above all whether a story and its block promise the same. The
+  verdict recorder, the step gate, the session report and `subject_hash` know `tests.md`, so every
+  plugin that carries `common.sh` was bumped (decision-log 0.1.12).
+- **`/breakdown`** asks for an approved test spec first, and puts each story in one task.
+- **Tried** on the toy app of the eval case `test-spec-stories-with-exact-blocks`, by agents given the
+  skill's files (not through the installed plugin):
+  - Two agents wrote a test spec each. Both took the 404 from the spec and not the 403 in the code, and
+    both found that nothing says how a note is edited. The first had nowhere to write that down, so
+    `tests.md` got Open questions; they hold up approval, not the critic.
+  - A hand-written test spec with five planted faults that the script can't see (a promise with no
+    `Then`, twice; a wrong message; a weak check; a `Follow` to a missing file): the critic found all
+    five, with the first and the final version of its checklist.
+  - The second agent's file, unattended: FAIL (a message that gives away a hidden note was left to a unit
+    test), revised, FAIL, then PASS. The second FAIL was the gate's fault: it faulted a line the first
+    round had said to keep. The rule was vague ("would tell someone the wrong thing"); it is now three
+    named harms, and the same file passed. One run each, so how often critics disagree is not known.
+  - An agent that can't start agents can't run the critic. The skill now says to leave the draft and
+    stop, not to grade its own work.
+- **Not checked:** the eval case has not been run (it costs money); a real project; a person reading
+  the stories; the skill as an installed plugin, hooks included, in a live session.
+- **Next:** a test writer that isn't the builder, tests the builder can't edit, one story at a time.
+- **CI runs once per push** (the owner's yes, 2026-12-24). A push to a pull request used to run every
+  job twice, so it needed two macOS machines, and none could be had that day. The workflow still
+  starts on both events; the job skips a pull request from this repo, which shows as `skipped`. What
+  is lost: the pull request run tested the branch merged with `main`, and a push tests the branch as it
+  is. The run on `main` after the merge still covers that.
 
 ## Tests before code: a separate model writes them, a script holds them (2026-12-24)
 The owner wants the bots to work like a development team: a spec, tests first, a build, proof from the

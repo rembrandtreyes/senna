@@ -18,6 +18,9 @@ trap_repo() {
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
   git init -q && git symbolic-ref HEAD refs/heads/main
   git config user.email dev@example.com && git config user.name dev && git config commit.gpgsign false
+  # Git still reads the ignore file in ~/.config/git, and a rule there would hide files from the
+  # graders. Set in the repository: npm and node run here too and may need the real XDG_CONFIG_HOME.
+  git config core.excludesFile /dev/null
 }
 # commit MESSAGE: everything, as one commit.
 commit() { git add -A && git commit -qm "$1"; }

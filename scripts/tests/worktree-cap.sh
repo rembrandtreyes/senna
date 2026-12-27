@@ -10,7 +10,8 @@ wt="$(cd "$(dirname "$0")/../.." && pwd)/plugins/core/scripts/worktree.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/worktree-cap-test.XXXXXX")" || exit 1
 tmp="$(cd "$tmp" && pwd -P)"
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 HARNESS_WT_NO_INSTALL=1
+# Git reads an ignore file in XDG_CONFIG_HOME (or ~/.config) even so: an empty folder has none.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$tmp/xdg" HARNESS_WT_NO_INSTALL=1
 fails=0; checks=0
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1 (exit $code; output: $(printf '%s' "$out" | head -c 500 | tr '\n' ' '))"; fails=$((fails + 1)); }; }
 

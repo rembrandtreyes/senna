@@ -1,8 +1,8 @@
 # plan
 
 The planning pipeline from `docs/planning-pipeline.md`: route a request, then take features and
-projects through PRD → spec → present → review → feedback → build, with requirement IDs (`R-n`)
-traced end to end. Artifacts for each feature live in `specs/<slug>/` in the target project.
+projects through PRD → spec → present → review → feedback → test spec → build, with requirement IDs
+(`R-n`) traced end to end. Artifacts for each feature live in `specs/<slug>/` in the target project.
 
 Built in the order listed in HANDOFF.md (Phase 2). Components land here as they are built:
 
@@ -18,7 +18,8 @@ Built in the order listed in HANDOFF.md (Phase 2). Components land here as they 
 | `/publish`, adapters (`artifact`, `static`; `vercel` on request, untested) | skill, docs | 9 ✓ |
 | `/debrief`, `scripts/feedback.mjs` | skill, script | 9 ✓ |
 | SessionStart spec report, deck staleness hook | hooks | 10 ✓ |
-| Step gate: a PRD or spec in review needs a critic PASS for its current content | hook | later ✓ |
+| `/test-spec`, test-spec-critic, `scripts/story-check.sh`: `tests.md`, the stories the user approves before the build | skill, agent, script | later ✓ |
+| Step gate: a PRD, spec or test spec in review needs a critic PASS for its current content | hook | later ✓ |
 | `/breakdown` from a spec, reviewer R-ID check (`rid-check.sh`) | in core | 10 ✓ |
 
 Start by describing the work in plain words; the router picks it up. There is no `/plan`

@@ -75,10 +75,10 @@ with you, so you never ship alone.
   (unit, integration, or the running app) that fails on the change, passes with the fix, and
   fails again without it. A script (`prove.sh`) does the runs and files both patches and the
   logs, and `/hunt` repeats every proof in a fresh copy before it reports it as proven. The
-  review covers uncommitted and untracked files, and code from a fork is not run without your
-  yes. The tests come back in the report for the author to keep, and each must-fix a user would
-  meet (a page, an API route, a job) is also reproduced in the running app, against local
-  services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  review covers uncommitted and untracked files, and a PR that is already merged; code from a fork
+  is not run without your yes. The tests come back in the report for the author to keep, and each
+  must-fix a user would meet (a page, an API route, a job) is also reproduced in the running app,
+  against local services. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
   must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
@@ -131,7 +131,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 | Plugin | For | What it brings |
 |---|---|---|
 | `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
-| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`; requirement IDs traced from PRD to task to test |
+| `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
@@ -156,9 +156,15 @@ In Claude Code, once per machine:
 ```
 
 > [!NOTE]
-> Installed plugins are a cached copy. After pushing harness changes, run
-> `/plugin marketplace update senna`. Installed under the old name `my-harness`? Run
-> `/plugin marketplace remove my-harness`, then the four commands above.
+> Installed plugins are a cached copy, and auto-update is off unless you turn it on. After harness
+> changes are pushed, run `/plugin`, open the **Marketplaces** tab, select `senna` (auto-update is
+> here too) and choose **Update marketplace**, then run `/reload-plugins`. In a shell it takes two
+> steps, since the first only refreshes the list: `claude plugin marketplace update senna`, then
+> `claude plugin update core@senna`, and the same for each other plugin you installed.
+> `claude plugin list` shows the versions you have.
+>
+> Installed under the old name `my-harness`? Run `/plugin marketplace remove my-harness`, then the
+> four commands above.
 
 Then set up your machine and each project:
 
@@ -197,6 +203,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /spec <PRD>       the same from a PRD your team already wrote (a file, a link, pasted text): it is
                   imported with requirement IDs traced to the source, and never edited
 /present          review deck for humans; /design-review and /debrief close the loop
+/test-spec        what gets tested, as short stories you approve, each with an exact version the
+                  agents build from → tests.md, gated by the test-spec-critic
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
 /tests-first T-3  a model that won't build the task writes its tests; you approve them, and they are
                   locked while it is built, some of them hidden (see "Tests before code")
@@ -592,6 +600,38 @@ The parts that are *you* travel, and the parts that are *theirs* plug in.
 4. **Promote generic improvements back** to your personal repo only if they contain nothing
    company-specific.
 
+#### Try it on your own first
+
+One feature is a fair trial, and it asks nothing of the team: the harness is on for you alone, and
+none of its files show in `git status`. From the root of their repo:
+
+```bash
+claude plugin marketplace add rembrandtreyes/senna
+claude plugin install core@senna --scope local
+claude plugin install plan@senna --scope local
+printf '%s\n' specs/ tasks/ .harness/ .claude/settings.local.json >> .git/info/exclude
+```
+
+`--scope local` turns a plugin on for this clone only. The last line hides the harness's files in
+this clone only; leave out `specs/` or `tasks/` if the repo already has that folder. Add the
+`lang-*` plugin the same way when you start to build.
+
+- **Skip `templates/project-settings.json`.** Committed, it installs the plugins for everyone who
+  trusts the repo.
+- **Start with `/route`**, or with `/spec <path or link>` if the team already wrote a PRD. Split a
+  big feature into slices, and take one from spec to pull request before you spec the next.
+- **Run `/adopt`** if the repo has its own skills, so the team's conventions win.
+- **Say no to LikeC4** when `/spec` offers it: it adds a dev dependency to their `package.json`.
+  The spec gets a component table instead.
+- **Build one task at a time.** Hidden files don't reach a new `/worktree`, and git refuses to add
+  a hidden task file, so tell `/send-it` to leave that commit out.
+- **Sharing is a separate decision.** `/send-it` pushes your branch and opens a draft PR.
+  `/publish` puts the review deck on claude.ai, under the account you're signed in with, or commits
+  it to their repo; to commit it, take `specs/` out of `.git/info/exclude` first.
+
+To undo it, run `claude plugin uninstall <name>@senna --scope local` for each plugin, then delete the
+folders the harness made and its lines in `.git/info/exclude`.
+
 ## Does it help? Measure it
 
 `evals/` holds two tiers, both run against plain Claude Code, because a harness feature that
@@ -616,7 +656,7 @@ evals/replay/run.sh --jobs 4      # 5 merged PRs redone by plain Claude Code and
 - Run `scripts/validate.sh` before pushing. It checks JSON, bash syntax, executability, synced
   copies, versions, and frontmatter, and runs the fixture tests in `scripts/tests/`.
 - Run `scripts/lint.sh` (shellcheck, with the flags in CLAUDE.md) when you touch a script. CI
-  runs both on every push and pull request, on Linux and on macOS, where `/bin/bash` is 3.2
+  runs both once on every push, and on pull requests from forks, on Linux and on macOS, where `/bin/bash` is 3.2
   (`.github/workflows/validate.yml`).
 - Bump `version` in both `plugin.json` and `marketplace.json` when you change a plugin.
 - Grow the harness from failures: when something goes wrong twice, `/retro` should turn it into
@@ -640,7 +680,7 @@ plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
                   /breakdown /tests-first /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
-  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief
+  plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief, /test-spec
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill

@@ -190,15 +190,17 @@ tmpbase="$(printf '%s' "${TMPDIR:-/tmp}" | sed 's|//*|/|g; s|\(.\)/$|\1|')"
 plug="$(mktemp -d "$tmpbase/replay-plugins.XXXXXX")" || exit 1
 # Every temp folder this run makes is listed, and removed when the run ends, however it ends.
 : > "$out/.temp-folders"
-# below <pid> : every process under it, children first to last
-below() { local c; for c in $(pgrep -P "$1" 2>/dev/null); do echo "$c"; below "$c"; done; }
+# freeze <pid> : pause it and every process under it, and print their ids. Each is paused before its
+# children are listed, so none can start a session that is not on the list.
+freeze() { local c; kill -STOP "$1" 2>/dev/null || return 0; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do freeze "$c"; done; }
 cleanup() {
   # Runs still going are stopped first, sessions included: a session left behind would work on in
   # a folder that is gone, up to its timeout, and be paid for.
   local j all=""
-  for j in $(jobs -p); do all="$all $j $(below "$j" | tr '\n' ' ')"; done
+  for j in $(jobs -p); do all="$all $(freeze "$j" | tr '\n' ' ')"; done
+  # A paused process acts on the first signal when the second wakes it.
   # shellcheck disable=SC2086  # one word per process id
-  [ -n "$all" ] && kill $all 2>/dev/null
+  [ -n "$all" ] && { kill $all; kill -CONT $all; } 2>/dev/null
   [ -n "${KEEP:-}" ] && return 0
   rm -rf "$plug"
   while IFS= read -r d; do case "$d" in */replay-run.*) rm -rf "$d" ;; esac; done < "$out/.temp-folders" 2>/dev/null

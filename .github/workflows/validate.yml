@@ -1,7 +1,8 @@
-# Runs the repo's own checks on every push and pull request: scripts/validate.sh (JSON, bash
-# syntax, synced helpers, versions, frontmatter, built-in name collisions, every fixture test in
-# scripts/tests/, the architecture model) and scripts/lint.sh (shellcheck). macOS is in the matrix
-# because the hooks have to run on its bash 3.2 and BSD tools, and /bin/bash there is 3.2.
+# Runs the repo's own checks once on every push, and on pull requests from forks (their pushes
+# don't run here): scripts/validate.sh (JSON, bash syntax, synced helpers, versions, frontmatter,
+# built-in name collisions, every fixture test in scripts/tests/, the architecture model) and
+# scripts/lint.sh (shellcheck). macOS is in the matrix because the hooks have to run on its bash 3.2
+# and BSD tools, and /bin/bash there is 3.2.
 name: validate
 
 on:
@@ -18,12 +19,17 @@ concurrency:
 jobs:
   validate:
     name: validate (${{ matrix.os }})
+    # A pull request from this repo was already checked by its push. Running it again doubled the wait
+    # for a macOS machine, and jobs that get none are cancelled after 15 minutes.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30 # Intel Macs are slower; the slowest Apple silicon run took 12
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Intel, not macos-latest: GitHub is short of Apple silicon machines, and its /bin/bash is 3.2 too.
+        # Go back to macos-latest once https://github.com/actions/runner-images/issues/15291 is closed.
+        os: [ubuntu-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
@@ -34,7 +40,17 @@ jobs:
         run: |
           command -v jq >/dev/null || { echo "jq is missing from the runner image"; exit 1; }
           if ! command -v shellcheck >/dev/null; then
-            if [ "$RUNNER_OS" = macOS ]; then brew install shellcheck; else sudo apt-get update && sudo apt-get install -y shellcheck; fi
+            if [ "$RUNNER_OS" = Linux ]; then
+              sudo apt-get update && sudo apt-get install -y shellcheck
+            elif [ "$RUNNER_ARCH" = ARM64 ]; then
+              brew install shellcheck
+            else # Homebrew has no built shellcheck for Intel Macs; it would compile it
+              cd "$RUNNER_TEMP"
+              curl -fsSL --retry 3 -o sc.tar.xz https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.darwin.x86_64.tar.xz
+              echo "31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a  sc.tar.xz" | shasum -a 256 -c -
+              tar -xJf sc.tar.xz
+              sudo install -m 755 shellcheck-v0.12.0/shellcheck /usr/local/bin/shellcheck
+            fi
           fi
           bash --version | head -n 1; /bin/bash --version | head -n 1
           jq --version; shellcheck --version | sed -n 's/^version: /shellcheck /p'; git --version

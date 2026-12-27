@@ -17,7 +17,9 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/risk-tier-test.XXXXXX")" || exit 1
 tmp="$(cd "$tmp" && pwd -P)"
 trap '[ -n "${KEEP:-}" ] || rm -rf "$tmp"' EXIT; [ -n "${KEEP:-}" ] && echo "fixture: $tmp"
 fails=0; checks=0
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+# With no core.excludesFile set, git still reads $XDG_CONFIG_HOME/git/ignore (or ~/.config/git/ignore),
+# where `claude plugin install --scope local` writes **/.claude/settings.local.json: an empty folder.
+mkdir "$tmp/xdg"; export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 XDG_CONFIG_HOME="$tmp/xdg"
 # pipefail is off while a check runs: with it on, `printf ... | grep -q x` fails when grep finds x
 # and leaves before printf has written its last line, which happens on a busy machine.
 ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set -o pipefail; [ "$2" -eq 0 ] || { echo "FAIL: $1"; fails=$((fails + 1)); }; }
@@ -367,6 +369,9 @@ ok "/vet: reruns each blocker, and one whose command passes is not a blocker" 'g
 ok "/vet: a command that would do more than read and run is left for a person" 'grep -q "is not run: mark it" "$VET"'
 ok "/vet: the verdict follows what still stands after the reruns" 'grep -q "FIX FIRST if a blocker still stands after step 5" "$VET"'
 ok "/vet: the report says which tier, and what the standard tier left out" 'grep -q "^   Tier: " "$VET" && grep -q "/vet full" "$VET"'
+ok "/vet: a merged PR's base is the commit before the merge, or the old base" 'flat "$VET" | grep -qF "and base is \`<mergeCommit>~1\`" && flat "$VET" | grep -qF "or one that is the head itself, fetch \`<baseRefOid>\` in its place"'
+ok "/vet: risk-tier and the subagents get that base" 'flat "$VET" | grep -qF "It and the subagents get the base from step 1 as it is"'
+ok "/vet: an empty diff stops the review, with no verdict" 'flat "$VET" | grep -qF "When it is empty, stop here" && flat "$VET" | grep -qF "Never report an empty diff as PASS or as nothing found"'
 ok "/send-it: picks the reviewers by tier" 'grep -q "risk-tier" "$SI" && grep -q "standard" "$SI"'
 ok "/send-it: a blocker's command fails before the fix and passes after" 'grep -q "Repro" "$SI" && grep -q "passes after" "$SI"'
 A="$repo/templates/settings.local.auto.json"

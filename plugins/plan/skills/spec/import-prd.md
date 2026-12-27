@@ -44,6 +44,8 @@ Then fill `../prd/template.md`, with these differences:
   "fast", with an open question asking for the number.
 - **Acceptance:** the source's own check. If it has none, write one from its words and mark it
   `(derived)`.
+- **User stories:** the source's own, if it has them. Otherwise group the R-IDs into what a person
+  can do and mark each row `(derived)`. A row adds no requirement.
 - **Priorities and phases** (P0/P1, must/should, "later") carry over; they shape the milestones.
 - **Solutions in the source** (a vendor, a table design) go under Dependencies and assumptions as
   "suggested in the source, not required", unless it makes them a constraint.
