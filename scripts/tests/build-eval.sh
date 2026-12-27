@@ -75,6 +75,9 @@ ok "a second run builds nothing again" '[ "$code" -eq 0 ] && [ ! -s "$STUB_LOG" 
 
 build r2 --cases one --arms senna,plain --budget 2.1
 ok "the cap ends a build between prompts, and it counts" '[ "$code" -eq 0 ] && [ "$(res one.senna .status)" = cap ] && [ "$(res one.senna .prompts)" = 2/4 ]'
+out="$("$sh_bin" "$b/run.sh" --dry-run --cases-dir "$tmp/cases" --budget none 2>&1)"; ok "dry run without a cap: no amount is promised" 'printf "%s" "$out" | grep -q "^build: 10 build(s), no spending cap$"'
+: > "$STUB_LOG"; build r5 --cases one --arms senna --budget none
+ok "without a cap no session gets one, and the cost is still counted" '[ "$code" -eq 0 ] && [ "$(res one.senna .prompts)" = 4/4 ] && [ "$(res one.senna .cost_usd)" = 4 ] && [ -s "$STUB_LOG" ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^cap: none, " "$ro/meta.txt"'
 export STUB_CAP=plain; build r3 --cases one --arms plain; unset STUB_CAP
 ok "a session stopped by the cap counts as it stands" '[ "$code" -eq 0 ] && [ "$(res one.plain .status)" = cap ]'
 export STUB_DIE=plain; build r4 --cases one --arms plain,pstack; unset STUB_DIE
@@ -180,7 +183,7 @@ jq -cn --arg r "$say" --arg c "${cap:-}" '{type:"result", subtype:(if $c == "" t
 STUB
 chmod +x "$tmp/bin2/claude"; ro="$tmp/r1"; lp="$(label one plain)"
 printf '%s\tlater\tfail\tit says two\n' "$lp" >> "$ro/checks.tsv"
-review() { : > "$STUB_LOG"; out="$(PATH="$tmp/bin2:$PATH" "$sh_bin" "$b/review.sh" --out "$ro" --cases-dir "$tmp/cases" --kits "$tmp/kits" --only "$lp" --proof proof --test sh 2>&1)"; code=$?; }
+review() { : > "$STUB_LOG"; out="$(PATH="$tmp/bin2:$PATH" "$sh_bin" "$b/review.sh" --out "$ro" --cases-dir "$tmp/cases" --kits "$tmp/kits" --only "$lp" --proof proof --test sh "$@" 2>&1)"; code=$?; }
 export STUB_CAPPED="" STUB_JUDGE='nothing to say'; review
 ok "review: a judge that doesn't answer leaves the build unreviewed" '[ "$code" -eq 1 ] && ! grep -q "^$lp	" "$ro/review.tsv"'
 export STUB_JUDGE='Here: {"bugs": [{"n": 1, "real": true, "check": null, "why": "w"}, {"n": 6, "real": true, "check": "it says two", "why": "w"}]}'; review
@@ -190,6 +193,8 @@ ok "review: every session has what is left of one cap, and none is told who buil
 review; ok "review: a build already reviewed isn't paid for twice" '[ "$code" -eq 0 ] && [ ! -s "$STUB_LOG" ]'
 cp "$ro/review.tsv" "$tmp/x"; : > "$ro/review.tsv"; export STUB_CAPPED=1; review; unset STUB_CAPPED
 ok "review: proof cut off by the cap counts what it had, and says so" '[ "$code" -eq 0 ] && grep -q "^$lp	1$" "$ro/review.tsv" && printf "%s" "$out" | grep -q "stopped by the cap"'
+sed "/^$lp	/d" "$tmp/x" > "$ro/review.tsv"; review --budget none
+ok "review: without a cap no session gets one" '[ "$code" -eq 0 ] && [ "$(grep -c . "$STUB_LOG")" -ge 3 ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^$lp	1$" "$ro/review.tsv"'
 ok "review: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
 
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each

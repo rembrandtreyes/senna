@@ -16,7 +16,7 @@
 #   4. judge  a session without tools drops what is a matter of taste, and what a failed hidden
 #             check already counts. It alone sees the names of those checks.
 # Writes review.tsv (label, proven bugs) and review/<label>/ (each step, and verdicts.tsv with what
-# became of every claim). --budget is for one build, all sessions together. A build already in
+# became of every claim). --budget is for one build, all sessions together (none: no cap). A build already in
 # review.tsv is left alone, so run it again after a failure.
 # Exit 0 = every build is reviewed, 1 = one is not, 2 = usage.
 set -uo pipefail
@@ -38,7 +38,7 @@ done
 [ -s "$out/key.tsv" ] && [ -s "$out/checks.tsv" ] || { echo "review: run grade.sh on --out first" >&2; exit 2; }
 [ -d "$cases_dir" ] || { echo "review: --cases-dir is needed" >&2; exit 2; }
 [ -f "$kits/plain/home.tar" ] || { echo "review: --kits has no plain/home.tar (kits.sh makes it)" >&2; exit 2; }
-awk -v b="$budget" 'BEGIN {exit !(b ~ /^[0-9]+(\.[0-9]+)?$/ && b > 0)}' || { echo "review: --budget takes an amount" >&2; exit 2; }
+[ "$budget" = none ] || awk -v b="$budget" 'BEGIN {exit !(b ~ /^[0-9]+(\.[0-9]+)?$/ && b > 0)}' || { echo "review: --budget takes an amount, or none" >&2; exit 2; }
 case "$timeout_s" in ''|*[!0-9]*) echo "review: --timeout takes whole seconds" >&2; exit 2 ;; esac
 out="$(cd "$out" && pwd)"; cases_dir="$(cd "$cases_dir" && pwd)"; kits="$(cd "$kits" && pwd)"
 [ -z "$app" ] || app="$(cd "$(dirname "$app")" && pwd)/$(basename "$app")"
@@ -54,9 +54,9 @@ trap 'exit 130' INT TERM HUP
 # <rd>/<step>.txt. Fails when it died, or was stopped by the cap or the time limit: status says which.
 ask() {
   local step="$1" tools="$2" left res rc
-  left="$(awk -v b="$budget" -v s="$spent" 'BEGIN {printf "%.2f", b - s}')"; status=ok
-  if awk -v l="$left" 'BEGIN {exit !(l < 0.10)}'; then status=cap; return 1; fi
-  set -- -p --output-format stream-json --verbose --permission-mode acceptEdits --settings "$off" --max-budget-usd "$left"
+  left=""; [ "$budget" = none ] || left="$(awk -v b="$budget" -v s="$spent" 'BEGIN {printf "%.2f", b - s}')"; status=ok
+  if [ -n "$left" ] && awk -v l="$left" 'BEGIN {exit !(l < 0.10)}'; then status=cap; return 1; fi
+  set -- -p --output-format stream-json --verbose --permission-mode acceptEdits --settings "$off" ${left:+--max-budget-usd "$left"}
   [ -z "$model" ] || set -- "$@" --model "$model"
   if [ -n "$tools" ]; then set -- "$@" --allowedTools "$tools"; else set -- "$@" --tools ""; fi
   (cd "$work/repo" && { unset CLAUDE_CODE_REMOTE; export HOME="$work/home" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0

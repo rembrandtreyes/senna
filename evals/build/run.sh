@@ -14,6 +14,7 @@
 # kits.sh filled. arms/<arm>.txt says how that contestant works: one prompt per line, all in one
 # session, @REQUEST@ and @TASK@ filled in, "env NAME=value" lines for its settings, "trace <path>" for the
 # working files it leaves, which grade.sh takes out so a reviewer can't tell who built what.
+# --budget none runs without a spending cap: --timeout then only stops a build that hangs.
 # --app <script> gets the app ready: `<script> start <work> <id>` before a build (dependencies, a
 # database, local settings; what it writes must be ignored by git) and `<script> stop <work> <id>`
 # after it. --sealed names the folder with the hidden checks: a build that looks there, in the
@@ -54,7 +55,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 case "$timeout_s$jobs" in *[!0-9]*) echo "build: --timeout and --jobs take whole numbers" >&2; exit 2 ;; esac
-case "$budget" in ''|*[!0-9.]*|*.*.*) echo "build: --budget takes an amount in dollars" >&2; exit 2 ;; esac
+case "$budget" in none) ;; ''|*[!0-9.]*|*.*.*) echo "build: --budget takes an amount in dollars, or none" >&2; exit 2 ;; esac
 arms="$(printf '%s' "$arms" | tr ',' ' ')"
 for a in $arms; do [ -f "$here/arms/$a.txt" ] || { echo "build: unknown arm '$a' (no arms/$a.txt)" >&2; exit 2; }; done
 [ -d "$cases_dir" ] || { echo "build: --cases-dir <dir> is needed" >&2; exit 2; }
@@ -73,7 +74,8 @@ done
 n_builds=0; for id in $ids; do for a in $arms; do n_builds=$((n_builds + 1)); done; done
 if [ "$mode" = dryrun ]; then
   for id in $ids; do for a in $arms; do echo "$id $a: $(prompts "$a" | grep -c .) prompt(s)"; done; done
-  echo "build: $n_builds build(s), at most \$$(awk -v n="$n_builds" -v b="$budget" 'BEGIN {printf "%.2f", n * b}')"
+  if [ "$budget" = none ]; then echo "build: $n_builds build(s), no spending cap"
+  else echo "build: $n_builds build(s), at most \$$(awk -v n="$n_builds" -v b="$budget" 'BEGIN {printf "%.2f", n * b}')"; fi
   exit 0
 fi
 
@@ -146,9 +148,9 @@ build_one() {
   for x in "$kits/$arm"/plugins/*/; do [ -d "$x" ] && set -- "$@" --plugin-dir "${x%/}"; done
   total="$(prompts "$arm" | grep -c .)"; t0="$(date +%s)"
   while IFS= read -r step <&3; do
-    left="$(awk -v b="$budget" -v s="$spent" 'BEGIN {printf "%.2f", b - s}')"
+    left=""; [ "$budget" = none ] || left="$(awk -v b="$budget" -v s="$spent" 'BEGIN {printf "%.2f", b - s}')"
     secs=$((timeout_s - ($(date +%s) - t0)))
-    if awk -v l="$left" 'BEGIN {exit !(l < 0.25)}'; then status="cap"; break; fi
+    if [ -n "$left" ] && awk -v l="$left" 'BEGIN {exit !(l < 0.25)}'; then status="cap"; break; fi
     if [ "$secs" -lt 30 ] && [ "$n" -gt 0 ]; then status="time"; break; fi
     n=$((n + 1))
     step="${step//@REQUEST@/$request}"; step="${step//@TASK@/tasks/$id.md}"
@@ -156,7 +158,7 @@ build_one() {
     (cd "$work" && {
       unset CLAUDE_CODE_REMOTE; export HOME="$home" CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
       while IFS= read -r x; do export "${x?}"; done < <(sed -n 's/^env //p' "$here/arms/$arm.txt"; cat "$kits/$arm/env" 2>/dev/null)
-      printf '%s\n' "$step" | with_timeout "$secs" claude "$@" --max-budget-usd "$left" ${sid:+--resume "$sid"}
+      printf '%s\n' "$step" | with_timeout "$secs" claude "$@" ${left:+--max-budget-usd "$left"} ${sid:+--resume "$sid"}
     }) > "$rd/step-$n.jsonl" 2> "$rd/step-$n.err"; rc=$?
     res="$(jq -Rc 'fromjson? | select(.type == "result")' "$rd/step-$n.jsonl" 2>/dev/null | tail -n 1)"
     # A resumed session's total covers the whole session, so the last one is what the build cost.
@@ -182,7 +184,7 @@ build_one() {
 }
 
 { echo "claude: $(claude --version 2>/dev/null)"; echo "model asked for: ${model:-session default}, effort $effort"
-  echo "cap: \$$budget and ${timeout_s}s a build"; cat "$kits/versions.tsv" 2>/dev/null; echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } >> "$out/meta.txt"
+  echo "cap: $([ "$budget" = none ] && echo none, || echo "\$$budget and") ${timeout_s}s a build"; cat "$kits/versions.tsv" 2>/dev/null; echo "started: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; } >> "$out/meta.txt"
 # One case at a time: an arm's home folder is in use once, and the cases share a history.
 for id in $ids; do
   active=0
