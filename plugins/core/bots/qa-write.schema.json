@@ -1,0 +1,107 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "checks",
+    "not_run"
+  ],
+  "properties": {
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "title",
+          "kind",
+          "before",
+          "steps"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "page",
+              "request",
+              "command"
+            ]
+          },
+          "before": {
+            "type": "string",
+            "enum": [
+              "fails",
+              "passes"
+            ]
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "do",
+                "on",
+                "value"
+              ],
+              "properties": {
+                "do": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "click",
+                    "fill",
+                    "choose",
+                    "press",
+                    "at",
+                    "enabled",
+                    "disabled",
+                    "header",
+                    "send",
+                    "status",
+                    "run",
+                    "exit",
+                    "wait",
+                    "see",
+                    "not_see"
+                  ]
+                },
+                "on": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "not_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "why"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

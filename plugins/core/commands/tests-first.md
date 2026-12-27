@@ -36,3 +36,4 @@ Then build the task as usual, or leave that to another session. While you build:
   hidden ones. When a hidden one fails you get its criterion and nothing more: read that criterion again
   and ask which inputs it covers that your code does not. When it says to stop and tell me, do.
 - When all pass, the hidden tests join the work tree. Commit them with the change.
+- What no test could show (the report's "untested") is what `/qa` is for: say so once the build is done.
