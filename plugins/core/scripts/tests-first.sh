@@ -37,7 +37,7 @@
 # Exit 0 = done (write: ready to approve; verify: all pass; status: verified); 1 = done, and not so;
 # 2 = could not do it; status: 3 = this task has no tests written first.
 # Portable: bash 3.2 and BSD tools.
-# shellcheck disable=SC2034  # model_limit and budget are read by bots/models.sh
+# shellcheck disable=SC2034,SC2154  # model_limit and budget are read by bots/models.sh; top and slug are set by bots/task.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX
@@ -77,59 +77,21 @@ esac
 for n in "$model_limit" "$check_limit"; do case "$n" in ''|0*|*[!0-9]*) die "not a number above 0: $n" ;; esac; done
 
 # ---- The project and the task ------------------------------------------------------------------------
-[ -n "$proj" ] || proj="${CLAUDE_PROJECT_DIR:-}"
-if [ -z "$proj" ]; then
-  d="$(pwd)"; while [ "$d" != / ] && [ ! -d "$d/.harness" ]; do d="$(dirname "$d")"; done
-  if [ -d "$d/.harness" ]; then proj="$d"; else proj="$(git rev-parse --show-toplevel 2>/dev/null)" || die "not in a git repository"; fi
-fi
-proj="$(cd "$proj" 2>/dev/null && pwd -P)" || die "no such project folder"
-top="$(git -C "$proj" rev-parse --show-toplevel 2>/dev/null)" || die "$proj is not in a git repository"
-top="$(cd "$top" && pwd -P)"
-export CLAUDE_PROJECT_DIR="$proj"
-# common.sh reads a hook's JSON from its standard input; there is none here
 # shellcheck source=/dev/null
-source "$here/../hooks/scripts/common.sh" < /dev/null
+. "$bots/task.sh"
 # shellcheck source=/dev/null
 . "$bots/models.sh"
 # shellcheck source=/dev/null
 . "$bots/test-command.sh"
-harness_dir > /dev/null; H="$proj/.harness"; A="$H/tests-first"
+find_project; A="$H/tests-first"
 if [ -L "$H" ] || [ -L "$A" ]; then die "$A is reached through a symbolic link; refusing to use it"; fi
-
-given="$task"
-[ -n "$task" ] || { [ -f "$H/current-task" ] && task="$(head -n 1 "$H/current-task" | tr -d '\r')"; }
-if [ -z "$task" ]; then
-  [ "$cmd" != status ] || { echo "none: there is no current task"; exit 3; }
-  die "which task? Name a file in tasks/, or put its path in .harness/current-task"
-fi
-task="${task#"$proj"/}"; task="${task#./}"
-if [ ! -f "$proj/$task" ]; then
-  found="$(find "$proj/tasks" -maxdepth 1 -name "$(basename "$task" .md)-*.md" 2>/dev/null)"
-  [ -n "$found" ] && [ "$(printf '%s\n' "$found" | wc -l | tr -d ' ')" -eq 1 ] || die "no task file $task"
-  task="${found#"$proj"/}"
-fi
-slug="$(basename "$task" .md)"; case "$slug" in ''|.*|*[!A-Za-z0-9._-]*) die "the task file's name may hold letters, digits, . _ and - only: $slug" ;; esac
+find_task
 T="$A/$slug"; [ ! -L "$T" ] || die "$T is a symbolic link"
 me="tests-first"; [ ! -x "$H/bin/tests-first" ] || me=".harness/bin/tests-first"
 
 state="$(tests_state "$T")"; state="${state:-none}"
 set_state() { hwrite "$T/state" "$1" || die "cannot write in $T"; state="$1"; }
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >> "$T/log"; }
-user_only() {
-  if is_strict && [ ! -t 0 ]; then die "to $1 is the user's decision, and this is $(harness_mode) mode. Leave the tests as they are and say in your final message what you would have asked. (The user can run this in a terminal of their own.)"; fi
-}
-# criteria : "<n> TAB <text>" for each item under "## Acceptance criteria", ticked or not
-criteria() {
-  awk 'function out() { if (t != "") print ++n "\t" t; t = "" }
-    { sub(/\r$/, ""); gsub(/\t/, " ") }
-    /^#/ { out(); on = (tolower($0) ~ /^##+ +acceptance criteria/); next }
-    !on { next }
-    /^[-*] / { out(); t = $0; sub(/^[-*] +(\[[ xX]\] *)?/, "", t); next }
-    /^ +[^ ]/ && t != "" { sub(/^ +/, ""); t = t " " $0; next }
-    { out() }
-    END { out() }' "$proj/$task"
-}
-criteria_hash() { criteria | git hash-object --stdin; }
 
 # ---- Work that needs a scratch copy --------------------------------------------------------------------
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/tests-first.XXXXXX")" || exit 2
@@ -146,15 +108,6 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 143' TERM INT HUP
-begin() { # one at a time for each task
-  local p
-  mkdir -p "$A" || die "cannot make $A"
-  if ! mkdir "$A/.$slug.busy" 2>/dev/null; then
-    p="$(cat "$A/.$slug.busy/pid" 2>/dev/null)"
-    if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then die "already at work on $slug, process $p"; fi
-  fi
-  busy="$A/.$slug.busy"; echo $$ > "$busy/pid" || die "cannot write $busy"
-}
 open_copy() { # sets head and copy: the work tree as it is, uncommitted changes included
   head="$(prove snapshot --project "$proj" 2> "$run/copies.log")" || die "cannot read the work tree: $(tail -n 1 "$run/copies.log")"
   copy="$(prove open --name "$hunt" --project "$proj" --head "$head" 2>> "$run/copies.log")" || die "cannot make a scratch copy: $(tail -n 1 "$run/copies.log")"
@@ -366,7 +319,7 @@ save() { # the folder this task's tests are kept in, and the report
   seal "$new/sealed.tgz" "$run"
   rm -rf "${T:?}"; mkdir -p "$A" && cp -Rp "$new" "$T" || die "cannot write $T"
   log "written ($(cat "$new/state")) by $writer, checked by $checker"
-  if [ -n "$given" ] && [ "$(head -n 1 "$H/current-task" 2>/dev/null)" != "$task" ]; then hwrite "$H/current-task" "$task" && say "$task is the current task now"; fi
+  take_task
   cat "$T/report.md"
   [ ! -s "$run/cost.txt" ] || say "claude reported \$$(awk '{ s += $1 } END { printf "%.2f", s }' "$run/cost.txt") for this run"
   [ "$ready" = true ] || exit 1

@@ -4,6 +4,7 @@
 # counts as drift. Everything runs against a made-up home folder and throwaway repos; no model
 # and no claude CLI is called. Run by scripts/validate.sh. Exit 0 = all pass, 1 = a check failed.
 # shellcheck disable=SC2034,SC2016  # out and code are read in eval'd checks; ${CLAUDE_PLUGIN_ROOT} is fixture text
+# alone: it holds a script to a time limit, so scripts/validate.sh runs nothing beside it.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
   GIT_COMMON_DIR GIT_NAMESPACE GIT_PREFIX GIT_CEILING_DIRECTORIES HARNESS_MODE CLAUDE_PROJECT_DIR CLAUDE_CODE_PLUGIN_CACHE_DIR \
@@ -136,7 +137,7 @@ ok "check --brief: six lines and a count of the rest" '[ "$code" -eq 1 ] && [ "$
 start() { out="$(printf '{"source":"startup"}' | HOME="$H" CLAUDE_PROJECT_DIR="$P" CLAUDE_PLUGIN_ROOT="$repo/plugins/core" "$sh_bin" "$start_hook" 2>&1)"; code=$?; }
 start
 ok "session start: says the supply chain is not what was locked, and names items" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "^## Supply chain: not what was locked" && printf "%s" "$out" | grep -q "^- mcp project:s1: new, not in the lock"'
-# The quickest of three: on a busy machine the others can wait behind the tests that run beside this one.
+# The quickest of three: something else can always hold one of them up.
 quickest="$(for n in 1 2 3; do (LC_ALL=C; TIMEFORMAT=%R; time S check --brief) 2>&1; done | sort -n | head -n 1)"
 ok "check is quick enough for session start: two seconds at most ($quickest)" 'awk -v t="$quickest" "BEGIN {exit !(t ~ /^[0-9.]+$/ && t <= 2)}"'
 S lock; start

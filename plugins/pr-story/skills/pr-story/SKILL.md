@@ -89,7 +89,8 @@ Write the description from the author template in `references/templates.md`.
   A decision another one replaces (by its `Replaces:` line) is dropped. Link the ADR when there
   is one. No decisions in the code or the record? Omit the section.
 - **Proof of behaviour:** when the change is visible (UI, API, CLI output), show it: a request
-  and response, before/after output, or a screenshot path. If you can't produce it, say what
+  and response, before/after output, or a screenshot path. A `qa.md` in the evidence folder for this
+  code (`.harness/bin/evidence dir`) has it already: use its table. If you can't produce it, say what
   the reviewer should run.
 - **Size:** over the limit with mostly code, propose a split along the story's seams (for
   example, refactor first, then behaviour), with the files in each part, to the user **before**

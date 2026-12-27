@@ -11,7 +11,7 @@
       "name": "core",
       "source": "./plugins/core",
       "description": "Language-agnostic harness: session context, guardrails, handoffs, retro loop, context audits (/icm), core agents and workflow commands.",
-      "version": "0.34.1"
+      "version": "0.35.0"
     },
     {
       "name": "lang-ts",
@@ -47,7 +47,7 @@
       "name": "pr-story",
       "source": "./plugins/pr-story",
       "description": "PR stories: author and reviewer modes, a per-change-type checklist with evidence for every claim, a careful/skim reading order, and a size check.",
-      "version": "0.1.2"
+      "version": "0.1.3"
     },
     {
       "name": "decision-log",

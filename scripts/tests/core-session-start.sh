@@ -140,5 +140,9 @@ ok "long global learnings: within 300 bytes" 's="$(sect "## Global learnings")";
 out="$(run)"
 ok "short learnings: no note" 'sect "## Project learnings" | grep -F "older lines" >/dev/null; [ $? -eq 1 ]'
 
+# Each entry point in .harness/bin starts a script that is there and can be run
+bad=""; for f in .harness/bin/*; do t="$(sed -n 's/^CLAUDE_PROJECT_DIR=.* exec \(.*\) "\$@"$/\1/p' "$f")"; eval "t=$t"; [ -x "$t" ] || bad="$bad $f"; done
+ok "every entry point can be run ($bad )" '[ -z "$bad" ] && [ -x .harness/bin/qa ]'
+
 if [ "$fails" -gt 0 ]; then echo "core-session-start: $fails of $checks checks failed"; exit 1; fi
 echo "core-session-start: $checks checks passed"

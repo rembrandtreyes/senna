@@ -57,17 +57,21 @@ $out"
 # Script tests: each builds its own scratch repo and exits non-zero on failure. One after the other they
 # take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first. A file with
 # a "# parts: a b" line is run once for each part. Starting its parts itself would put more tests on the
-# machine than it has processors, and the ones that hold something to a time limit then fail.
+# machine than it has processors, and the ones that hold something to a time limit then fail. A file with a
+# line "# alone" is one of those: it runs after the others, with nothing beside it.
 logs="$(mktemp -d)" || exit 1
 trap 'rm -rf "${logs:?}"' EXIT
 jobs="${VALIDATE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
 # shellcheck disable=SC2012  # plain names, and find cannot sort by size
 ls -S scripts/tests/*.sh | while IFS= read -r t; do
   parts="$(sed -n 's/^# parts: //p' "$t" | head -n 1)"
-  for p in ${parts:-all}; do echo "$t:$p"; done
+  l=pool; grep -q '^# alone' "$t" && l=alone
+  for p in ${parts:-all}; do echo "$t:$p"; echo "$t:$p" >> "$logs/$l"; done
 done > "$logs/list"
-xargs -P "$jobs" -I{} \
-  sh -c 't="${1%:*}"; p="${1##*:}"; n="$2/${t##*/}.$p"; [ "$p" != all ] || p=""; bash "$t" ${p:+"$p"} > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs" < "$logs/list"
+: >> "$logs/pool"; : >> "$logs/alone"
+run_tests() { xargs -P "$1" -I{} \
+  sh -c 't="${1%:*}"; p="${1##*:}"; n="$2/${t##*/}.$p"; [ "$p" != all ] || p=""; bash "$t" ${p:+"$p"} > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs" < "$2"; }
+run_tests "$jobs" "$logs/pool"; run_tests 1 "$logs/alone"
 [ -s "$logs/list" ] || err "no script tests were found"
 while IFS= read -r t; do
   p="${t##*:}"; t="${t%:*}"; n="$logs/${t##*/}.$p"; code="$(cat "$n.exit" 2>/dev/null)"
