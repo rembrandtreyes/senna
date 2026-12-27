@@ -129,6 +129,16 @@ model {
         technology 'Stop hook'
         link ../plugins/core/hooks/scripts/baseline-gate.sh 'code'
       }
+      testsGate = component 'tests-gate.sh' {
+        description 'Blocks the stop once per state of the code when a locked test of the current task is not as the user approved it, or the task is in review and its tests have not passed on the code as it is'
+        technology 'Stop hook'
+        link ../plugins/core/hooks/scripts/tests-gate.sh 'code'
+      }
+      testsFirst = component '/tests-first + tests-first.sh' {
+        description 'A task\'s tests, written before its code by one model and checked by another; the script shows that they fail as they should, the user approves them, and they stay locked while the task is built, some of them hidden until the end'
+        technology 'command, bash, jq, git'
+        link ../plugins/core/scripts/tests-first.sh 'code'
+      }
       baselines = component 'baselines.sh' {
         description 'Counts suppressions, skipped and focused tests, test cases and test files in the files a change touches, anywhere in the repository, against the commit where the branch left its nearest mainline branch or, for a session, against the record it took of the work tree when the session started; keeps what the user accepted per branch and file'
         technology 'bash, jq, git'
@@ -234,6 +244,11 @@ model {
   harness.core.sendIt -> harness.core.riskTier 'picks one reviewer or the full set'
   harness.core.vet -> harness.core.riskTier 'picks one reviewer or the full set'
   claudeCode -> harness.core.baselineGate 'Stop'
+  claudeCode -> harness.core.testsGate 'Stop'
+  claudeCode -> harness.core.testsFirst '/tests-first'
+  harness.core.testsGate -> harness.core.testsFirst 'asks Claude to run verify' { style { line dashed } }
+  harness.core.testsFirst -> project.harnessState 'keeps the approved tests, the lock and the hidden ones in tests-first/<task>/'
+  harness.core.testsFirst -> project.workTree 'puts the tests in once the user approves them'
   harness.core.baselineGate -> harness.core.baselines 'asks what the session made worse'
   harness.core.sessionStart -> harness.core.baselines 'has it record how the work tree stands, unless the gate still owes an ask' { style { line dashed } }
   harness.core.baselines -> project.workTree 'counts in the files the change touches' { style { line dashed } }
@@ -257,7 +272,7 @@ model {
   // State
   harness.core.sessionStart -> project.harnessState 'reads mode, current-task, handoffs, learnings, ports.env' { style { line dashed } }
   harness.core.sessionStart -> project.workTree 'reads git status' { style { line dashed } }
-  harness.core.guards -> project.harnessState 'reads blocked-commands.txt, mode' { style { line dashed } }
+  harness.core.guards -> project.harnessState 'reads blocked-commands.txt, mode, and which tests are locked' { style { line dashed } }
   harness.core.progressLog -> project.harnessState 'appends progress.log; leaves .acted (something was done since the baselines gate last looked)'
   harness.core.preCompact -> project.harnessState 'writes handoff-auto.md'
   harness.core.notify -> ntfy 'POST alert'

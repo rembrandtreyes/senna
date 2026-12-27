@@ -130,7 +130,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -206,6 +206,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /test-spec        what gets tested, as short stories you approve, each with an exact version the
                   agents build from → tests.md, gated by the test-spec-critic
 /breakdown <idea> explorer agents map the code, then task files in tasks/ with acceptance criteria
+/tests-first T-3  a model that won't build the task writes its tests; you approve them, and they are
+                  locked while it is built, some of them hidden (see "Tests before code")
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
   ...implement... hooks format and lint every edit and verify at every stop
 /send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
@@ -214,6 +216,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
 /hunt xhigh       the same proof, with /code-review xhigh finding the bugs; user-facing ones
                   are also reproduced in the running app
+/pr-bot           quality review or bug investigation on a PR: a script decides the steps, a second
+                  model checks the first (see "Pull request bots")
 /handoff          before stopping mid-task (loaded automatically next session)
 /retro            capture lessons; anything recurring becomes a skill or a hook
 /test-audit       quarterly: classify recent fix commits by the test layer that would have caught them
@@ -451,6 +455,94 @@ Claude Code's auto permission mode drops allow rules for package-manager run com
 stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
 
+## Tests before code
+
+An agent that writes both the code and its tests can make them agree with each other and still miss what
+you asked for. `/tests-first <task>` splits the two, and a script, `.harness/bin/tests-first`, decides
+what counts:
+
+1. **Written.** One model turns the task's acceptance criteria into tests, in a scratch copy, with empty
+   stand-ins for code that isn't there yet.
+   Where a criterion is a story you approved with `/test-spec`, it works from that story's exact version.
+2. **Shown to fail.** The script runs each test file on the code as it is. A test has to fail at its own
+   assertion, with the text the writer said it would; a missing import or a typo doesn't count. Tests for
+   what must stay as it is have to pass. Then a second model looks for tests that ask for too much, too
+   little, or the wrong thing. Three tries.
+3. **Approved by you.** You get one line for each test, how the tests read anything the task leaves open,
+   and which of today's tests the task makes wrong. Say yes, or what to change.
+4. **Locked.** The tests go in the work tree and stay as you approved them: the file guard refuses an
+   edit, and a Stop check compares their hashes, which catches a change made through the shell.
+5. **The hidden ones.** At least one test, usually more, is kept back. `tests-first verify` runs the locked
+   tests, then these. When one fails, the builder hears which criterion it belongs to and nothing else.
+   When all pass, they join the change.
+
+A task in review needs a `verify` that passed on the code as it is now, and `/send-it` runs it. If a test
+turns out wrong, `unlock "<why>"` opens the tests until you approve them again, and the reason ends up in
+the PR description. `reveal` and `drop` work the same way. All of these are your decisions: they are refused
+in parallel and auto modes, except from a terminal of your own.
+
+Use it where the behaviour matters: rules, amounts, permissions, an API. For a small change it costs more
+than it gives. Run it in the checkout where the task will be built: a worktree doesn't get another's tests. It uses the same models and settings as the bots below, except that `agy` can check but not
+write. To read the hidden tests, run `.harness/bin/tests-first show --hidden` in your own terminal.
+
+**What to know first.** The hidden tests are packed in a file on the same disk. The guards keep an agent
+from reading it in passing, not one that sets out to. A test can only be as good as its criterion, which is
+why you approve the list. `HARNESS_TESTS_GATE=off` turns the Stop check off.
+
+## Pull request bots
+
+A bot built from a prompt does something a little different each time. These two are a script,
+`.harness/bin/pr-bot`, that decides the steps, the limits and what counts; models fill in single
+steps with a fixed answer shape, and a second model checks the first.
+
+| | `pr-bot quality <pr>` | `pr-bot bug <pr> --comment <link>` |
+|---|---|---|
+| 1 | the project's own linter, type checker, unused and copied code, silenced warnings | the comment becomes a bug report with fixed fields |
+| 2 | one model looks for the eight kinds of problem in `bots/checklist.json`, on the lines the PR adds | one model writes a failing test and a trial fix in a scratch copy |
+| 3 | the script drops a finding whose quote or evidence is not in the code | `prove.sh` runs them: fails without the fix, passes with it. Three tries |
+| 4 | another model accepts or rejects each one left; no clear yes is a no | another model looks for the cause without seeing the first answer; the script compares the two places |
+| 5 | one comment: failed checks, then at most seven suggestions, worst first | one comment, and task files with the proven test as the first criterion |
+
+Only a failed tool check or an unproven bug gives exit 1; a model's opinion never does. A bug that is
+not proven gets no task files, only what was ruled out. When the two models disagree on a proven
+bug, the report shows both causes. Neither bot fixes, commits or pushes, and they post only with
+`--post`, updating their earlier comment.
+
+**Models.** Claude goes first, with the model your Claude Code is set to, and `claude:sonnet` checks, so a
+Claude subscription is enough. If Sonnet is already your model, name another one for either step.
+`--reviewer` and `--checker`, or `HARNESS_BOT_REVIEWER` and `HARNESS_BOT_CHECKER`, take `claude`, `agy` or
+`codex`, each with a model if you like.
+
+A checker from another company is less likely to share Claude's blind spots. On a computer that has
+Antigravity, install its command line, run `agy` once to sign in, and add this to
+`~/.claude/settings.json`: `"env": { "HARNESS_BOT_CHECKER": "agy" }`. If your Antigravity is set to a
+Claude model, name a Gemini one: `agy:<a name from agy models>`. `agy` can check either bot, but it cannot
+write the bug bot's test. If the second model is missing, signed out or fails, the run stops and says so.
+
+**Teach it.** `pr-bot vote 42 F3 reject` (or `keep`) records whether a finding was worth raising. A
+kind you reject more than half the time, over five votes or more, is no longer looked for;
+`pr-bot votes` shows the count. Votes stay on the computer they were made on.
+
+**In an agent platform.** Where mentioning a bot on a PR starts an agent (Orca's bots, for one), give the bot
+Claude Code with senna installed and these instructions, with `bug <number> --comment <link to the
+comment that mentioned you> --post` for the bug bot:
+
+```
+Run `.harness/bin/pr-bot quality <number of the pull request> --post` in the background and wait for
+it to end. It does the review and posts it. Don't review the code, change files or post anything
+yourself. If it exits with 2, reply with its last line and stop.
+```
+
+Allow `Bash(.harness/bin/pr-bot:*)` if nobody is there to approve it. Use a mention, not a label, so that the
+platform's list of who may ask applies. The packages must be installed in the checkout the bot works
+in: without them the report says which checks did not run, and a bug cannot be proven.
+
+**What to know first.** A PR from a fork is read, and none of its code is run; the bug bot refuses it.
+On a branch of your own repository the linters and the test do run, with your permissions. Claude gets
+no shell. `agy` is told to refuse edits, commands, web pages and connectors, and each run first tries that
+out in an empty folder: if a file gets written there, it stops. Codex has a shell in its own sandbox, which
+has no network but can read the rest of the disk.
+
 ## Make it yours
 
 **Any build system, no fork.** Drop executable scripts in a project's `.harness/checks/` to
@@ -463,6 +555,9 @@ replace a plugin's defaults for that project:
 | `rust-edit.sh <file>` / `rust-stop.sh` | lang-rust hooks |
 | `mutation.sh <changed source files>` | nothing: it is how `/send-it` runs your mutation tool |
 | `risk-paths.txt` (not a script) | nothing: it adds to the paths that get a full review |
+| `pr-quality.sh <changed files>` | the linters and type checks the quality bot runs |
+| `bot-test.sh <test file>` | how the bug bot and `/tests-first` run one test |
+| `quality-rules.md` (not a script) | nothing: it adds your conventions to the quality bot's checklist |
 
 A non-zero exit means the check failed, and the output goes to Claude. `HARNESS_MODE` is set for
 you. See `templates/harness-checks/ts-stop.sh` for an Nx example.
@@ -585,7 +680,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /send-it /vet /hunt /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /tests-first /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief, /test-spec
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop

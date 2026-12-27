@@ -2216,6 +2216,40 @@ decision-log 0.1.10:
 - When the Stop check does fire, Claude Code prints the start of its prompt before the reason; no
   field of a prompt hook changes that (`statusMessage` is only the spinner).
 
+## Pull request bots: a script decides, two models fill in (2026-12-23)
+The owner runs review bots from an agent platform (Orca) by mentioning them on a PR, and wanted them to
+work the same way each time, with a different model checking each one. Core 0.34.0:
+- **`scripts/pr-bot.sh`** is the shared part: reading the PR, the scratch copies, asking a model for an
+  answer in a fixed shape, posting. **`bots/quality.sh`** and **`bots/bug.sh`** are the two sets of steps,
+  with their briefs, answer shapes and `checklist.json` beside them. `/pr-bot` runs it by hand.
+- **What the script decides, not a model:** whether a tool failed because of this change (it runs the tool
+  again on the code the change started from), whether a quote is in the code, whether a bug is proven
+  (`prove.sh`), how a test is run, whether two causes are the same place, task numbers and format.
+- **No quiet fallback:** no second model, or the same model twice, stops the run before anything is spent.
+- **"A second model"** was on the not-started list after the review benchmark. This builds one; it does
+  not show that it helps. Nothing here has been measured against one model alone.
+- **A smaller Claude model checks by default**, so the bots work with a Claude subscription alone, and
+  `HARNESS_BOT_CHECKER=agy` makes Antigravity the checker on a computer that has it. `agy` was not run here: Google's pages are blocked in the session it was built in, so its options come from
+  search results of the official docs. That is why every run starts with `agy_ready`: a small question
+  that shows whether it is signed in, takes these options, reads the folder, and refuses to write or run
+  a command. The FAQ, read the same way, allows calling an unmodified `agy -p` from another tool.
+- **Checked:** 85 fixture checks with stand-ins for the models and for `gh`. Live on a toy TypeScript
+  project, one Claude model first and a smaller one checking, $1.21 for six runs:
+  - A change with ten faults in it: seven suggestions, the same seven places in both runs, the three
+    real bugs first, and the three smaller ones counted as not shown. The second model rejected
+    nothing, so its "no" has only been seen with stand-ins.
+  - A clean change: nothing to suggest.
+  - One of those bugs: proven at the first try in both runs, same cause from both models. Shown the PR's
+    description, the task files also covered a second fault the description rules out.
+  - A report of a bug that isn't there: not proven, no task files.
+- **Not checked:** a real `agy`, Codex giving a real answer (not signed in here; only its options were
+  checked against 0.180.0), a run inside Orca, `--post` against GitHub, Go, Rust and Python projects, a monorepo, and a
+  large PR.
+- **Known gaps:** a test that asserts the wrong thing can still "prove" a bug, so the report asks for it to be read.
+  Codex can read the disk outside the copy. `agy` takes its prompt on the command line, so a diff over
+  90 kB is refused with it. Votes are kept per computer, so a bot that starts on a new machine
+  each time does not learn from them.
+
 ## `/test-spec`: the stories the owner approves before the build (2026-12-24)
 The owner wants tests decided before the code, by them, in words anyone can follow, and agents that
 can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, core 0.33.0:
@@ -2253,3 +2287,42 @@ can then build with nobody to ask. This is step 1 of that plan. Plan 0.15.0, cor
   starts on both events; the job skips a pull request from this repo, which shows as `skipped`. What
   is lost: the pull request run tested the branch merged with `main`, and a push tests the branch as it
   is. The run on `main` after the merge still covers that.
+
+## Tests before code: a separate model writes them, a script holds them (2026-12-24)
+The owner wants the bots to work like a development team: a spec, tests first, a build, proof from the
+running app, reviews. This is the tests-first stage. Core 0.34.0:
+- **`scripts/tests-first.sh`** (`/tests-first`): one model writes tests from a task's acceptance criteria in a
+  scratch copy, the script shows with `prove.sh` that each fails with the text it should (or passes, for what
+  has to stay), a second model objects, the user approves, and the files are locked by hash. At least one
+  test is asked to stay hidden: `verify` names only its criterion when it fails.
+- **What the script decides, not a model:** the rules for the answer (every criterion covered or said why not,
+  no change to a file that was there, every test in a file listed), whether a test fails for its own reason,
+  whether a locked file is as approved, whether the code verified is the code there now. The second model's
+  objections go back to the writer, and one that stands after three tries goes to the user.
+- **The lock** is in three places: `guard-files.sh` refuses an edit, `guard-bash.sh` refuses commands that change
+  or unpack `.harness/tests-first/`, and `tests-gate.sh` (Stop) compares hashes and asks for a `verify` once the
+  task is in review. `approve`, `unlock`, `reveal` and `drop` are refused in parallel and auto modes, except from
+  a terminal.
+- **With `/test-spec`:** that is where the owner approves what gets tested; this writes and locks the tests for
+  it. `/breakdown` puts a story in a task as its title only, so both briefs now say to read the story's block in
+  `tests.md` (added when the two were merged; no live run has used it yet).
+- **Shared with the bug bot now:** `bots/models.sh` (asking a model) and `bots/test-command.sh` (running one
+  test file; for Go, only that file's tests). Also new: `prove.sh said` and `baselines.sh count`.
+- **Fixed on the way, in the bug bot:** from the second try on, a new file in the trial fix was not passed to
+  `prove.sh` as part of the fix, so a right fix could end as "not proven". A test shows it.
+- **Checked:** fixture checks with stand-in models (`scripts/tests/tests-first.sh`), the Stop hook and both guards
+  among them. Live on a toy TypeScript project: two runs of `write`, ready at the first try both times ($0.44 and
+  $0.33); then a separate Claude session was told only to build the current task. It built it, ran `verify`
+  itself, and passed the hidden tests at the first try ($0.45). A build written by hand to satisfy only the visible
+  tests passed all of those and failed the hidden ones. The same path on a toy Go project, with stand-in models.
+- **What the live run showed:** the kept copies of the tests were plain files under `.harness/`, and vitest ran
+  them from there and failed. They are kept packed now.
+- **Not checked:** `agy` or Codex as the checker, Rust and Python projects, a monorepo, a large task, a worktree
+  session where the user approves from a terminal of their own, a model that tries to get at the hidden tests.
+  Whether this gives better code than tests the builder writes itself has not been measured here; the case for it is
+  published work on agents that do worse on tests they cannot see.
+- **Known gaps:** the hidden tests are on the builder's disk, so the guards stop an accident, not intent. A
+  helper that is not locked (an existing one, or a test setup file) can still be changed. A worktree does not get the
+  tests of the checkout it was made from.
+- **Next, if the owner wants it:** proof from the running app before and after a change, then rival prototypes
+  for a design decision. Neither is started.
