@@ -55,6 +55,24 @@ what is measured and what counts as a win. The features and the hidden checks st
 `evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its
 setup in `kits.sh`. No round has been run yet.
 
+One trial build has (2026-12-27): senna, on the download feature. It tested the runner and doesn't
+count towards the round, because its first step ran with the account's plugins loaded.
+
+| Measured | Result |
+|---|---|
+| Hidden checks | 11 of 11 |
+| Proven bugs left | 6 |
+| Faults its tests missed | 5 of 20 |
+| Duplicated blocks, unused exports, complex functions | 0, 1, 0 |
+| Cost | $7.87 to build, $2.77 to review |
+
+- **senna doesn't check its own fixes.** `/hunt` proved that edited posts downloaded as HTML source.
+  The step after it fixed that by reusing the editor's converter, and all six bugs are formatting
+  that this converter loses or garbles. Nothing looked at the fix.
+- **$8 is too little for senna's four steps.** It ran out before `/send-it`.
+- **The fault counter was wrong at first.** It ran only the default vitest setup and said 14 of 20,
+  because this build keeps its database tests in a setup of their own. It now runs them all.
+
 ## Experiments
 `evals/experiments/<name>/` holds a measurement made before building something, with its result:
 the candidate (a hook, a rule), a `run.sh` that runs real sessions with and without it, and a
