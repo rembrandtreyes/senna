@@ -25,7 +25,8 @@ other kits, and than Claude Code with no kit?
    test that fails on the build and passes with a small fix. Bugs that one fix cures count once. A
    failed hidden check isn't counted here again.
 3. **Weak tests.** Up to 20 deliberate faults are put into the code the build added, one at a time
-   (`mutate.mjs`). The count is the ones its own unit tests don't notice.
+   (`mutate.mjs`). The count is the ones its own tests don't notice: every vitest setup it has, a
+   separate one for database tests included, and not its browser tests.
 4. **Code quality.** Duplicated blocks (jscpd), unused files and exports (knip) and functions over a
    complexity of 20 (eslint), in the lines the build added, tests left out. Each limit is the tool's
    own default (`quality.mjs`).

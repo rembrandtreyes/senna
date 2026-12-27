@@ -151,6 +151,15 @@ echo '[{"file":"src/two.ts","line":1,"from":0,"to":1,"text":"x"},{"file":"src/tw
 mut() { node "$b/mutate.mjs" "$q" --tools "$tmp/tools" --places "$tmp/places" --test "$1" 2>/dev/null; }
 ok "weak tests: a break nobody notices counts, and the code is put back" '[ "$(mut "$tmp/t.sh")" = "1	2" ] && [ "$(tr "\n" " " < "$q/src/two.ts")" = "a b " ]'
 ok "weak tests: tests that fail anyway notice nothing" '[ "$(mut false)" = "2	2" ]'
+# Database tests often have a vitest config of their own. Here only those notice the second break, and a
+# third set of tests fails whatever the code does.
+mkdir -p "$q/node_modules/.bin" "$q/db"; touch "$q/vitest.config.ts" "$q/vitest.red.config.ts" "$q/db/setup.ts"
+echo '{"scripts": {"test": "vitest run --config vitest.config.ts", "test:db": "vitest run --config ./db/setup.ts", "build": "tsc -c x.json"}}' > "$q/package.json"
+# shellcheck disable=SC2016  # $* belongs to the stand-in
+printf '#!/bin/sh\necho "$*" >> "%s"\ncase "$*" in *red*) exit 1 ;; *db/setup*) ! grep -q y src/two.ts ;; *) ! grep -q x src/two.ts ;; esac\n' "$tmp/vitest.log" > "$q/node_modules/.bin/vitest"; chmod +x "$q/node_modules/.bin/vitest"
+all() { node "$b/mutate.mjs" "$q" --tools "$tmp/tools" --places "$tmp/places" 2>/dev/null; }
+ok "weak tests: tests with a config of their own run too, and ones that fail anyway are left out" '[ "$(all)" = "0	2" ] && [ "$(cut -d" " -f3- "$tmp/vitest.log" | sort -u | grep -c .)" -eq 3 ]'
+rm "$q/package.json"; ok "weak tests: without them that break goes unnoticed" '[ "$(all)" = "1	2" ]'
 ok "weak tests: a test command that isn't there is an error, not a zero" '! mut ./nowhere'
 
 # The blind review, on one build: a stand-in that claims six bugs. 1 is real; 2 is 1 again; 3 has a

@@ -1,10 +1,11 @@
 // What a build added: file -> [[first line, last line], ...], for the counts in quality.mjs and
-// mutate.mjs. Code only: tests, stories, type declarations and generated database types are left out.
+// mutate.mjs. Code only: tests, stories, type declarations, generated database types and
+// the settings of tools are left out.
 import { execFileSync } from "node:child_process";
 
 export const isCode = (f) => /\.(ts|tsx|js|jsx|mjs|cjs)$/.test(f)
   && !/(^|\/)(__tests__|__mocks__|tests?|e2e|node_modules|\.next)\//.test(f)
-  && !/\.(test|spec|stories|d)\.\w+$|(^|\/)database\.ts$/.test(f);
+  && !/\.(test|spec|stories|config|d)\.\w+$|(^|\/)database\.ts$/.test(f);
 
 export function addedLines(tree, base) {
   const added = new Map(); let file = null;
