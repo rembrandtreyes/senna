@@ -1,0 +1,134 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "tests",
+    "support",
+    "stubs",
+    "interface",
+    "readings",
+    "untested",
+    "outdated"
+  ],
+  "properties": {
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "file",
+          "name",
+          "covers",
+          "now",
+          "expect",
+          "hidden"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "covers": {
+            "type": "string"
+          },
+          "now": {
+            "type": "string",
+            "enum": [
+              "fails",
+              "passes"
+            ]
+          },
+          "expect": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "support": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "stubs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "interface": {
+      "type": "string"
+    },
+    "readings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "reading"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "reading": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "untested": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "why"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "outdated": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "file",
+          "name",
+          "why"
+        ],
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

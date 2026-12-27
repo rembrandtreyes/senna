@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# baselines.sh [--project <dir>] check [--session] | mark | status | accept "<why>" | files [source|all] | base | filter
+# baselines.sh [--project <dir>] check [--session] | mark | status | accept "<why>" | files [source|all] | base | filter | count <file>
 # Baselines that only tighten: a change may not switch off more checks, or leave fewer tests,
 # than the code it started from. Counted a line at a time in the files the change touches,
 # anywhere in the repository:
@@ -42,6 +42,7 @@
 #            the files the change deleted (what risk-tier.sh reads)
 #   base     the commit the change is measured from
 #   filter   paths on stdin, without the ones that are never counted (see below)
+#   count    "<tests> <skipped or focused ones>" defined in one file (what tests-first.sh asks)
 # Left out of the count: docs, lock files, snapshots, minified files, node_modules/, vendor/,
 # dist/, .harness/, links, files outside a sparse checkout, and files whose names git has to
 # quote. A count is a count: a suppression with a good reason still counts, and the way to add
@@ -120,8 +121,12 @@ keep() {
   done
 }
 cmd="${1:-}"; [ $# -gt 0 ] && shift
-case "$cmd" in check|mark|status|accept|files|base|filter) ;; *) echo "usage: baselines.sh [--project <dir>] check [--session] | mark | status | accept \"<why>\" | files [source|all] | base | filter" >&2; exit 2 ;; esac
+case "$cmd" in check|mark|status|accept|files|base|filter|count) ;; *) echo "usage: baselines.sh [--project <dir>] check [--session] | mark | status | accept \"<why>\" | files [source|all] | base | filter | count <file>" >&2; exit 2 ;; esac
 if [ "$cmd" = filter ]; then sed "s/^/M$TAB/" | keep | cut -f2; exit 0; fi
+if [ "$cmd" = count ]; then
+  [ -f "${1:-}" ] || die "count needs a file"
+  echo "$(LC_ALL=C grep -acE -- "$TESTCASE" "$1") $(LC_ALL=C grep -acE -- "$SKIPPED|$FOCUSED" "$1")"; exit 0
+fi
 session=0
 if [ "$cmd" = check ] && [ "${1:-}" = --session ]; then session=1; shift; fi
 snap="$proj/.harness/.baselines-start.json"

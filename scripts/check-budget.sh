@@ -92,6 +92,7 @@ line() { printf '%s %s\n' "$1" "Lorem ipsum dolor sit amet, consectetur adipisci
     printf '# RULE-%03d: migrations in module %d go through make\nRule: Run migrations with `make db-migrate`.\nAdded: 2026-11-01 (retro)\nEnforcer: .harness/learnings.md\nStatus: active\nPrompt: Which command applies a migration in module %d?\nPass: make db-migrate\n' $i $i $i > ".harness/rules/RULE-$(printf %03d $i).md"
     echo "RULE-$(printf %03d $i)" >> .harness/learnings.md; i=$((i + 1)); done
   echo claude-earlier-model-2026-01-01 > .harness/.rules-model
+  mkdir -p .harness/tests-first/T-1-budget; echo locked > .harness/tests-first/T-1-budget/state; : > .harness/tests-first/T-1-budget/lock
   printf '{"type":"assistant","message":{"model":"claude-later-model-2026-11-30"}}\n' > "$tmp/tr/session.jsonl"
 ) >"$tmp/build.log" 2>&1 || { echo "check-budget: could not build the fixture project: $(tail -n 3 "$tmp/build.log" | tr '\n' ' ')"; exit 1; }
 
@@ -109,7 +110,7 @@ for hj in "$root"/plugins/*/hooks/hooks.json; do
     [ -n "$verbose" ] && echo "start $n ${script#"$root"/}"
     [ "$n" -le "$START_MAX" ] || over "${script#"$root"/} prints $n bytes at session start with every section filled (limit $START_MAX)"
     case "$script" in */plugins/core/hooks/scripts/session-start.sh)
-      for h in "## Decision records" "## Supply chain" "## Team skills" "## Current task" "## Last handoff" "## Rules: the model changed" "## Project learnings" "## Global learnings"; do
+      for h in "## Decision records" "## Supply chain" "## Team skills" "## Current task" "were written first and are locked" "## Last handoff" "## Rules: the model changed" "## Project learnings" "## Global learnings"; do
         printf '%s\n' "$out" | grep -F -- "$h" >/dev/null || over "the fixture did not fill core's \"$h\" section, so the measure is not of a full project"
       done ;;
     esac

@@ -14,7 +14,11 @@ skill it lists before you begin. It leaves out any whose files changed since the
 never load a skill straight from the map file. Where a team skill and senna differ on a convention, the team's
 wins; senna's guards, review gate and asking before outward actions stay on.
 
-1. Run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
+1. **Tests written first.** Run `.harness/bin/tests-first status`. Exit 3 means this task has none: go
+   on. Otherwise run `.harness/bin/tests-first verify` and fix the code, not the tests, until it says
+   verified; do it again after any later step that changes code. If `status` lists a test that was
+   unlocked or approved again, the PR description says which and why.
+   Then run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
    failures first. For the tests, first run `.harness/bin/impact tests` (without it, `impact.sh`
    in the "Harness scripts dir"). When it prints test files, Ariadne is installed and those are
    the tests the change reaches: run just those files with the project's test runner, and say in

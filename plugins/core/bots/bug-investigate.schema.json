@@ -1,0 +1,50 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "found",
+    "cause",
+    "path",
+    "line",
+    "quote",
+    "tests",
+    "expect",
+    "fix",
+    "ruled_out"
+  ],
+  "properties": {
+    "found": {
+      "type": "boolean"
+    },
+    "cause": {
+      "type": "string"
+    },
+    "path": {
+      "type": "string"
+    },
+    "line": {
+      "type": "integer"
+    },
+    "quote": {
+      "type": "string"
+    },
+    "tests": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "expect": {
+      "type": "string"
+    },
+    "fix": {
+      "type": "string"
+    },
+    "ruled_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

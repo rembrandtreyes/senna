@@ -358,3 +358,29 @@ evidence_state() {
   else printf 'missing %s' "$tree"
   fi
 }
+
+# ---- Tests written first: a task's approved tests stay as they are while it is built -------------
+# core's scripts/tests-first.sh keeps them in .harness/tests-first/<task>/. "state" is one word:
+# draft, written, locked, open (the user unlocked them) or dropped. "lock" has a line for each file:
+# "<hash> <path from the repository's top>". "verified" is the tree they all passed on.
+
+# tests_dir : that folder for the current task, when it has one
+tests_dir() {
+  local r t d; r="$(project_dir)"
+  [ -f "$r/.harness/current-task" ] && [ -d "$r/.harness/tests-first" ] || return 1
+  t="$(head -n 1 "$r/.harness/current-task" | tr -d '\r')"; t="${t##*/}"; d="$r/.harness/tests-first/${t%.md}"
+  [ -n "$t" ] && [ -f "$d/state" ] || return 1
+  if [ -L "$r/.harness" ] || [ -L "$r/.harness/tests-first" ] || [ -L "$d" ]; then return 1; fi
+  printf '%s' "$d"
+}
+# tests_state <folder> : its word
+tests_state() { head -n 1 "$1/state" 2>/dev/null; }
+# tests_changed <folder> : the locked files that are not as they were approved, or are gone
+tests_changed() {
+  local top h f
+  top="$(git -C "$(project_dir)" rev-parse --show-toplevel 2>/dev/null)" || return 0
+  while read -r h f; do
+    [ -n "$f" ] || continue
+    [ "$(git hash-object --no-filters -- "$top/$f" 2>/dev/null)" = "$h" ] || printf '%s\n' "$f"
+  done < "$1/lock"
+}
