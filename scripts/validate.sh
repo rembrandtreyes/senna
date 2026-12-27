@@ -55,18 +55,25 @@ out="$(bash scripts/check-budget.sh 2>&1)" || err "over the context budget (scri
 $out"
 
 # Script tests: each builds its own scratch repo and exits non-zero on failure. One after the other they
-# take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first.
+# take minutes, so one runs per processor (VALIDATE_JOBS=1: one at a time), the big files first. A file with
+# a "# parts: a b" line is run once for each part. Starting its parts itself would put more tests on the
+# machine than it has processors, and the ones that hold something to a time limit then fail.
 logs="$(mktemp -d)" || exit 1
 trap 'rm -rf "${logs:?}"' EXIT
 jobs="${VALIDATE_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)}"
-# shellcheck disable=SC2011,SC2012  # plain names, and find cannot sort by size
-ls -S scripts/tests/*.sh | xargs -P "$jobs" -I{} \
-  sh -c 'n="$2/${1##*/}"; bash "$1" > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs"
-for t in scripts/tests/*.sh; do
-  n="$logs/${t##*/}"; code="$(cat "$n.exit" 2>/dev/null)"
-  [ "$code" = 0 ] || err "test failed: $t (exit ${code:-unknown})
+# shellcheck disable=SC2012  # plain names, and find cannot sort by size
+ls -S scripts/tests/*.sh | while IFS= read -r t; do
+  parts="$(sed -n 's/^# parts: //p' "$t" | head -n 1)"
+  for p in ${parts:-all}; do echo "$t:$p"; done
+done > "$logs/list"
+xargs -P "$jobs" -I{} \
+  sh -c 't="${1%:*}"; p="${1##*:}"; n="$2/${t##*/}.$p"; [ "$p" != all ] || p=""; bash "$t" ${p:+"$p"} > "$n.log" 2>&1 < /dev/null; echo "$?" > "$n.exit"' sh {} "$logs" < "$logs/list"
+[ -s "$logs/list" ] || err "no script tests were found"
+while IFS= read -r t; do
+  p="${t##*:}"; t="${t%:*}"; n="$logs/${t##*/}.$p"; code="$(cat "$n.exit" 2>/dev/null)"
+  [ "$code" = 0 ] || err "test failed: $t$([ "$p" = all ] || echo " $p") (exit ${code:-unknown})
 $(cat "$n.log" 2>/dev/null)"
-done
+done < "$logs/list"
 
 # Architecture model (only when the likec4 dev dependency is installed).
 if [ -d architecture ] && [ -x node_modules/.bin/likec4 ]; then

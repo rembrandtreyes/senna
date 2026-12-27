@@ -3,6 +3,7 @@
 # pass/fail calls that are the script's and not a model's. Throwaway repos, a stand-in for gh and
 # stand-ins for the models; nothing is spent or posted. Run by scripts/validate.sh. Exit 0 = all pass.
 # The two bots are tested side by side, each with its own fixture: pr-bot.sh quality | bug runs one.
+# parts: quality bug
 # shellcheck disable=SC2034,SC2016  # out, code and paths are read in eval'd checks
 set -uo pipefail
 part="${1:-}"

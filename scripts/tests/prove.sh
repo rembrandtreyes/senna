@@ -17,6 +17,7 @@ fails=0; checks=0
 export GIT_CONFIG_GLOBAL="$tmp/gitconfig" GIT_CONFIG_NOSYSTEM=1 TMPDIR="$tmp/t"
 mkdir -p "$TMPDIR"
 export PROVE_PASSES=1   # the runs that repeat a pass are slow, and are tested on their own
+export PROVE_SECONDS=120   # so that how many fit does not depend on the machine
 # Settings a user may have, each of which would break a patch or a checkout read naively
 printf '[diff]\n\tnoprefix = true\n\tcontext = 0\n\texternal = false\n[color]\n\tui = always\n[commit]\n\tgpgsign = true\n[core]\n\texcludesFile = %s\n' "$tmp/ignore" > "$tmp/gitconfig"
 echo '.DS_Store' > "$tmp/ignore"
