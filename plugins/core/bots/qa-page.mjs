@@ -168,9 +168,17 @@ const help = page => page.evaluate(() => {
     fields: t("input,textarea,select", e => e.labels?.[0]?.innerText || e.getAttribute("aria-label") || e.placeholder || e.name), text: (document.body?.innerText || "").replace(/\s+/g, " ").slice(0, 1200) };
 }).catch(() => null);
 
+// Chrome on a Mac without a graphics card now and then answers that it cannot take a picture, and takes the same
+// one a moment later. Only that answer is asked again.
+export async function shoot(page, how) {
+  for (let left = 2; ; left--) {
+    try { return await page.screenshot(how); } catch (e) { if (!left || !/Unable to capture screenshot/.test(e.message)) throw e; }
+    await sleep(500);
+  }
+}
 async function picture(page, file) {
   const tall = await page.evaluate(() => document.documentElement.scrollHeight).catch(() => 0);
-  await page.screenshot({ path: file, fullPage: tall <= 2400, animations: "disabled", caret: "hide" }).catch(() => {});
+  await shoot(page, { path: file, fullPage: tall <= 2400, animations: "disabled", caret: "hide" }).catch(() => {});
 }
 
 export async function pageCheck(b, job, c) {
@@ -208,6 +216,6 @@ export async function sheet(b, shots, id, title) {
   await page.setContent(`<meta charset="utf-8"><style>body{margin:0;padding:24px;font:16px/1.4 system-ui,sans-serif;color:#1f2328;background:#fff}h1{font-size:20px;margin:0 0 16px}
     main{display:grid;grid-template-columns:1fr 1fr;gap:24px}h2{font-size:16px;margin:0 0 8px}div{display:flex;gap:12px;align-items:flex-start}img{border:1px solid #d0d7de}</style>
     <h1>${esc(title)}</h1><main>${side("before", "Before")}${side("after", "After")}</main>`, { waitUntil: "load" });
-  await page.screenshot({ path: join(shots, `${id}.png`), fullPage: true });
+  await shoot(page, { path: join(shots, `${id}.png`), fullPage: true });
   await context.close();
 }

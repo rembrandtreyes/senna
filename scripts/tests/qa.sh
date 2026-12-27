@@ -202,11 +202,19 @@ if [ "$part" = page ]; then
   ok "a page: the same steps before and after" '[ "$code" -eq 0 ] && printf "%s" "$out" | grep -q "| the nearest is \"Shipping: \$5.00\" | as described |"'
   ok "a button that is not there: the writer hears what is" 'asked write-2 | grep -q "there is no button: Continue on the page" && asked write-2 | grep -q "\"buttons\":\[\"Apply\",\"Pay\"\]"'
   ok "the second model gets the pictures" 'grep -qx C1a-before.png "$ANS/check-2.pictures" && grep -qx C1a-after-phone.png "$ANS/check-2.pictures"'
-  ok "one picture of each check, before beside after, is with the evidence" 'ls "$r"/.harness/evidence/*/C1a.png "$r"/.harness/evidence/*/C2a.png >/dev/null && [ ! -e "$(ls -d "$r"/.harness/evidence/*/ | head -n 1)C1a-after.png" ]'
+  ok "one picture of each check, before beside after, is with the evidence" 'ls "$r"/.harness/evidence/*/C1a.png "$r"/.harness/evidence/*/C2a.png >/dev/null && [ ! -e "$(ls -d "$r"/.harness/evidence/*/ | head -n 1)C1a-after.png" ] && printf "%s" "$out" | grep -q "Picture: C1a.png"'
   mkdir -p "$tmp/shots/C1a.png"; jq -n --arg p "$r" --arg s "$tmp/shots" '{project: $p, shots: $s, checks: [("C1a", "C2a") | {id: ., kind: "page", title: .}]}' > "$tmp/sheets.json"
   err="$(node "$bots/qa-run.mjs" sheets "$tmp/sheets.json" 2>&1 >/dev/null)"; code=$?
   ok "a picture that cannot be made: says which and why, and the others are still made" '[ "$code" -eq 1 ] && printf "%s" "$err" | tail -n 1 | grep -q "^C1a: .*EISDIR" && [ -f "$tmp/shots/C2a.png" ]'
-  fresh; answer write "$(c 1 page fails 'open|/cart?total=50' 'see||Shipping: $5')" "$page5"; Q run
+  out="$(node --input-type=module -e 'import { pathToFileURL } from "node:url"; const { shoot } = await import(pathToFileURL(process.argv[1]).href);
+    for (const [why, bad] of [["Unable to capture screenshot", 1], ["Unable to capture screenshot", 9], ["EISDIR", 1]]) { let n = 0;
+      const end = await shoot({ screenshot: async () => { if (++n <= bad) throw new Error(why); } }, {}).then(() => "made", e => e.message); console.log(`${end} ${n}`); }' "$bots/qa-page.mjs" 2>&1)"
+  ok "a browser that cannot take a picture just then is asked again, three times at most; for another reason it is not" '[ "$out" = "made 2
+Unable to capture screenshot 3
+EISDIR 1" ]'
+  mkdir -p "$tmp/no-sheets"; printf '#!/usr/bin/env bash\ncase " $* " in *" sheets "*) echo "C1a: no luck" >&2; exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v node)" > "$tmp/no-sheets/node"; chmod +x "$tmp/no-sheets/node"
+  fresh; answer write "$(c 1 page fails 'open|/cart?total=50' 'see||Shipping: $5')" "$page5"; PATH="$tmp/no-sheets:$PATH" Q run
+  ok "a picture that was not made is not named in the report" 'printf "%s" "$err" | grep -q "side by side: C1a: no luck" && ! printf "%s" "$out" | grep -q "Picture: C" && printf "%s" "$out" | grep -q "Picture: none, the browser could not make it"'
   ok "\$5 is not \$5.00: numbers are compared whole" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -q "\"Shipping: free\""'
   echo 'exports.shipping = total => (total >= 50 ? 0 : 5); exports.broken = true;' > "$r/lib.js"
   fresh; answer write "$page" "$page5"; Q run

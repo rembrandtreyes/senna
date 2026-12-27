@@ -2385,9 +2385,10 @@ The fix reused old code for new data, its one test passed, and nobody looked fur
   say what is still wrong. **`references/recheck.md`** is that subagent's brief.
 - **Checked:** the same step of the same build again. Bugs brought in by the fix went from 6 to 3, for $2.21 where
   the step cost $0.34 (evals/README.md, "Head-to-head").
-- **`/qa` names the picture it could not make:** the Intel Mac in CI failed once on the before-and-after pictures, and
-  the log said only "Node.js v22.23.2". `qa-run.mjs sheets` now says which one and why, and still makes the others.
-  The cause of that failure is not known: the run was slow (20.8 minutes, 14.5 on `main`), and it did not come back here.
+- **`/qa` and pictures:** the Intel Mac in CI failed twice on the before-and-after pictures. Chrome answered "Unable to
+  capture screenshot" for the first one and took the second a moment later. `shoot` in `qa-page.mjs` asks up to three
+  times for that answer only. Before this the log said only "Node.js v22.23.2", one failure kept the other pictures
+  back, and the report named a picture that was not there. Why Chrome does it is not known; it never did here on Linux.
 - **Not checked:** any other change or language, `/vet` and `/send-it` (their reviewer already reads fixes again),
   and whether a second recheck pays for itself.
 - **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck

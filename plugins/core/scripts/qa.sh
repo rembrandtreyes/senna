@@ -421,7 +421,7 @@ save() {
   [ "$state" != failed ] || exit 1
 }
 report() { # Markdown that can go into a pull request as it is
-  jq -r --arg slug "$slug" --arg old "$(git -C "$top" rev-parse --short "$old")" --arg none "$no_before" --arg start "$(start_of "$copy_after$rel" | sed "s|^bash '.*/\.harness/checks/app\.sh'\$|.harness/checks/app.sh|")" --arg w "$writer" --arg k "$checker" "$QA$JQ"'
+  jq -r --arg slug "$slug" --arg old "$(git -C "$top" rev-parse --short "$old")" --arg none "$no_before" --arg pics "$(ls "$tmp/ok/shots" 2>/dev/null)" --arg start "$(start_of "$copy_after$rel" | sed "s|^bash '.*/\.harness/checks/app\.sh'\$|.harness/checks/app.sh|")" --arg w "$writer" --arg k "$checker" "$QA$JQ"'
     def text: clean | gsub("\\|"; "\\|");
     def came($c): if . == null then "not run" elif .ok then "every step came out" else "stopped at step \(.step), `\($c.steps[.step - 1] | line | gsub("`"; "\u02cb"))`: \(.saw | text)" end;
     def short: if . == null then "not run" elif .ok then "as described" else (.saw | text) end;
@@ -437,7 +437,7 @@ report() { # Markdown that can go into a pull request as it is
               "  - Before: \(.b | came($k))\(if .outcome == "same" then ". So this shows no difference." elif .outcome == "never" then ". It was expected to work before as well." else "" end)",
               "  - After: \(.a | came($k))\(if (.second.shows // "") != "" then ". \(.second.shows | text)" else "" end)",
               (.new_errors[] | "  - New with this change: \(text)"),
-              (if .kind == "page" then "  - Picture: \(.id).png" else empty end)),
+              (if .kind != "page" then empty elif ("\(.id).png" | IN($pics | splits("\n"))) then "  - Picture: \(.id).png" else "  - Picture: none, the browser could not make it" end)),
           ($r.gaps[] | select(.criterion == $c.n) | "- The second model misses: \(.missing | text)"), ""),
       ([(.looks_wrong[] | "- \(.id): \(.what | text)"), (.checks[] | select((.a.wide // 0) > 1 and (.b.wide // 0) <= 1) | "- \(.id): on a phone the page is \(.a.wide) pixels wider than the screen, and was not before"),
         (.checks[] | .id as $i | .new_logged[] | "- \($i): new in the browser console: \(text)")] | unique | if . == [] then empty else "**Worth a look** (nothing here changes the result)", .[], "" end),
