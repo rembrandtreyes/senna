@@ -497,10 +497,10 @@ prove_it() {
   once "$p/${l}again.log" "$p/test.patch" -- "$@"
   if [ "$rc" -ne 0 ] && failed_with "$p/${l}again.log" "$p/test.patch" > /dev/null; then result=proven; else result=not-repeatable; return 0; fi
   # A fix that only makes the failure rarer passes most times: as often again as fits in 10
-  # seconds (PROVE_PASSES is for this script's own tests)
+  # seconds (PROVE_PASSES and PROVE_SECONDS are for this script's own tests)
   passes=1; [ "$layer" != static ] || return 0
   began=$SECONDS
-  while [ "$passes" -lt "${PROVE_PASSES:-9}" ] && [ $((SECONDS - began + (SECONDS - began) / passes)) -lt 10 ]; do
+  while [ "$passes" -lt "${PROVE_PASSES:-9}" ] && [ $((SECONDS - began + (SECONDS - began) / passes)) -lt "${PROVE_SECONDS:-10}" ]; do
     once "$tmp/more.log" "$p/test.patch" "$p/fix.patch" -- "$@"
     if [ "$rc" -ne 0 ]; then result=not-repeatable; green=$rc; cp "$tmp/more.log" "$p/${l}green.log"; return 0; fi
     passes=$((passes + 1))

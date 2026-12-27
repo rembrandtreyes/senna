@@ -4,6 +4,7 @@
 # and the last run with the hidden tests. Throwaway repos and stand-ins for the models; nothing is
 # spent. Run by scripts/validate.sh. Exit 0 = all pass. KEEP=1 keeps the fixture.
 # The writing and the lock are tested side by side, each with its own fixture: tests-first.sh write | lock.
+# parts: write lock
 # shellcheck disable=SC2034,SC2016  # out, err and code are read in eval'd checks
 set -uo pipefail
 part="${1:-}"

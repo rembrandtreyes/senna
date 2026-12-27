@@ -2326,3 +2326,10 @@ running app, reviews. This is the tests-first stage. Core 0.34.0:
   tests of the checkout it was made from.
 - **Next, if the owner wants it:** proof from the running app before and after a change, then rival prototypes
   for a design decision. Neither is started.
+
+## Script tests: one per processor, parts included (2026-12-27)
+The Intel Mac in CI failed #28 on two checks with a time limit: the supply-lock check at session start (2.3s of
+2) and the nine repeats of a proven fix (8 fitted in 10 seconds). `pr-bot.sh` and `tests-first.sh` each started two
+halves at once, on top of the one test per processor. `validate.sh` now runs the parts that a test names in a
+`# parts:` line as tests of their own, and prove.sh's test sets its own window (`PROVE_SECONDS`). No limit is
+changed. Core 0.34.1. Measured on Linux: the supply-lock check takes 0.34s alone and 1.0s on an overloaded machine.
