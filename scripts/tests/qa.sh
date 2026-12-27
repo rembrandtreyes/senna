@@ -242,10 +242,20 @@ kill "$other"; wait "$other" 2>/dev/null; rm -r "$r/.harness/checks"
 # A child that outlives the app, and a run that is stopped halfway
 mkdir -p "$r/.harness/checks"; printf 'nohup sleep 987 >/dev/null 2>&1 &\nexec node server.js app\n' > "$r/.harness/checks/app.sh"
 Q again; ok "what the app started is stopped with it" '[ "$code" -eq 0 ] && ! ps ax -o args= | grep -q "^[s]leep 987"'
-(cd "$r" && exec "$sh_bin" "$qa" again > /dev/null 2>&1 < /dev/null) & q=$!
-n=0; while [ "$(running)" -eq 0 ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
-kill "$q"; wait "$q" 2>/dev/null
-ok "stopped halfway: the app, what it started and the copies are gone" '[ "$n" -lt 100 ] && [ "$(running)" -eq 0 ] && ! ps ax -o args= | grep -q "^[s]leep 987" && [ -z "$(left)" ]'
+# This app says when it is up, and never answers, so the run is stopped while the app is starting
+printf 'nohup sleep 987 >/dev/null 2>&1 &\n: > "%s/up"\nexec sleep 986\n' "$tmp" > "$r/.harness/checks/app.sh"
+(cd "$r" && exec "$sh_bin" "$qa" again > /dev/null 2>"$tmp/err" < /dev/null) & q=$!
+n=0; while [ ! -e "$tmp/up" ] && [ "$n" -lt 300 ]; do sleep 0.1; n=$((n + 1)); done
+kill "$q"; wait "$q" 2>/dev/null; code=$?; out="$(ps ax -o args= | grep -xE "sleep 98[67]"; left)"; err="$(cat "$tmp/err")"
+ok "stopped halfway: it was running" '[ -e "$tmp/up" ] && [ "$code" -eq 143 ]'
+ok "and the app, what it started and the copies are gone" '[ -z "$out" ]'
+# A program that keeps replacing itself has no environment to be known by for a part of the time
+printf 'i=$((${1:-0} + 1)); [ "$i" -lt 300000 ] || exit 0\nexec sh "$0" "$i"\n' > "$tmp/again.sh"
+out=""; for n in 1 2 3 4 5 6 7 8 9 10; do
+  HARNESS_QA_RUN="qa-test-$$-$n" sh "$tmp/again.sh" & q=$!
+  sleep 0.05; node "$bots/qa-run.mjs" stop "qa-test-$$-$n"; if kill -9 "$q" 2>/dev/null; then out="$out $n"; fi; wait "$q" 2>/dev/null
+done; err=""
+ok "one that keeps replacing itself is stopped too" '[ -z "$out" ]'
 rm -r "$r/.harness/checks"
 
 # An error of the server's that the old code did not give is a finding, whatever the steps expect

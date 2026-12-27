@@ -27,10 +27,15 @@ function leftovers(mark) {
   }
   return spawnSync("ps", ["axEww", "-o", "pid=", "-o", "command="], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout?.split("\n").filter(l => l.includes(m)).map(l => parseInt(l, 10)).filter(Boolean) ?? [];
 }
+// For a moment, a process that is being replaced by the program it starts has no environment to know it by. So one
+// look that finds nothing is not enough: it takes five in a row.
 async function stop(mark) {
-  for (const [signal, wait] of [["SIGTERM", 3000], ["SIGKILL", 2000]]) {
-    for (const p of leftovers(mark)) { try { process.kill(p, signal); } catch { /* gone already */ } }
-    for (const until = Date.now() + wait; Date.now() < until; await sleep(100)) if (!leftovers(mark).length) return;
+  const asked = new Set(), from = Date.now();
+  for (let clear = 0; clear < 5 && Date.now() - from < 6000;) {
+    const found = leftovers(mark), kill = Date.now() - from > 3000;
+    for (const p of found) if (kill || !asked.has(p)) { asked.add(p); try { process.kill(p, kill ? "SIGKILL" : "SIGTERM"); } catch { /* gone already */ } }
+    clear = found.length ? 0 : clear + 1;
+    await sleep(found.length ? 100 : 30);
   }
 }
 const freePort = () => new Promise((yes, no) => { const s = createServer(); s.on("error", no); s.listen(0, () => { const { port } = s.address(); s.close(() => yes(port)); }); });
@@ -47,7 +52,9 @@ function envOf(job, more) { // the caller's environment, the project's own file 
 const answers = async url => { try { const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20000) }); await r.arrayBuffer(); return true; } catch { return false; } };
 // The app may take PORT, or choose for itself and print where it is, as most dev servers do
 async function startApp(job) {
-  const port = await freePort(), fd = openSync(job.log, "w"), log = () => readFileSync(job.log, "utf8");
+  const port = await freePort();
+  if (stopping) return { started: false, why: "it was stopped" };
+  const fd = openSync(job.log, "w"), log = () => readFileSync(job.log, "utf8");
   const child = spawn("sh", ["-c", job.start], { cwd: job.cwd, env: envOf(job, { PORT: String(port) }), detached: true, stdio: ["ignore", fd, fd] });
   closeSync(fd);
   let ended = null, printed = 0;

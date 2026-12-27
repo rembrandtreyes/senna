@@ -87,11 +87,14 @@ fi
 # ---- The two copies --------------------------------------------------------------------------------------
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/qa.XXXXXX")" || exit 2
 run="$tmp/run"; shots="$tmp/shots"; mkdir -p "$run" "$shots"
-busy=""; pid=""; mark="qa-$$-$RANDOM"
+busy=""; drove=""; : & last=$!; mark="qa-$$-$RANDOM"
 prove() { bash "$here/prove.sh" "$@" < /dev/null; }
 drive() { node "$bots/qa-run.mjs" "$@" < /dev/null; }
 finish() {
-  if [ -n "$pid" ]; then kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; drive stop "$mark" 2>/dev/null; fi
+  if [ -n "$drove" ]; then   # $! is read here: a signal can come before a line after the "&" has kept it
+    [ "$!" = "$last" ] || { kill "$!" 2>/dev/null; wait "$!" 2>/dev/null; }
+    drive stop "$mark" 2>/dev/null
+  fi
   if [ -n "$busy" ]; then
     for v in before after; do prove close --name "qa-$slug-$v" --project "$proj" > /dev/null 2>&1; done
     rm -rf "${busy:?}"
@@ -173,8 +176,9 @@ go_through() {
     --arg v "$v" --arg mark "$mark" --arg log "$tmp/$v.log" \
     '{project: $project, copy: $copy, cwd: $cwd, start: $start, env: $env, shots: $shots, version: $v, mark: $mark, log: $log, checks: [.checks[] | {id, kind, title: "\(.id). \(.title)", steps}]}' "$2" > "$tmp/$v.job.json" || die "cannot write the job"
   rm -f "$tmp/$v.json"; [ -f "$tmp/$v.log" ] || : > "$tmp/$v.log"
+  last=$!; drove=yes
   drive run "$tmp/$v.job.json" "$tmp/$v.json" 2> "$tmp/$v.err" &
-  pid=$!; wait "$pid"; pid=""
+  wait "$!"; drove=""
   [ -s "$tmp/$v.json" ] || die "the run $v the change stopped: $(tail -n 5 "$tmp/$v.err")"
 }
 none_before() { echo '{"started": false, "url": "", "why": "", "checks": {}}' > "$tmp/before.json"; }

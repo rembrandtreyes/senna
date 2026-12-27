@@ -2357,6 +2357,9 @@ The third stage of the development team the owner asked for. Core 0.35.0, pr-sto
 - **Found by the Mac in CI:** a `case` inside `$( )`. Bash 3.2 ends the substitution at the pattern's `)`, and the quotes
   after it paired up, so there was no syntax error, only a warning about the project's packages on every run.
   `validate.sh` now refuses that pattern when it is on one line, in every script.
+- **Stopping the app:** its processes are found by a variable in their environment, and one that is being replaced by the
+  program it starts has none for a moment. One look missed 5 of 120 in a stress test, so `stop` wants five empty looks
+  in a row (0 of 180 since). A signal between starting the runner and keeping its process id is covered too.
 - **Checked:** fixture checks with stand-in models and a small server (`scripts/tests/qa.sh`, three parts). Live, with
   Claude as writer and Sonnet as checker: a Vite app with a right change passed ($0.15), and a Next.js app with a
   planted mistake at the edge (free shipping over $50 instead of from $50) failed on exactly that check ($0.21), and
