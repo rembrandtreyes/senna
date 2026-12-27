@@ -9,7 +9,8 @@ programs that share their storage is asked; all that a check asks are running be
 kills it in the middle of those calls, when some are answered and others are not. `within` goes on asking for
 that many seconds. `save` keeps an answer for later steps, as `$name.field`: in a group, the answer that fitted that step. A
 repeated step in a group saves every answer, and a later step of the same `times` that uses them asks only after those that
-were confirmed. In a load, `fill` puts in as many as the size says, then the call is timed, spread over so many `programs`. Only the fields named in
+were confirmed. In a load, `fill` puts in as many as the size says, then the call is timed, spread over so many `programs`. Then
+all are killed, and `kept` says whether the next call still has to be answered right. Only the fields named in
 `expect` are compared. The builders see the operations and the numbered criteria, and not the checks.
 
 Give one verdict for each check (`C1a`) and each load (`L1`):

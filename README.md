@@ -474,7 +474,8 @@ three designs. Then a script, `.harness/bin/poc`, takes it from there:
    the other designs or the checks. The script builds and runs the result, and sends back what failed, three tries at most.
    Where the design itself can't do something, the builder says so and leaves it failing.
 3. **All are measured the same way.** Same calls, same data, taking turns on the same machine: how long an answer takes at
-   each size, memory, what is stored, and how long it is gone after a crash. A fast wrong answer counts as wrong.
+   each size, memory, what is stored, and how long it is gone after a crash. A kill is aimed at the middle of the calls, and the report
+   says when it never landed there. A fast wrong answer counts as wrong.
 4. **The second model reads the code and the numbers.** Is each prototype the design it stands for, or did the builder cheat?
    Is a failure the design's fault or the prototype's? What is the first thing to give out as it grows? Each point it makes
    has to name its evidence, and the script drops the ones whose evidence isn't there. A prototype that isn't its design, or fails through a
@@ -485,7 +486,9 @@ three designs. Then a script, `.harness/bin/poc`, takes it from there:
 The prototypes are thrown away: they leave out whatever was beside the question. `poc open <design>` gives you one to try, and `poc again`
 measures them once more without a model, on another machine or at other sizes.
 
-Use it for a choice that is expensive to change and that nobody can settle by reading. LIVE
+Use it for a choice that is expensive to change and that nobody can settle by reading. In three trial runs, three designs took 10 to 14 minutes and
+$2.35 to $2.89. A failure that depends on when exactly a program is killed doesn't show every time. Once it was seen it
+stands, also when a later `poc again` goes well.
 
 **What to know first.** Everything runs on one machine, so the numbers compare the designs and don't predict production. A
 prototype runs with your permissions, in a scratch copy, as a test would. A design that needs a service (Postgres, Redis)

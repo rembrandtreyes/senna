@@ -41,7 +41,8 @@ write, compares the answers with what you expect, and times them. Nothing you wr
 - **Titles** are read in a table: 15 words at most, for a load 10.
 - **`loads`**, 1 to 3, only when the brief has sizes: how it holds up as the data grows. `fill` puts the data in, with
   `times` `"size"` for what grows and `$i` in it. Then `op` is sent `times` times (20 to 2000), `together` at once, and timed.
-  `programs`: how many running programs the calls are spread over, 1 to 3.
+  `programs`: how many running programs the calls are spread over, 1 to 3. `kept`: whether the brief wants what was put in to
+  outlive a crash. After the load every program is killed, and with `true` the next call has to be answered right.
   Time what a user waits for and what the brief worries about. `expect` is needed: a fast wrong answer does not count. In
   the three rounds `$i` goes on counting, from 0.
 

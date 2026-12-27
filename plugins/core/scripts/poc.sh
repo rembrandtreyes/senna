@@ -407,7 +407,7 @@ report() { # Markdown that can stand next to a spec as it is
       (if ($x.sizes | length) > 1 then "| time for more data | \([$x.designs[] | [.loads[$l.id] // {} | to_entries[] | select(.value.p50) | {n: (.key | tonumber), t: .value.p50}] | sort_by(.n) | if length < 2 then "-" elif .[-1].t < 3 * $x.floor_ms or .[-1].t < 1.34 * .[0].t then "none to see" else "\(.[-1].t / .[0].t | times) for \(.[-1].n / .[0].n | times)" end] | join(" | ")) |" else empty end),
       ($x.sizes[-1].n as $n | [$x.designs[] | .loads[$l.id]["\($n)"] // null | if . == null or .p50 == null then null else . end] as $o | if all($o[]; . == null) then empty else
         "| memory, and stored on disk, at \($n | comma) | \([$o[] | if . then "\(.memory_mb | mb), \(.disk_mb | mb)" else "-" end] | join(" | ")) |",
-        "| first answer after a crash, at \($n | comma) | \([$o[] | if . == null then "-" elif .back_why then "**none**: \(.back_why | text | .[:120])" elif .back_right then .back_ms | ms else "\(.back_ms | ms), **a wrong one**" end] | join(" | ")) |" end)),
+        "| first answer after a crash\(if $l.kept == false then ", with nothing kept" else "" end), at \($n | comma) | \([$o[] | if . == null then "-" elif .back_why then "**none**: \(.back_why | text | .[:120])" elif .back_right then .back_ms | ms else "\(.back_ms | ms), **a wrong one**: \(.back_saw // "" | text | .[:160])" end] | join(" | ")) |" end)),
     "| code in the prototype | \([.designs[] | "\(.lines | comma) lines, \(.files) file\(if .files == 1 then "" else "s" end)"] | join(" | ")) |",
     "| added for it | \([.designs[] | if .setup == "" then "nothing" else (.setup | code | gsub("\\|"; "\\|")) end] | join(" | ")) |", "",
     (.designs[] | "### \(.name)\(if .title != "" then ": \(.title | clean)" else "" end)\n", (if .started then (.answer.how | clean) else "**Never ran**, after \(.tries) tries. \(.why | clean | .[:600])" end), "",
@@ -482,11 +482,19 @@ do_again() {
     jq --arg s "$sizes" '.sizes = [$s | gsub("[_]"; "") | splits("[ ,]+") | select(. != "") | {n: tonumber, text: ""}]' "$tmp/brief.json" > "$tmp/b" 2>/dev/null && jq -e '(.sizes | length) as $l | $l >= 1 and $l <= 3 and ([.sizes[].n] | . == (sort | unique) and all(.[]; . >= 1 and . <= 1000000))' "$tmp/b" >/dev/null || die "--sizes takes 1 to 3 numbers, each larger than the last, up to 1000000: --sizes \"1000 50000\""
     mv "$tmp/b" "$tmp/brief.json"; note="$note, at other sizes"
   fi
+  say "the checks once more: ${names// /, }"
+  for n in $names; do job "$tmp/d/$n/job.json" "$tmp/yard.json" "$n"; drive checks "$tmp/d/$n/job.json" "$tmp/d/$n/ran.json" & pids="$pids $!"; done
+  # shellcheck disable=SC2086
+  set -- $pids
+  # What a kill leaves behind is a matter of chance, and the code is the same: a failure that was seen once stands
   for n in $names; do
-    job "$tmp/d/$n/job.json" "$tmp/yard.json" "$n"; drive checks "$tmp/d/$n/job.json" "$tmp/d/$n/ran.json" & pids="$!"; wait "$!" || die "cannot run $n"
-    pids=""
-    jq --arg n "$n" '.[$n]' "$tmp/d/$n/ran.json" > "$tmp/d/$n/out.json"
+    wait "$1" || die "cannot run $n"; shift
+    jq --arg n "$n" --slurpfile old "$T/results.json" --slurpfile y "$tmp/yard.json" '([$y[0].checks[] | select(any(.steps[]; .do == "crash")) | .id]) as $kill
+      | (first($old[0].designs[] | select(.name == $n)).checks // {}) as $was | .[$n] | .checks |= ((. // {}) | with_entries(.key as $k
+      | if .value.ok and ($kill | index($k)) and $was[$k].ok == false then .value = ($was[$k] | .saw = "in an earlier run, " + (.saw | ltrimstr("in an earlier run, "))) else . end))' \
+      "$tmp/d/$n/ran.json" > "$tmp/d/$n/out.json" || die "cannot read what $n did"
   done
+  pids=""
   loads; facts; save "$T/second.json" "$note. What the second model says is from the first time, and its numbers too."
 }
 do_open() {

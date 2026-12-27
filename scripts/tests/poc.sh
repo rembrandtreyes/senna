@@ -108,7 +108,7 @@ left() { ls "$tmp/.cache/senna/poc" 2>/dev/null; ls "$tmp/t"; }
 s() { jq -nc --arg d "$1" --argjson at "$2" --arg op "$3" --arg in "$4" --arg e "${5:-}" --argjson t "${6:-1}" --argjson g "${7:-0}" --arg s "${8:-}" --argjson w "${9:-0}" '{do: $d, at: $at, op: $op, in: $in, times: $t, group: $g, expect: $e, within: $w, save: $s}'; }
 c() { local n="$1" t="$2"; shift 2; printf '%s\n' "$@" | jq -s --argjson n "$n" --arg t "$t" '{criterion: $n, title: $t, steps: .}'; }   # c <criterion> <title> <steps...>
 ops='[{"name": "book", "takes": "{\"seat\": 1, \"who\": \"ana\"}", "gives": "{\"seat\": 1, \"who\": \"ana\"}", "means": "Books a seat. Error taken when someone has it."}, {"name": "holder", "takes": "{\"seat\": 1}", "gives": "{\"who\": \"ana\"}", "means": "Who has the seat, or null."}]'
-load='[{"title": "Finding out who has a seat", "fill": [{"op": "book", "in": "{\"seat\": \"$i\", \"who\": \"p$i\"}", "times": "size"}], "op": "holder", "in": "{\"seat\": \"$r\"}", "times": 20, "together": 1, "programs": 1, "expect": "{\"who\": \"p$r\"}"}]'
+load='[{"title": "Finding out who has a seat", "fill": [{"op": "book", "in": "{\"seat\": \"$i\", \"who\": \"p$i\"}", "times": "size"}], "op": "holder", "in": "{\"seat\": \"$r\"}", "times": 20, "together": 1, "programs": 1, "kept": true, "expect": "{\"who\": \"p$r\"}"}]'
 yard() { local f="$1" l="$2"; shift 2; printf '%s\n' "$@" | jq -s --argjson o "$ops" --argjson l "$l" '{operations: $o, checks: ., loads: $l, not_run: []}' > "$ANS/$f.json"; }   # yard <file> <loads> <checks...>
 one="$(c 1 "Ten at once: one gets the seat" "$(s call 1 book '{"seat": 7, "who": "p"}' '{"who": "p"}' 1 1)" "$(s call 1 book '{"seat": 7, "who": "p"}' '{"error": "taken"}' 9 1)")"
 stays="$(c 2 "Killed and started again, the booking is there" "$(s call 1 book '{"seat": 7, "who": "ana"}' '{"seat": 7}' 1 0 mine)" "$(s crash 1 '' '{}')" "$(s call 1 holder '{"seat": "$mine.seat"}' '{"who": "ana"}')")"
@@ -234,7 +234,7 @@ X
   ok "a kill is a kill, and what is kept in the folder is still there" '[ "$(got journal C2a .ok) $(got late C2a .ok)" = "true false" ] && got journal C2a ".did[1]" | grep -q killed'
   ok "a kill in the middle of calls leaves the rest without an answer, and the others with theirs" '[ "$(got steady C2c .ok) $(got late C2c .ok) $(got steady C2c .missed)" = "true false false" ] && got steady C2c ".did | join(\" \")" | grep -qE "\[1\] killed after [1-9][0-9]* answer\(s\), with [1-9][0-9]* call\(s\) on their way"'
   ok "what was confirmed before a kill is asked after, and one that writes it down later is caught" '[ "$(got steady C2e .ok) $(got lazy C2e .ok)" = "true false" ] && got steady C2e ".did | join(\" \")" | grep -q "holder {" && got lazy C2e .saw | grep -q "holder answered {\"who\":null}"'
-  ok "and one that is too quick for that is marked when it was not caught" 'got fast C2c "[.missed, (.kill.answered > 0 and .kill.open > 0)] | .[0] != .[1]" | grep -qx true'
+  ok "and one that is too quick for that is marked when it was not caught" 'got fast C2c "[.missed, (.kills | any(.answered > 0 and .open > 0))] | .[0] != .[1]" | grep -qx true'
   ok "a second program is up before the first one writes, so one that reads the folder only as it starts is caught" '[ "$(got journal C2b .ok)" = false ] && got journal C2b .saw | grep -q "{\"who\":null}"'
   ok "one that ends at once has not started, and its own error says why" '[ "$(jq -c "[.broken.started, .broken.why]" "$tmp/out.json")" = "[false,\"it ended with exit 3. Its errors: no such module: seats\"]" ]'
   ok "one that never gets ready is given up, with what it printed instead" 'jq -r .quiet.why "$tmp/out.json" | grep -q "within 3 seconds. It printed something else on standard output: starting up"'
@@ -248,6 +248,12 @@ X
   jq -s '.[0].loads.L1["50"] += .[1].loads.L1["50"] | .[0].loads.L1["200"] += .[1].loads.L1["200"] | .[0]' "$tmp/loads1.json" "$tmp/loads2.json" > "$tmp/loads.json"
   l() { jq -r --arg d "$1" ".loads.L1[\"$2\"][\$d] | $3" "$tmp/loads.json"; }
   ok "a load has its times, its memory and its data, and comes back after a crash" '[ "$(l journal 200 ".why == \"\" and .p50 > 0 and .p95 >= .p50 and .memory_mb > 1 and .disk_mb > 0 and .back_right and (.rounds | length) == 3")" = true ]'
+  yard measure "$(printf '%s' "$load" | jq -c '.[0] | [., (.op = "book" | .in = "{\"seat\": \"new-$i\", \"who\": \"ana\"}" | .expect = "{\"who\": \"ana\"}"), (.kept = false)]')"; look
+  jq '.checks = []' "$tmp/yard.json" > "$tmp/yard1.json"; job "$tmp/yard1.json" "journal=cd journal && node poc/main.js" "memory=node memory/poc/main.js"; run_js loads "$tmp/job.json" "$tmp/loads4.json"
+  back() { jq -c --arg d "$2" ".loads.$1[\"200\"][\$d] | [.why, .back_right, .back_saw]" "$tmp/loads4.json"; }
+  ok "after the crash a load that writes asks for something new, so being refused is no wrong answer" '[ "$(back L2 journal) $(back L2 memory)" = "[\"\",true,null] [\"\",true,null]" ]'
+  ok "and one that lost its data is shown with what it said" '[ "$(back L1 journal)" = "[\"\",true,null]" ] && back L1 memory | grep -qF "false,\"holder {\\\"seat\\\":0} answered {\\\"who\\\":null}"'
+  ok "unless nobody asked for it to be kept" '[ "$(back L3 memory)" = "[\"\",true,null]" ]'
   ok "a fast wrong answer is counted as one" '[ "$(l wrong 50 .wrong)" -eq 60 ] && l wrong 50 .first | grep -q "answered {\"who\":\"nobody\"}"'
   ok "one that dies under it says so, and is not tried with more" 'l dies 50 .why | grep -q "exit 9" && l dies 200 .why | grep -q "exit 9\|not tried"'
   cat > "$tmp/made/shared.js" <<'X'
@@ -362,7 +368,11 @@ if [ "$part" = after ]; then
   ok "the user's pick stands next to the brief, with what was measured" '[ "$code" -eq 0 ] && grep -q "^\*\*Picked: journal\*\*, [0-9-]*. It keeps every booking$" "$r/specs/seats/poc-result.md" && grep -q "^| \*\*C2\*\*" "$r/specs/seats/poc-result.md"'
   P status seats; ok "and then it is settled" '[ "$code" -eq 0 ] && has "picked: journal"'
   P status; ok "the result is not taken for a brief" '[ "$code" -eq 0 ]'
-  P again; P status seats; ok "measuring again leaves the pick as it is" '[ "$code" -eq 0 ] && has "picked: journal"'
+  k="$r/.harness/poc/seats/results.json"; c="$(jq -r 'first(.yardstick.checks[] | select(any(.steps[]; .do == "crash")) | .id)' "$k")"
+  jq --arg c "$c" '(.designs[] | select(.name == "journal") | .checks[$c]) |= (.ok = false | .kind = "saw" | .saw = "holder answered nobody")' "$k" > "$tmp/k.json"; cp "$tmp/k.json" "$k"
+  P again; ok "what a kill did to a prototype once is not forgotten when it goes well" 'has "**no**: in an earlier run, holder answered nobody" && ! has "\`journal\` holds what was checked"'
+  P again; ok "however often it is measured" 'has "**no**: in an earlier run, holder answered nobody"'
+  P status seats; ok "measuring again leaves the pick as it is" '[ "$code" -eq 0 ] && has "picked: journal"'
   echo "- And one more thing" > "$tmp/more"; sed '/^## Sizes/{r '"$tmp/more"'
 }' "$b" > "$tmp/b.md"; cp "$tmp/b.md" "$b"; P status seats
   ok "a brief that has changed makes it stale" '[ "$code" -eq 1 ] && has "stale: picked:journal"'

@@ -22,7 +22,7 @@ import { createInterface } from "node:readline";
 import { settings, sleep, stop } from "./procs.mjs";
 
 const secs = (name, or) => Number(process.env[name] || or) * 1000;
-const START_WAIT = secs("HARNESS_POC_START_TIMEOUT", 60), CALL_WAIT = secs("HARNESS_POC_CALL_TIMEOUT", 20), CHECK_WAIT = secs("HARNESS_POC_CHECK_TIMEOUT", 180);
+const START_WAIT = secs("HARNESS_POC_START_TIMEOUT", 60), CALL_WAIT = secs("HARNESS_POC_CALL_TIMEOUT", 20), CHECK_WAIT = secs("HARNESS_POC_CHECK_TIMEOUT", 180), AIM_WAIT = 30000;
 const FILL_WAIT = secs("HARNESS_POC_FILL_TIMEOUT", 60), ROUND_WAIT = secs("HARNESS_POC_ROUND_TIMEOUT", 15), ROUNDS = 3;
 const MAX_SIZE = 1000000;
 const short = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "..." : t; };
@@ -250,20 +250,25 @@ class World {
 
 // ---- Checks -----------------------------------------------------------------------------------------------------------
 // A kill in the middle of calls has to land there. How long after they are sent is different for every prototype, so it is
-// searched for: later when nothing was answered yet, earlier when everything was. What comes of a kill that landed elsewhere
-// does not count, unless it never lands.
+// searched for, from kill to kill and from try to try: later when nothing was answered yet, earlier when everything was.
+// A check has passed when at least one landed. It has failed when the last one landed, or when the prototype gave out.
 async function check(job, d, c, blind) {
-  let out, delay = 1, low = 0, high = 0;
+  const aim = { delay: 1, low: 0, high: 0 }, by = Date.now() + AIM_WAIT; let out, sure;
   for (let i = 0; i < 15; i++) {
-    out = await once(job, d, c, blind, delay);
-    if (blind || !out.kill || (out.kill.answered && out.kill.open)) break;
-    // The machine is not equally quick every time, so a bound that the other one contradicts is let go of
-    if (out.kill.answered) { high = delay; if (low >= high) low = 0; } else { low = delay; if (high <= low) high = 0; }
-    delay = low && high ? low * (high / low) ** Math.random() : high ? delay / 2 : delay * 2;
+    out = await once(job, d, c, blind, aim);
+    sure = !out.kills || (out.ok ? out.kills.some(landed) : out.kind === "broke" || landed(out.kills.at(-1)));
+    if (blind || sure || Date.now() > by) break;
   }
-  return { ...out, missed: !!out.kill && !(out.kill.answered && out.kill.open) };
+  return { ...out, missed: !sure };
 }
-async function once(job, d, c, blind, delay) {
+const landed = k => k.answered > 0 && k.open > 0;
+function adjust(aim, kill) {
+  if (landed(kill)) return;
+  // The machine is not equally quick every time, so a bound that the other one contradicts is let go of
+  if (kill.answered) { aim.high = aim.delay; if (aim.low >= aim.high) aim.low = 0; } else { aim.low = aim.delay; if (aim.high <= aim.low) aim.high = 0; }
+  aim.delay = aim.low && aim.high ? aim.low * (aim.high / aim.low) ** Math.random() : aim.high ? aim.delay / 2 : aim.delay * 2;
+}
+async function once(job, d, c, blind, aim) {
   const out = { ok: true, step: 0, kind: "", saw: "", did: [] }, world = new World(job, d), saved = {}, until = Date.now() + CHECK_WAIT;
   const note = (s, input, have) => { if (out.did.length < 40) out.did.push(`${s.at > 1 ? `[${s.at}] ` : ""}${s.op} ${short(text(input), 200)} -> ${short(text(have), 300)}`); };
   const wrong = (s, have, want) => Object.assign(new Error(`${s.op} answered ${short(text(have), 200)}, and ${short(text(want), 200)} was expected`), { kind: "saw" });
@@ -288,13 +293,13 @@ async function once(job, d, c, blind, delay) {
         const all = Promise.all(calls.map(x => world.at[x.s.at].call(x.s.op, x.input).catch(e => { if (dead && x.s.at === kill.at) return undefined; throw e; })));
         if (kill) {
           all.catch(() => {}); // it is looked at below
-          for (const by = performance.now() + delay; performance.now() < by;) if (by - performance.now() > 5) await sleep(1);
+          for (const by = performance.now() + aim.delay; performance.now() < by;) if (by - performance.now() > 5) await sleep(1);
           dead = true; await world.at[kill.at].crash();
         }
         const haves = await all; calls.slice(0, 6).forEach((x, k) => note(x.s, x.input, haves[k]));
         if (kill) {
           const own = haves.filter((h, k) => calls[k].s.at === kill.at), open = own.filter(h => h === undefined).length;
-          out.kill = { answered: own.length - open, open }; out.did.push(`[${kill.at}] killed after ${own.length - open} answer(s), with ${open} call(s) on their way`);
+          const was = { answered: own.length - open, open }; (out.kills ??= []).push(was); adjust(aim, was); out.did.push(`[${kill.at}] killed after ${own.length - open} answer(s), with ${open} call(s) on their way`);
         }
         const w = calls.filter(x => x.want !== undefined), came = haves.filter(h => h !== undefined), { left, of } = pair(came, w.map(x => x.want));
         if (left >= 0) { const all = {}; for (const h of haves) { const t = short(text(h), 120); all[t] = (all[t] ?? 0) + 1; } throw Object.assign(new Error(`${haves.length} calls at once answered ${short(Object.entries(all).map(([t, n]) => `${n}x ${t}`).join(", "), 400)}, and that leaves none for ${short(text(w[left].want), 200)}`), { kind: "saw" }); }
@@ -316,14 +321,14 @@ async function once(job, d, c, blind, delay) {
   return out;
 }
 async function checks(job) {
-  const out = {};
-  for (const d of job.designs) {
+  const out = Object.fromEntries(job.designs.map(d => [d.name, null]));
+  await Promise.all(job.designs.map(async d => {
     const o = out[d.name] = { started: true, why: "", ready_ms: 0, checks: {} }, w = new World(job, d);
     try { const p = new Program(job, d, w); w.at[1] = p; o.ready_ms = await p.start(); } catch (e) { Object.assign(o, { started: false, why: short(e.message, 1500) }); }
     await w.end();
     if (o.started) for (const c of job.yardstick.checks) o.checks[c.id] = await check(job, d, c, false);
     await stop(`${job.mark}${d.name}.`);
-  }
+  }));
   return out;
 }
 
@@ -381,10 +386,11 @@ async function loads(job) {
       }
       for (const { d, o, w } of live) {
         if (!o.why) {
+          const next = { i: ROUNDS * l.times, r: 0, size }; // the call after the last one: what was booked once is not booked again
           for (const k of ["p50", "p95", "per_second"]) o[k] = at(o.rounds.map(r => r[k]), 0.5);
           o.memory_mb = Object.values(w.at).reduce((a, p) => a + memory(p.child.pid), 0); o.disk_mb = disk(w.dir) / 1048576;
           for (const p of Object.values(w.at)) await p.crash(); const from = performance.now();
-          try { const have = await (await w.program(1)).call(l.op, put(input, { i: 0, r: 0, size })); o.back_ms = performance.now() - from; o.back_right = fits(have, put(want, { i: 0, r: 0, size })); } catch (e) { o.back_why = short(e.message, 300); }
+          try { const have = await (await w.program(1)).call(l.op, put(input, next)); o.back_ms = performance.now() - from; o.back_right = l.kept === false || fits(have, put(want, next)); if (!o.back_right) o.back_saw = `${l.op} ${short(text(put(input, next)), 120)} answered ${short(text(have), 160)}`; } catch (e) { o.back_why = short(e.message, 300); }
         }
         await w.end(); await stop(`${job.mark}${d.name}.`);
       }

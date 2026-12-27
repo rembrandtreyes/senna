@@ -21,6 +21,10 @@ For each design, once, under its name:
   which part is measured and which is your judgement. Two sentences.
 - **`still_open`**: what the prototype did not show that could still change the choice, three at most. Not a list of ordinary work.
 
+In the numbers of a load, `p50` and `p95` are the milliseconds of a call. After it, every program was killed, and a new one was
+asked the next call of that load: `back_ms` is until it answered, and `back_right` whether that answer was right (always `true` in
+a load with `kept` `false`, whose data may be gone by then).
+
 **`choose`**: the design you would take, or `""` when the prototypes do not settle it. `why`: in two sentences, for this question
 and these sizes. `unless`: what would have to be true for another one to be right. Small differences in time are noise: under a third
 is the same, and so is anything close to the time an empty call takes. The least that holds everything beats the

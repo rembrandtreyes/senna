@@ -120,7 +120,7 @@
           "times",
           "together",
           "expect",
-          "programs"
+          "programs", "kept"
         ],
         "properties": {
           "title": {
@@ -166,7 +166,7 @@
           },
           "programs": {
             "type": "integer"
-          }
+          }, "kept": { "type": "boolean" }
         }
       }
     },
