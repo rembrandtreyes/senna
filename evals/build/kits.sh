@@ -52,6 +52,12 @@ for arm in "$@"; do
     *) echo "kits: no setup for $arm" >&2; done=0 ;;
   esac
   [ -d "$k/src" ] && { c="$(git -C "$k/src" rev-parse --short HEAD)"; rm -rf "${k:?}/src"; }
+  # Claude Code answers a command it doesn't know and goes on, so a kit that dropped one would lose a step unseen.
+  for x in $(sed -n 's|^/\([A-Za-z0-9:_-]*\).*|\1|p' "$here/arms/$arm.txt"); do
+    n="${x##*:}"; [ -e "$k/home/.claude/skills/$n/SKILL.md" ] ||
+      [ -n "$(find "$k/plugins" -path "*/$n/SKILL.md" -o -path "*/commands/$n.md" 2>/dev/null)" ] ||
+      { echo "kits: $arm has no /$x, which arms/$arm.txt types: see what its docs say now" >&2; done=0; }
+  done
   tar -c -C "$k/home" -f "$k/home.tar" . || done=0
   if [ "$done" = 1 ]; then note "$arm" "$v" "$c"; echo "ready: $arm $v ($c)"; else rm -f "$k/home.tar"; bad=1; fi
 done

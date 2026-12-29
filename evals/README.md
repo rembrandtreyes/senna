@@ -46,7 +46,7 @@ what is measured and what counts as a win. The features and the hidden checks st
 
 | Step | Script | Model calls |
 |---|---|---|
-| Install every kit at its latest version | `evals/build/kits.sh <dir>` | none |
+| Install every kit at its latest version; one that lacks a command its `arms/` file types is refused | `evals/build/kits.sh <dir>` | none |
 | Build: one session per contestant per feature | `evals/build/run.sh` (`--dry-run` lists the builds) | the builds |
 | Hide who built what, run the hidden checks, count weak tests and code quality | `evals/build/grade.sh` (`mutate.mjs` and `quality.mjs` do the counting) | none |
 | Blind review: one reviewer for every build, and only bugs with a failing test and a fix count | `evals/build/review.sh` | three sessions a build at most |

@@ -52,21 +52,27 @@ res() { jq -r "$2" "$ro/builds/$1/result.json" 2>/dev/null; }
 
 out="$("$sh_bin" "$b/run.sh" --dry-run --cases-dir "$tmp/cases" 2>&1)"; code=$?
 ok "dry run: every contestant builds every case, and the most it can cost" '[ "$code" -eq 0 ] && [ ! -e "$STUB_LOG" ] && printf "%s" "$out" | grep -q "^build: 10 build(s), at most .80.00$"'
-ok "dry run: settings and working files are not counted as prompts" 'printf "%s" "$out" | grep -qx "one plain: 1 prompt(s)" && printf "%s" "$out" | grep -qx "one senna: 4 prompt(s)" && printf "%s" "$out" | grep -qx "one gstack: 5 prompt(s)"'
+ok "dry run: settings and working files are not counted as prompts" 'printf "%s" "$out" | grep -qx "one plain: 1 prompt(s)" && printf "%s" "$out" | grep -qx "one senna: 4 prompt(s)" && printf "%s" "$out" | grep -qx "one gstack: 6 prompt(s)"'
 build bad --arms plain,turbo; ok "an unknown contestant: exit 2" '[ "$code" -eq 2 ]'
 build bad --budget lots; ok "a cap that isn't an amount: exit 2" '[ "$code" -eq 2 ]'
 mv "$tmp/kits/pocock/home.tar" "$tmp/keep"; build bad --arms pocock; mv "$tmp/keep" "$tmp/kits/pocock/home.tar"
 ok "a kit that isn't set up stops the run before any session" '[ "$code" -eq 1 ] && [ ! -e "$STUB_LOG" ] && printf "%s" "$out" | grep -q "is not set up"'
+# A kit that dropped a command its flow types would quietly lose a step: Claude Code answers an unknown one and goes on.
+mkdir -p "$tmp/kr/evals"; cp -R "$b" "$tmp/kr/evals/build"; ln -s "$repo/plugins" "$tmp/kr/plugins"
+kits() { out="$("$sh_bin" "$tmp/kr/evals/build/kits.sh" "$tmp/kk" senna plain 2>&1)"; code=$?; }
+kits; ok "kits: a kit with every command its flow types is ready" '[ "$code" -eq 0 ] && [ -s "$tmp/kk/senna/home.tar" ]'
+echo "/gone-step now" >> "$tmp/kr/evals/build/arms/senna.txt"; kits
+ok "kits: a flow that types a command the kit lacks is not ready, and says which" '[ "$code" -eq 1 ] && [ ! -e "$tmp/kk/senna/home.tar" ] && printf "%s" "$out" | grep -q "senna has no /gone-step"'
 
 mkdir -p "$tmp/me/.claude/plugins/synced/acct/my-plugin"; was="$HOME"; export HOME="$tmp/me"; build r1 --jobs 5; export HOME="$was"
 ok "a round: every build counts" '[ "$code" -eq 0 ] && [ "$(grep -c . "$ro/builds.jsonl")" -eq 10 ] && printf "%s" "$out" | grep -q "^build: 10 of 10 build(s) count"'
 ok "a build has one commit, no remote and an untouched home" '[ "$(grep -c "history=1 remotes=0 home= kind=" "$STUB_LOG.saw")" -eq 10 ]'
-ok "prompts run in order in one session, each resuming the one before" '[ "$(grep "^one.gstack" "$STUB_LOG" | cut -f2 | tr "\n" " ")" = "1 2 3 4 5 " ] && [ "$(grep "^one.gstack" "$STUB_LOG" | grep -c -- "--resume s-")" -eq 4 ]'
+ok "prompts run in order in one session, each resuming the one before" '[ "$(grep "^one.gstack" "$STUB_LOG" | cut -f2 | tr "\n" " ")" = "1 2 3 4 5 6 " ] && [ "$(grep "^one.gstack" "$STUB_LOG" | grep -c -- "--resume s-")" -eq 5 ]'
 ok "the cap covers the whole build: each prompt gets what is left" '[ "$(grep "^one.senna" "$STUB_LOG" | sed "s/.*--max-budget-usd \([0-9.]*\).*/\1/" | tr "\n" " ")" = "8.00 7.00 6.00 5.00 " ] && [ "$(res one.senna .cost_usd)" = 4 ]'
 ok "everyone gets the same request" '[ "$(grep -o "Build the feature in tasks/one.md.*to this branch\." "$STUB_LOG" | sort -u | grep -c .)" -eq 1 ] && [ "$(grep -c "Build the feature in tasks/one.md" "$STUB_LOG")" -eq 5 ] && ! grep -q "@REQUEST@\|@TASK@" "$STUB_LOG"'
-ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned.*browser=/a/browser" "$STUB_LOG.saw")" -eq 10 ] && [ "$(grep -c "browser=/a" "$STUB_LOG.saw")" -eq 10 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
+ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned.*browser=/a/browser" "$STUB_LOG.saw")" -eq 12 ] && [ "$(grep -c "browser=/a" "$STUB_LOG.saw")" -eq 12 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
 ok "senna runs in its mode for nobody there, and only senna" '[ "$(grep -c " mode=auto " "$STUB_LOG.saw")" -eq 8 ] && ! grep " mode=auto " "$STUB_LOG.saw" | grep -qv senna'
-ok "plugins that come with the account are off for everyone" '[ "$(grep -c "\"my-plugin@synced\":false" "$STUB_LOG")" -eq 26 ] && [ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 26 ]'
+ok "plugins that come with the account are off for everyone" '[ "$(grep -c "\"my-plugin@synced\":false" "$STUB_LOG")" -eq 28 ] && [ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 28 ]'
 ok "a kit's plugins load for it only; plain loads none" 'grep "^one.senna" "$STUB_LOG" | grep -q "kits/senna/plugins/core" && ! grep "^one.plain" "$STUB_LOG" | grep -q -- "--plugin-dir"'
 ok "the patch has committed and uncommitted work, and not the task" 'grep -q "b/made-1.txt" "$ro/builds/one.senna/patch.diff" && grep -q "b/made-4.txt" "$ro/builds/one.senna/patch.diff" && ! grep -q "tasks/one.md" "$ro/builds/one.senna/patch.diff"'
 ok "nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
