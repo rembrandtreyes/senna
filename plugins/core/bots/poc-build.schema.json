@@ -1,0 +1,54 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "start",
+    "build",
+    "how",
+    "left_out",
+    "cannot",
+    "unclear"
+  ],
+  "properties": {
+    "start": {
+      "type": "string"
+    },
+    "build": {
+      "type": "string"
+    },
+    "how": {
+      "type": "string"
+    },
+    "left_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cannot": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "criterion",
+          "why"
+        ],
+        "properties": {
+          "criterion": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "unclear": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

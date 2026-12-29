@@ -1,6 +1,6 @@
 # shellcheck shell=bash disable=SC2154,SC2034
-# Which project and which task, and what the task asks for. Sourced by scripts/tests-first.sh and
-# scripts/qa.sh, which set here (their folder), bots, cmd, proj and task (from their options), die and say; and A, the folder
+# Which project and which task, and what the task asks for. Sourced by scripts/tests-first.sh, scripts/qa.sh and
+# scripts/poc.sh (which has a brief and not a task), which set here (their folder), bots, cmd, proj and task (from their options), die and say; and A, the folder
 # with a folder for each task, before begin.
 # Portable: bash 3.2 and BSD tools.
 

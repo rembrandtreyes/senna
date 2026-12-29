@@ -71,6 +71,8 @@ case "$model_limit" in ''|0*|*[!0-9]*) die "not a number above 0: $model_limit" 
 . "$bots/task.sh"
 # shellcheck source=/dev/null
 . "$bots/models.sh"
+# shellcheck source=/dev/null
+. "$bots/copies.sh"
 find_project; A="$H/qa"
 if [ -L "$H" ] || [ -L "$A" ]; then die "$A is reached through a symbolic link; refusing to use it"; fi
 find_task
@@ -88,7 +90,6 @@ fi
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/qa.XXXXXX")" || exit 2
 run="$tmp/run"; shots="$tmp/shots"; mkdir -p "$run" "$shots"
 busy=""; drove=""; : & last=$!; mark="qa-$$-$RANDOM"
-prove() { bash "$here/prove.sh" "$@" < /dev/null; }
 drive() { node "$bots/qa-run.mjs" "$@" < /dev/null; }
 finish() {
   if [ -n "$drove" ]; then   # $! is read here: a signal can come before a line after the "&" has kept it
@@ -103,48 +104,14 @@ finish() {
 }
 trap finish EXIT
 trap 'exit 143' TERM INT HUP
-# Copies are made on the disk the project is on where that can be, since a packages folder is cloned into each
-place="${XDG_CACHE_HOME:-${HOME:-/nonexistent}/.cache}/senna/qa"; mkdir -p "$place" 2>/dev/null || place="${TMPDIR:-/tmp}"
-open_copy() { # open_copy <before|after> <commit> : prints the folder
-  local c
-  c="$(TMPDIR="$place" prove open --name "qa-$slug-$1" --project "$proj" --head "$2" 2>> "$run/copies.log")" || return 1
-  own_packages "$c" || return 1
-  printf '%s' "$c"
-}
-# own_packages <copy> : prove.sh links to what is installed in the project. Some dev servers (Next's) do not
-# follow a link out of the folder they serve, so here each copy has its node_modules, cloned where the disk can
-# do that and hard-linked where it cannot. What tools rewrite in place is a real copy, and caches stay out.
-own_packages() {
-  local rel from to d
-  while IFS= read -r rel; do
-    case "/$rel" in */node_modules) ;; *) continue ;; esac
-    from="$(cd -P "$top/$rel" 2>/dev/null && pwd -P)" || continue
-    to="$1/$rel"; rm -rf "${to:?}"
-    if [ "$(uname)" = Darwin ]; then cp -cpPR "$from" "$to" 2>/dev/null || { rm -rf "${to:?}"; cp -pPR "$from" "$to"; } || return 1; continue; fi
-    cp -al "$from" "$to" 2>/dev/null || { rm -rf "${to:?}"; cp -pPR "$from" "$to" || return 1; continue; }
-    while IFS= read -r d; do
-      rm -rf "${d:?}"
-      case "$d" in */.prisma) cp -pPR "$from/${d#"$to"/}" "$d" || return 1 ;; esac
-    done < <(find "$to" -type d \( -name .prisma -o -name .cache -o -name '.vite*' \) -prune)
-  done < "$1/.git/prove/linked"
-}
-changed_packages() { # files in what is installed in the project that are newer than this run: nothing here should write there
-  local rel
-  while IFS= read -r rel; do
-    case "/$rel" in */node_modules) find -H "$top/$rel" -newer "$tmp/stamp" -type f ! -path '*/.cache/*' ! -path '*/.vite*' 2>/dev/null ;; esac
-  done < "$copy_after/.git/prove/linked"
-}
-clean_copy() { # as it was made: what a run built or saved there is gone, so every run starts the same
-  git -C "$1" -c core.hooksPath=/dev/null reset -q --hard "$(cat "$1/.git/prove/head")" \
-    && git -C "$1" -c core.hooksPath=/dev/null clean -ffdxq -e node_modules -e .venv -e venv -e vendor || die "cannot clean the scratch copy"
-}
+copies_place qa
 open_both() { # sets old, new (the commits), and copy_before, copy_after
   old="$(git -C "$top" rev-parse --verify -q "${base:-$(bash "$here/baselines.sh" --project "$proj" base 2>/dev/null)}^{commit}")" || die "no such commit to compare with: ${base:-none was found; name one with --base}"
   tree="$(tree_hash "$task")"
   new="$(prove snapshot --project "$proj" 2> "$run/copies.log")" || die "cannot read the work tree: $(tail -n 1 "$run/copies.log")"
   [ "$(git -C "$top" rev-parse "$new^{tree}")" != "$(git -C "$top" rev-parse "$old^{tree}")" ] || die "nothing has changed since $(git -C "$top" rev-parse --short "$old"), so before and after are the same. Name the commit before the change with --base"
   touch "$tmp/stamp"
-  copy_before="$(open_copy before "$old")" && copy_after="$(open_copy after "$new")" || die "cannot make a scratch copy: $(tail -n 1 "$run/copies.log")"
+  copy_before="$(open_copy "qa-$slug-before" "$old")" && copy_after="$(open_copy "qa-$slug-after" "$new")" || die "cannot make a scratch copy: $(tail -n 1 "$run/copies.log")"
   rel="${proj#"$top"}"
 }
 
@@ -404,7 +371,7 @@ save() {
   take_task
   cat "$T/report.md"
   [ ! -s "$run/cost.txt" ] || say "claude reported \$$(awk '{ s += $1 } END { printf "%.2f", s }' "$run/cost.txt") for this run"
-  f="$(changed_packages | head -n 3)"
+  f="$(changed_packages "$copy_after" "$tmp/stamp" | head -n 3)"
   [ -z "$f" ] || say "WARNING: something wrote into the project's own installed packages while this ran. Install them again: $f"
   if [ -n "$changed" ]; then say "the code changed while this ran, so the result is not filed as evidence: $me again"; exit 1; fi
   summary="$(jq -r '(.criteria | length) as $n | ([.criteria[] | select(.state == "shown")] | length) as $s | [.criteria[] | select(.state == "failed") | "C\(.n)"] as $f

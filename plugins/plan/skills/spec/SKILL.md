@@ -60,6 +60,13 @@ Recommendation:  minimal, plus robust's retry schedule.
 Why: …
 ```
 
+**When the choice hangs on something nobody can know from reading** (does it hold when a server dies, how does it
+do with a year of data, does the library do what it says), don't settle it by argument: say what the open question is and
+suggest rival prototypes. With the core plugin, on the user's yes, write `specs/<slug>/poc.md` from `.harness/bin/poc template` with
+the designs still in the running, and ask them to type `/poc <slug>`: only they can start it, and it takes a while.
+It leaves `poc-result.md` there with the pick and the measurements. Most specs don't need this. If a `poc*-result.md`
+is already there, that part of the design is decided: build on it.
+
 Wait for the user to pick. A hybrid is fine: name what came from where. The winner becomes
 Proposed design; each loser becomes an entry in Alternatives considered with the specific reason
 it lost (not "more complex").
@@ -120,7 +127,8 @@ hand-placed diagram.
 Write `adr/001-<core-design>.md` for the design-round decision, from `adr-template.md`. Add one
 more ADR per decision that is expensive to reverse or that a reviewer is likely to question
 (storage engine, queue, a new dependency, a consistency model). Don't write ADRs for routine
-choices. Link each ADR from the spec section it affects.
+choices. Link each ADR from the spec section it affects. A decision that prototypes settled cites the numbers that decided
+it and links `poc-result.md`.
 
 ## 5. Gate: spec-critic
 Run the **spec-critic** agent with the spec path and the depth. On FAIL, fix and re-run; ask the

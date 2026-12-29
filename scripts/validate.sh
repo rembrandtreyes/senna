@@ -18,6 +18,9 @@ while IFS= read -r f; do bash -n "$f" 2>/dev/null || err "bash syntax: $f"; done
 while IFS= read -r f; do err "case inside \$( ), which bash 3.2 cuts short: $f"; done \
   < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -exec grep -nE '\$\([^()]*(^|[[:space:];])case [^()]* in [^()]*\)' /dev/null {} + | cut -c1-120)
 
+while IFS= read -r f; do err "braces with a comma in \"\$( )\", which bash 3.2 may split (scripts/brace-check.awk): $f"; done \
+  < <(find . -name '*.sh' -not -path './.git/*' -not -path '*/node_modules/*' -exec awk -f scripts/brace-check.awk {} +)
+
 while IFS= read -r f; do [ -x "$f" ] || err "not executable: $f"; done \
   < <(find plugins \( -path '*/hooks/scripts/*.sh' -o -path '*/scripts/*.sh' \) -not -name common.sh)
 

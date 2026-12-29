@@ -131,7 +131,7 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/poc` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
@@ -203,6 +203,8 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /spec             2–3 rival designs in parallel → spec.md + ADRs, gated by the spec-critic
 /spec <PRD>       the same from a PRD your team already wrote (a file, a link, pasted text): it is
                   imported with requirement IDs traced to the source, and never edited
+/poc <slug>       one to three rival prototypes for a design question that reading can't answer, measured
+                  with one yardstick; you pick (see "Rival prototypes")
 /present          review deck for humans; /design-review and /debrief close the loop
 /test-spec        what gets tested, as short stories you approve, each with an exact version the
                   agents build from → tests.md, gated by the test-spec-critic
@@ -457,6 +459,40 @@ Claude Code's auto permission mode drops allow rules for package-manager run com
 (`npm run`, `pnpm run`) and leaves those to its classifier; narrow rules such as `pnpm test`
 stay. `scripts/tests/live/unattended.sh` re-checks the two layers in real sessions. Set
 `HARNESS_NTFY_TOPIC=<topic>` to get "Claude needs you" alerts on your phone through ntfy.sh.
+
+## Rival prototypes
+
+A design round on paper ends in opinions about speed, crashes and growth. `/poc <slug>` builds the designs small and
+measures them. You approve a one-page brief, `specs/<slug>/poc.md`: the question, what must hold, the sizes to try, and one to
+three designs. Then a script, `.harness/bin/poc`, takes it from there:
+
+1. **The yardstick comes first.** Before there is a prototype, one model writes down what every prototype is asked and what it
+   should answer: twenty at once, a second server, a crash in between, a year of data. A check that a program could pass
+   by doing nothing is sent back, and so is one that names a design. A second model looks for checks that lean towards one
+   design, or ask for more than the brief says. What the two don't agree on doesn't count, and the report says so.
+2. **Each design is built on its own.** A builder sees its own design, the questions it has to answer and what must hold. It doesn't see
+   the other designs or the checks. The script builds and runs the result, and sends back what failed, three tries at most.
+   Where the design itself can't do something, the builder says so and leaves it failing.
+3. **All are measured the same way.** Same calls, same data, taking turns on the same machine: how long an answer takes at
+   each size, memory, what is stored, and how long it is gone after a crash. A kill is aimed at the middle of the calls, and the report
+   says when it never landed there. A fast wrong answer counts as wrong.
+4. **The second model reads the code and the numbers.** Is each prototype the design it stands for, or did the builder cheat?
+   Is a failure the design's fault or the prototype's? What is the first thing to give out as it grows? Each point it makes
+   has to name its evidence, and the script drops the ones whose evidence isn't there. A prototype that isn't its design, or fails through a
+   mistake of its own, goes back once, and then all are measured again.
+5. **You pick.** `poc pick <design> "<why>"` writes `poc-result.md` next to the brief, for the spec and its ADR. In parallel and auto
+   modes no agent can do that for you.
+
+The prototypes are thrown away: they leave out whatever was beside the question. `poc open <design>` gives you one to try, and `poc again`
+measures them once more without a model, on another machine or at other sizes.
+
+Use it for a choice that is expensive to change and that nobody can settle by reading. In three trial runs, three designs took 10 to 14 minutes and
+$2.35 to $2.89. A failure that depends on when exactly a program is killed doesn't show every time. Once it was seen it
+stands, also when a later `poc again` goes well.
+
+**What to know first.** Everything runs on one machine, so the numbers compare the designs and don't predict production. A
+prototype runs with your permissions, in a scratch copy, as a test would. A design that needs a service (Postgres, Redis)
+needs it running locally, with its address in `.harness/app.env`. It needs Node 18, whatever language the prototypes are in.
 
 ## Tests before code
 
@@ -722,7 +758,7 @@ Run `/reload-plugins` after editing hooks or agents. Skill edits apply immediate
 plugins/
   core/           every project: session context, guardrails, handoffs, retro loop,
                   explorer/reviewer/best-practices/records-sync/debugger agents,
-                  /breakdown /tests-first /qa /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
+                  /breakdown /poc /tests-first /qa /send-it /vet /hunt /pr-bot /records /retro /handoff /worktree /icm /adopt
   plan/           planning pipeline: router, /prd, /spec, reviewers, /present, /debrief, /test-spec
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop

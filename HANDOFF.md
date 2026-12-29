@@ -2375,7 +2375,7 @@ The third stage of the development team the owner asked for. Core 0.35.0, pr-sto
 - **Known gaps:** no phone apps. Both versions run with the packages installed now, also when the change updated
   them. Two runs that share a database see each other's rows unless `app.sh` resets it. Pictures cannot be
   uploaded to a pull request from a script, so the owner drops them in.
-- **Next, if the owner wants it:** rival prototypes for a design decision. Not started.
+- **Next:** rival prototypes for a design decision, built since (see "Rival prototypes" below).
 
 ## `/hunt`: a fix gets rechecked (2026-12-27)
 A trial build for the head-to-head left six bugs, and all six came from the fix for a bug `/hunt` had proved.
@@ -2395,3 +2395,37 @@ The fix reused old code for new data, its one test passed, and nobody looked fur
   and whether a second recheck pays for itself.
 - **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck
   adds about $2.
+
+## Rival prototypes for a design decision (2026-12-27)
+A tech lead often tries one to three small versions of a design before the spec is final. `/poc <slug>` is that
+step, in the same shape as the other stages: a script decides the steps and what counts, one model does the work, a second one
+checks it. Core 0.37.0, plan 0.16.0:
+- **`plugins/core/scripts/poc.sh`** (wrapper `.harness/bin/poc`): `run`, `again`, `show`, `status`, `open`, `close`, `pick`, `template`.
+  It reads `specs/<slug>/poc.md`, keeps its state in `.harness/poc/<slug>/`, and writes `poc-result.md` when the owner picks.
+  `pick` is refused to agents in parallel and auto modes.
+- **`plugins/core/bots/poc-run.mjs`** starts the prototypes and asks them. A prototype is any program that reads calls as lines of JSON and
+  answers the same way, so the language doesn't matter. Programs that do nothing are run through the yardstick first, to
+  find checks that show nothing.
+- **Shared with `/qa` now:** `bots/procs.mjs` (start, find and stop processes) and `bots/copies.sh` (scratch copies). The template is in
+  `bots/forms/`, because everything in `bots/*.md` is a brief to a model.
+- **`/spec`** suggests `/poc` where the choice is expensive to change, and its ADR cites the measured numbers.
+- **Checked:** fixture checks with stand-in models and small real prototypes (`scripts/tests/poc.sh`, four parts). Live, with
+  Claude as writer and builder and Sonnet as checker: a Node booking service on two servers, twice (SQLite, a lock
+  file, a journal; $2.55 and $2.89), and a Python product search (`difflib`, `rapidfuzz` with its own install, a trigram
+  index; $2.35). `again`, `open`, `close`, `status` and `pick` by hand on the second one. After the changes below, once more with
+  the journal alone ($1.70): the writer used the new steps, and all four kills landed in the middle.
+- **What the live runs changed:** a kill can come in the middle of calls, and the script looks for the moment
+  when some are answered and others are not (158 of 160 in a stress test; the rest are marked). What was confirmed right before a kill can be
+  asked after. All servers a check asks are up before it starts. A failure after a kill stands when a later run goes well: the lock file left
+  behind showed as C3 in one run and as C4 in the next. The call after a crash is a new one, since a repeated booking is
+  rightly refused, and a load says whether its data has to outlive a crash at all. From the second round on, a lenient
+  check is no reason for another round when a sound one covers the same criterion.
+- **Found by the Mac in CI:** bash 3.2 expands `{a, b}` before it looks into `"$( )"`, and can split such an argument in two. Put
+  the value in a variable first. `validate.sh` refuses it now, on one line, in every script (`scripts/brace-check.awk`).
+- **jq 1.7 and 1.8 differ:** `a or b as $x | …` takes `b` alone in 1.7 and `a or b` in 1.8, which CI has. Put the whole binding in
+  brackets. To test with 1.8 where the machine has 1.7: the source is inside PyPI's `jq` package and builds in a minute.
+- **Not checked:** `agy` or Codex in any role, a design that needs a database service, a monorepo, languages other than
+  JavaScript and Python, `/spec` suggesting it in a live session, a run inside Orca, a real Mac by hand (CI runs the
+  fixture checks there).
+- **Known gaps:** everything runs on one machine, so the numbers compare designs and predict nothing about production. The builder
+  and the writer are the same model by default; `--writer` and `--builder` change that. No check cuts the power, only the program.
