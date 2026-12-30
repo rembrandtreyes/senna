@@ -2475,6 +2475,22 @@ first line of code. core 0.38.0 moves work to that point and takes a review laye
     either way.
   - One helper of the checks was wrong: it read "Summary" and "Done" as one word. It was corrected after the builds, for all of
     them. Before that, one build of each version failed six more checks for its layout alone.
+- **`/send-it` once on one build of each** (stopping at the push). Both reviewers were followed by one round of fixes and a second
+  read. The new reviewer opened neither the contract nor any earlier finding. It found one real bug (a conflict warning lost when
+  the page is left, after which the next save overwrote the other text) and three small ones; the old one found two real bugs. The
+  hidden checks that failed before still failed after, on both.
+
+  | Build and `/send-it` | 0.37.0 | 0.38.0 |
+  |---|---|---|
+  | Checks failed | 3 | 2 |
+  | Cost | $4.71 | $3.76 |
+  | Time | 1,177 s | 824 s |
+  | Lines changed after the build | 338 added, 65 removed | 115 added, 26 removed |
+  | Repeated blocks, unused exports, complex functions | 0, 1, 0 | 0, 0, 0 |
+
+  One run each, and a working folder that vanished midway cost the 0.37.0 run some extra time. All runs together: $13.31.
+- **Not tried live:** `/hunt` in the new version, and a `Rethink:` rewrite (nothing in these runs called for one). Both have only
+  the text checks in `scripts/tests/prove.sh`.
 - **A small change** (one heading) didn't load the skill: 15 seconds, $0.21.
 - **Read this with care:** three small builds each, and the same author wrote the skill, the app and the checks. The app is too
   small to say anything about repeated code. Times were taken with other work running on the machine.
