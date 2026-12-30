@@ -378,7 +378,11 @@ ok "the clerk reruns the proofs and reports from the record" 'grep -qF "prove re
 ok "one copy of the app at a time" 'tr "\n" " " < "$sk" | tr -s " " | grep -qF "Never two of these at a time" && grep -qF "one copy of the app" "$ve"'
 ok "/hunt has the fixes written fresh, and rechecked by someone else" 'grep -qF "references/fixer.md" "$sk" && grep -qF "references/recheck.md" "$sk" && grep -qF "someone who did not write them" "$sk"'
 ok "a fix leaves alone what was wrong before the change" 'grep -qF "new-failures" "$fx" && grep -qF "rewrite the older code" "$fx" && grep -qF "gives the same wrong result without the change" "$ve"'
-ok "/send-it does not search again what /hunt covered, and stops after two rounds" 'grep -qF ".covered" "$sk" && grep -qF ".covered" "$repo/plugins/core/commands/send-it.md" && grep -qF "Two such rounds at most" "$repo/plugins/core/commands/send-it.md"'
+rv="$repo/plugins/core/agents/reviewer.md"; si="$repo/plugins/core/commands/send-it.md"; rc="$rf/recheck.md"
+flat() { tr "\n" " " < "$1" | tr -s " "; }
+ok "/send-it has one reviewer read the whole change, and nobody tells it what was found before" '! grep -qrF ".covered" "$sk" "$rf" "$rv" "$si" && flat "$si" | grep -qF "the request and the diff" && flat "$rv" | grep -qF "Do not open" && flat "$si" | grep -qF "Two such rounds at most"'
+ok "new serious bugs in one place after a fix mean a rewrite, not another patch" 'grep -qF "Rethink:" "$rc" && grep -qF "Rethink:" "$sk" && grep -qF "Rethink:" "$si" && grep -qF "## When you are sent to rewrite" "$fx"'
+ok "the reviewer walks the same list of failures as the contract" 'grep -qF "skills/api-contracts/SKILL.md" "$rv" && grep -qF "The failures to walk" "$repo/plugins/core/skills/api-contracts/SKILL.md"'
 ok "the verifiers prove with the script, in its scratch copy" '[ "$(grep -oE "bash <prove.sh> (open|run|reset|close)" "$ve" | sort -u | wc -l)" -eq 4 ]'
 
 echo "prove: $checks checks, $fails failed"

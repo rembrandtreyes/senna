@@ -41,7 +41,9 @@ already exists, use it as the input instead of re-planning from scratch.
 3. Ask me up to 3 clarifying questions **only** if the answers would change the plan. Otherwise
    state your assumptions in the task file.
 4. Write the task file(s) in `tasks/`. Split work that's too big for one reviewable PR, and fill in
-   `Touches:` so we can tell which tasks are safe to run in parallel worktrees.
+   `Touches:` so we can tell which tasks are safe to run in parallel worktrees, and `Reuses:` with the
+   existing code each part builds on. A task that touches an API call, form or saved data gets
+   criteria for its failures too ("The failures to walk" in the api-contracts skill).
 5. A task with no spec that adds something a person will use (not a bug fix, refactor or chore)
    gets its test stories before it's built: propose `/test-spec <task file>` (plan plugin).
 6. Write the path of the first task to `.harness/current-task`.

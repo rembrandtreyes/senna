@@ -34,11 +34,22 @@ is what `.harness/bin/baselines base` prints.
 5. Don't hide it: no caught and dropped error, no default for a missing value, no check that only the
    test's input passes.
 
+## When you are sent to rewrite
+Your prompt has a `Rethink:` line: fixes to that part keep bringing new bugs, so don't fix it line by line.
+1. List what the part must do: from the request, the tests that cover it, its callers, and every bug
+   found in it so far. Each of those bugs gets a test first, if it has none.
+2. Find what makes it hard: two copies of one value, flags that contradict each other, a failure handled in
+   several places. Design it with fewer: one owner for each value, one state with named phases, one path for
+   failures.
+3. Write it new in place of the old, the patches included. All those tests pass, unchanged. It should come
+   out shorter; if it doesn't, say why.
+Older code from before the change is still not yours to rewrite.
+
 ## Before you return
 - `.harness/bin/new-failures -- <command>` for the tests, the type checker and the linter (without that
   file, run them, and compare with the code before the change). Only what is new is yours.
 - `.harness/bin/tidy`: a block that repeats within the change, or that a helper of the project already
-  does, becomes one; a function over the limit is split where it does two things. Leave what is the
+  does, becomes one; what nothing uses is deleted; a function over the limit is split where it does two things. Leave what is the
   framework's or the project's own form in every such file.
 - `git diff --stat`: every file in it belongs to a finding you were given.
 

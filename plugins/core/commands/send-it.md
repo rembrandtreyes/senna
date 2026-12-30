@@ -37,9 +37,10 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      it started from. Put each line right. One that is right as it is needs my yes
      (`.harness/bin/baselines accept "<why>"`, never on your own; refused in parallel and auto
      modes), or goes in the PR description as it stands.
-   - `.harness/bin/tidy` lists blocks of code that this change repeats, and functions of its own with
-     too many paths. Make one of a block that is there twice because of this change, use the
-     project's helper where there is one, and split a function where it does two things. Leave
+   - `.harness/bin/tidy` lists blocks of code that this change repeats, exports and files of its own that
+     nothing uses, and functions with too many paths. Make one of a block that is there twice because of
+     this change, use the project's helper where there is one, delete what is unused, and split a
+     function where it does two things. Nothing it lists is committed without a reason. Leave
      what every such file of the framework or the project has, and never rewrite older code for it.
    - `.harness/bin/mutation run` runs the project's mutation command on the changed source
      files, when the project has one (`.harness/checks/mutation.sh`; exit 3 means it has none,
@@ -85,18 +86,16 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    cannot be uploaded from here. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
 5. **Review, as much as the change needs.**
-   - **Who reads.** When `.harness/hunt/<name>.covered` exists (`<name>`: the branch, `/` as `__`),
-     `/hunt` has read this branch line by line up to the commit in it. Don't search it for bugs again:
-     whatever the tier, dispatch the **reviewer** alone, with that commit. It checks the criteria, the
-     tests, the records and the description over the whole change, and looks for bugs in `git diff
-     <that commit>` only. On the high tier add the **security-auditor**, for the whole change.
-     Otherwise run `.harness/bin/risk-tier` (written at session start; without it, `risk-tier.sh` in the
-     "Harness scripts dir"). `tier: standard` gets one reviewer: dispatch the **reviewer** subagent. `tier: high`
-     (auth, payments, migrations, CI, agent settings, or a path the project lists), or no answer,
-     gets the full set in parallel: the reviewer, the **security-auditor** subagent if available,
-     and the **best-practices** subagent with the diff (`git diff -U10 <merge-base>` written to
-     `.harness/vet/<name>.diff`). The reviewer always gets the harness scripts dir from the session
-     context, for `rid-check.sh`, and the description, whose claims it checks against the code.
+   - **Who reads.** One fresh **reviewer** subagent, of the whole change as it will go out, whether or not
+     `/hunt` read it before. Its prompt is the request and the diff, nothing more: the task file (else the
+     user's request in their words), the merge-base, the harness scripts dir from the session context, and
+     the path of the PR description, to open last. Say nothing of earlier findings, fixes or doubts, and
+     name no file that holds them: it is there to see what everyone so far has missed.
+     Run `.harness/bin/risk-tier` (written at session start; without it, `risk-tier.sh` in the
+     "Harness scripts dir"). `tier: standard` gets that one reviewer. `tier: high` (auth, payments,
+     migrations, CI, agent settings, or a path the project lists), or no answer, adds, in parallel, the
+     **security-auditor** subagent if available and the **best-practices** subagent with the diff
+     (`git diff -U10 <merge-base>` written to `.harness/vet/<name>.diff`; `<name>` is the branch, `/` as `__`).
    - **Is the finding there?** Save each report under `.harness/vet/` and run `bash <harness scripts
      dir>/anchor-check.sh <report>` on it first. A finding marked `no-file`, `no-line` or
      `quote-mismatch` points at code that isn't there: send it back to the reviewer instead of
@@ -119,8 +118,11 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    - **Then again, briefly.** Re-run the checks, commit the fixes, update the description, and send the
      same reviewer (SendMessage) what changed since it last read, `git diff <commit it read>`: it
      checks those lines and its own blockers, not everything again. **Two such rounds at most**, and only
-     the reviewer goes round. A blocker that is left then is reported, not worked on: say what it is
-     and what it would take, and don't call the task ready. On the high tier the reviewer's PASS
+     the reviewer goes round. **Rethink instead of patching:** when a round of fixes brings two or more new
+     blockers in the same function, component or piece of state, the design is wrong, not the lines. Have
+     that part rewritten, simpler, by a fresh subagent (fixer.md, "When you are sent to rewrite", with the
+     line `Rethink: <the part>`); that is the second round. A blocker that is left then is reported, not
+     worked on: say what it is and what it would take, and don't call the task ready. On the high tier the reviewer's PASS
      counts for the version it read, so the last review comes after the last code edit. If a fix
      changed the code, do step 2 again: the evidence has to be for the code that goes out.
 6. Update the task file (tick the acceptance criteria, set `Status: review`, add a log line) and

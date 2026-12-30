@@ -106,7 +106,7 @@ Show the user the report as it came back, and check two things first: `prove sta
 <name> --head <head>` lists as `proven` what the report calls proven, and `prove close --name <name>`
 leaves no scratch copy. A finding called proven that `status` does not show so is `not proven`. The
 proof tests are the author's to keep: offer to add them as regression tests, and add them only
-when the user says so. When nothing must be fixed, write `<head>` to `.harness/hunt/<name>.covered`.
+when the user says so.
 
 ## 4. When the user then asks for the fixes
 Not here either: the fixes are written by someone who starts fresh, from the report.
@@ -119,10 +119,10 @@ Not here either: the fixes are written by someone who starts fresh, from the rep
    `<after>` (`prove snapshot` again), the scope file, and the findings fixed with their Failure lines.
 4. What it shows with a run was brought in by the fix, so it is part of what was asked: send its
    blocks to the fixer (SendMessage; without that tool, a fresh one with the same paths and the
-   blocks). If that changed code, recheck once more, with this round's `<before>` and the earlier
-   blocks. Two rechecks at most.
+   blocks), and stop there: the final review in `/send-it` reads the whole change again.
+   **Unless it returned a `Rethink:` line:** two or more serious new bugs in one part mean that patching it
+   makes more. Start a fresh subagent with `references/fixer.md` ("When you are sent to rewrite"), the line,
+   the scope file, the report and the blocks. A rewrite is new code, so recheck it once.
 5. Read `git diff --stat <before>`: files the report does not name need a reason, or go back. Commit when that
    was asked. Then say, per finding: what was fixed, what the recheck found, and what is still
    wrong, each with its failure. A loss you know of is still wrong, never a side note under a fixed bug.
-6. Write what `prove snapshot` prints now to `.harness/hunt/<name>.covered`: the hunt and the rechecks have
-   read the code up to there, so `/send-it` looks harder at what comes after it.
