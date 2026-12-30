@@ -2438,3 +2438,43 @@ times as much. Reading its transcripts gave the causes, and core 0.37.0 (with ev
   `pipefail` reported the broken pipe as the hook's own exit code.
 - **Not checked:** whether it wins anything. The features of this round were read while fixing senna, so they cannot
   prove it; that takes new ones. `new-failures` in a monorepo, and Rust, where the Stop hook is as it was.
+
+## Contract before code (2026-12-30)
+The bugs left after `/hunt` and `/send-it` were mostly about failures and state: things settled, or not, before the
+first line of code. core 0.38.0 moves work to that point and takes a review layer away at the end.
+- **The contract.** `api-contracts` moved from `ops` to `core` and grew from a note on shared schemas into the step before
+  code for any API call, server action, form or saved data: the calls, a fixed list of failures to walk, which copy of
+  the data wins, and one failing test per row, in `.harness/contract/<branch>.md`. Session start has one line that sends
+  Claude there, and the skill's description does the rest. No hook: every feature run loaded it without one.
+- **Smaller builds.** The contract and the task file name what is reused (`Reuses:`) and give each new file a reason.
+  `tidy` also lists exports and files of the change that nothing uses (JS and TS only, by name, not by types).
+- **Rewrite, don't patch.** When a recheck finds two or more serious new bugs in one function, component or piece of state,
+  it prints `Rethink:` and the fixer rewrites that part.
+- **One final reviewer.** It reads the whole change, knowing only the request and the diff. `.covered`, which told it to skip
+  what `/hunt` had read, is gone, and so is the hunt's second routine recheck. It is told where the PR description is and
+  to open it last.
+- **Compared with 0.37.0** on a throwaway notes app (edit and save, a streamed summary), three builds each from one plain
+  request, same model and effort. 30 hidden checks on failures and state, written before the first build:
+
+  | One build | 0.37.0 | 0.38.0 |
+  |---|---|---|
+  | Checks failed | 3, 2, 3 | 2, 1, 2 |
+  | The same without the unclear one | 2, 2, 2 | 1, 1, 1 |
+  | Source files changed | 7, 9, 8 | 6, 6, 5 |
+  | Source lines added | 242, 224, 243 | 316, 249, 266 |
+  | Repeated blocks, unused exports, complex functions | 0 | 0 |
+  | Cost | $1.09, $1.06, $0.98 | $1.37, $1.21, $1.38 |
+  | Time | 240 s, 238 s, 196 s | 340 s, 286 s, 340 s |
+
+  - In every 0.37.0 build a success reply with no note in it blanked the whole page, typed text included, and a second tab
+    overwrote the first in silence. The contract builds all handled the first and two of three the second. The third wrote down "last save
+    wins" as its choice.
+  - Those two brought a new, milder bug: after a save whose answer was lost, the next save is refused as a conflict with
+    the person's own earlier one. Saving again works.
+  - The unclear check wants no "Done" beside the old summary that is kept when a new one fails. The request can be read
+    either way.
+  - One helper of the checks was wrong: it read "Summary" and "Done" as one word. It was corrected after the builds, for all of
+    them. Before that, one build of each version failed six more checks for its layout alone.
+- **A small change** (one heading) didn't load the skill: 15 seconds, $0.21.
+- **Read this with care:** three small builds each, and the same author wrote the skill, the app and the checks. The app is too
+  small to say anything about repeated code. Times were taken with other work running on the machine.
