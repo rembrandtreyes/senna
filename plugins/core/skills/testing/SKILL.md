@@ -51,6 +51,15 @@ When the session context says that this task's tests are locked (`/tests-first`)
 fill in the stand-ins until `.harness/bin/tests-first verify` passes, and add tests of your own in other
 files. Write code for the criterion, not for the inputs you can see, because hidden tests use others.
 
+## Tests that failed before you came
+A test that fails on the code you started from is not yours to repair: name it, and leave it. `.harness/bin/new-failures
+-- <test command>` tells those from the ones your change broke. Repair it only when the task is about it.
+
+## Seen only in a browser
+A behaviour you checked in a running app or an E2E test still needs its rules pinned lower down: the
+limits, conditions and wording in it go in a function with unit tests, so that a changed `<` or a dropped
+field fails in seconds.
+
 ## Flaky tests
 A flaky test is a bug in the test or the code, never something to retry away. Find the source
 of nondeterminism (time, ordering, shared state, a real network, a race) and remove it. Don't

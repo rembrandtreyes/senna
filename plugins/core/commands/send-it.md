@@ -18,20 +18,29 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    on. Otherwise run `.harness/bin/tests-first verify` and fix the code, not the tests, until it says
    verified; do it again after any later step that changes code. If `status` lists a test that was
    unlocked or approved again, the PR description says which and why.
-   Then run the full checks for every stack this change touches (tests, typecheck, lint). Fix any
-   failures first. For the tests, first run `.harness/bin/impact tests` (without it, `impact.sh`
+   **Then what does not belong.** Read `git diff --stat <merge-base>`: each file in it is there because
+   the task needs it. Take out what is not (an older bug, test or lint error repaired on the way,
+   a shared component rewritten, a version moved), and name it in the PR description instead.
+   Then run the full checks for every stack this change touches (tests, typecheck, lint), each as
+   `.harness/bin/new-failures -- <command>` (without it, `new-failures.sh` in the "Harness scripts dir"):
+   it says which failures are new. Fix the new ones first. What failed before this change stays
+   as it is, and goes in the PR description. For the tests, first run `.harness/bin/impact tests` (without it, `impact.sh`
    in the "Harness scripts dir"). When it prints test files, Ariadne is installed and those are
    the tests the change reaches: run just those files with the project's test runner, and say in
    the PR description that the local run was the tests Ariadne selected and CI runs the whole
    suite. When it exits 3 (no Ariadne), exits 2, or prints nothing, run the whole suite as usual.
-   Typecheck and lint always run whole. Then two checks on the change itself (both commands are
-   written at session start; without them, `baselines.sh` and `mutation.sh` in the "Harness
-   scripts dir"):
+   Typecheck and lint always run whole. Then three checks on the change itself (the commands are
+   written at session start; without them, `baselines.sh`, `tidy.sh` and `mutation.sh` in the
+   "Harness scripts dir"):
    - `.harness/bin/baselines check` lists what the change switched off or dropped: new
      suppression comments, skipped or focused tests, fewer test cases or test files than the code
      it started from. Put each line right. One that is right as it is needs my yes
      (`.harness/bin/baselines accept "<why>"`, never on your own; refused in parallel and auto
      modes), or goes in the PR description as it stands.
+   - `.harness/bin/tidy` lists blocks of code that this change repeats, and functions of its own with
+     too many paths. Make one of a block that is there twice because of this change, use the
+     project's helper where there is one, and split a function where it does two things. Leave
+     what every such file of the framework or the project has, and never rewrite older code for it.
    - `.harness/bin/mutation run` runs the project's mutation command on the changed source
      files, when the project has one (`.harness/checks/mutation.sh`; exit 3 means it has none,
      so skip this). If it fails, read the last lines it prints: for each surviving mutant in
@@ -39,7 +48,10 @@ wins; senna's guards, review gate and asking before outward actions stay on.
      more. Two runs at most; what still survives goes in the PR description with the reason
      (code not worth a test, a mutant that changes nothing). Never weaken or delete a test, and
      never edit the mutation command, to get it to pass.
-2. **Run it, and file what you saw.** Passing checks are not the change working. First
+2. **Run it, and file what you saw.** Passing checks are not the change working. After a long session
+   (you built the change in it), have one fresh `general-purpose` subagent drive the app and write `run.log`
+   and the screenshots as below, from the task file and the way you start the app; then read the log and
+   look at the pictures yourself before you record anything. First
    `.harness/bin/qa status`. `passed` or `skipped`: this step is done. `stale`: the task has checks for the running
    app, so run `.harness/bin/qa again`; it files its own evidence, and a check that fails is fixed in the
    code. `failed` or `unsettled`: stop and tell me. Exit 3 means there are none: say in one line that `/qa` would give
@@ -67,32 +79,50 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 4. Write the PR description to a file under `.harness/` (for example `.harness/pr-body.md`; a
    file anywhere else in the repo changes the tree and makes step 2's evidence stale): what
    changed, why, how it was verified (what step 2 ran and saw), a line for anything step 1's
-   two checks left (a count that is worse or was accepted, with the reason; mutants that
+   checks left (a count that is worse or was accepted, with the reason; mutants that
    survived), and the task link. When step 2's evidence folder has a `qa.md`, its table of before and after
    goes in as it is, and you tell me which pictures there (`C1a.png`...) to drop into the pull request: they
    cannot be uploaded from here. If the `pr-story` skill is listed, invoke it in author mode to write it
    instead, with this run's checks and step 2's observation on its Verified line.
-5. **Review, as much as the change needs.** Run `.harness/bin/risk-tier` (written at session
-   start; without it, `risk-tier.sh` in the "Harness scripts dir"). `tier: standard` gets one
-   reviewer: dispatch the **reviewer** subagent (give it the harness scripts dir from the
-   session context, for `rid-check.sh`, and the description, whose claims it checks against the
-   code). `tier: high` (auth, payments, migrations, CI, agent settings, or a path the project
-   lists), or no answer, gets the full set in parallel: the reviewer, the **security-auditor**
-   subagent if available, and the **best-practices** subagent with the diff
-   (`git diff -U10 <merge-base>` written to `.harness/vet/<branch, / as __>.diff`). Save each
-   report under `.harness/vet/` and run `bash <harness scripts dir>/anchor-check.sh <report>` on
-   it first. A finding marked `no-file`, `no-line` or `quote-mismatch` points at code that isn't
-   there: send it back to the reviewer instead of fixing it. One marked `relocated` is at the
-   path:line the script prints. Fix every
-   blocker: a claim the code contradicts is corrected in the description, unless the task
-   needs what it says. A blocker with a `Repro:` command is fixed when that command, which
-   fails before the fix, passes after it: run it both times, and if it already passes before
-   you change anything, tell me instead of "fixing" it. Re-run
-   the checks, commit the fixes, update the description, and send both back to the reviewer
-   until it reports no blockers. On the high tier the reviewer's PASS counts for the version
-   it read, so the last review comes after the last code edit. If a fix changed the code, do step 2 again: the evidence has to
-   be for the code that goes out. Summarize "should fix" items and ask me whether to address
-   them now; any I decline go in the description as not handled.
+5. **Review, as much as the change needs.**
+   - **Who reads.** When `.harness/hunt/<name>.covered` exists (`<name>`: the branch, `/` as `__`),
+     `/hunt` has read this branch line by line up to the commit in it. Don't search it for bugs again:
+     whatever the tier, dispatch the **reviewer** alone, with that commit. It checks the criteria, the
+     tests, the records and the description over the whole change, and looks for bugs in `git diff
+     <that commit>` only. On the high tier add the **security-auditor**, for the whole change.
+     Otherwise run `.harness/bin/risk-tier` (written at session start; without it, `risk-tier.sh` in the
+     "Harness scripts dir"). `tier: standard` gets one reviewer: dispatch the **reviewer** subagent. `tier: high`
+     (auth, payments, migrations, CI, agent settings, or a path the project lists), or no answer,
+     gets the full set in parallel: the reviewer, the **security-auditor** subagent if available,
+     and the **best-practices** subagent with the diff (`git diff -U10 <merge-base>` written to
+     `.harness/vet/<name>.diff`). The reviewer always gets the harness scripts dir from the session
+     context, for `rid-check.sh`, and the description, whose claims it checks against the code.
+   - **Is the finding there?** Save each report under `.harness/vet/` and run `bash <harness scripts
+     dir>/anchor-check.sh <report>` on it first. A finding marked `no-file`, `no-line` or
+     `quote-mismatch` points at code that isn't there: send it back to the reviewer instead of
+     fixing it. One marked `relocated` is at the path:line the script prints. A blocker with a
+     `Repro:` command is fixed when that command, which fails before the fix, passes after it: run
+     it both times, and if it already passes before you change anything, tell me instead of
+     "fixing" it.
+   - **What gets fixed now.** Every blocker in what this change added. **In parallel or auto mode also
+     the "should fix" items in code this change added**, the reviewer's and the ones still open in
+     `.harness/hunt/<name>.report.md`: nobody is there to ask, so don't end on that question, and in
+     this round the reviewer still reads them. In interactive mode, summarize those and ask me
+     whether to address them now. Not fixed, but in the description as not handled: what I
+     decline, a problem in older code that the change leaves as it was, and what needs older code
+     rewritten or a decision of mine. A claim the code contradicts is corrected in the
+     description, unless the task needs what it says.
+   - **By whom.** More than a line or two of code goes to one fresh `general-purpose` subagent, in the
+     foreground, with the reports' paths, the task file and the path of the fixer's brief (`<harness
+     scripts dir>/../skills/hunt/references/fixer.md`): here, every turn is paid for with the whole
+     session behind it.
+   - **Then again, briefly.** Re-run the checks, commit the fixes, update the description, and send the
+     same reviewer (SendMessage) what changed since it last read, `git diff <commit it read>`: it
+     checks those lines and its own blockers, not everything again. **Two such rounds at most**, and only
+     the reviewer goes round. A blocker that is left then is reported, not worked on: say what it is
+     and what it would take, and don't call the task ready. On the high tier the reviewer's PASS
+     counts for the version it read, so the last review comes after the last code edit. If a fix
+     changed the code, do step 2 again: the evidence has to be for the code that goes out.
 6. Update the task file (tick the acceptance criteria, set `Status: review`, add a log line) and
    commit it. Status changes only now: the review gate asks for a review as soon as a task is
    in review, which would cut into the steps above. The gate also wants fresh evidence, and the

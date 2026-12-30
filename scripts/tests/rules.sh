@@ -285,7 +285,7 @@ start
 ok "session start after the model changed: one notice, naming both models" 'has "## Rules: the model changed" && has "last checked against model-old" && has "now run model-new"'
 start
 ok "session start: the notice is not repeated" '! has "## Rules: the model changed"'
-ok "session start writes .harness/bin/rules, and names it" '[ -x "$r/.harness/bin/rules" ] && has ".harness/bin/rules"'
+ok "session start writes .harness/bin/rules, and names it" '[ -x "$r/.harness/bin/rules" ] && has "\`rules\`"'
 out="$(cd "$r" && env -u CLAUDE_PROJECT_DIR .harness/bin/rules next-id 2>&1)"
 ok "the entry point works without CLAUDE_PROJECT_DIR" 'line "RULE-013"'
 out="$(jq -cn '{source: "startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" 2>&1)"; code=$?

@@ -10,7 +10,8 @@ Never edit the repository. Run things in a scratch copy: `bash <prove.sh> open -
 post nothing. Plan for about 25 tool calls.
 
 ## 1. What each fix now promises
-Read `git diff <before> <after>` and the findings it fixes. For each, write one line: what must now be
+Read the scope file (what the change should do, how its tests run), `git diff <before> <after>` and
+the findings it fixes. For each, write one line: what must now be
 true for every input and every caller, not only the one in the test.
 
 ## 2. Old code that got a new job
@@ -33,6 +34,8 @@ callers. For each such function, query, component or setting, read its whole bod
 - **Hidden, not fixed:** an error caught and dropped, a default in place of a missing value, a check so
   narrow that only the test's input passes it.
 - **Something it broke:** a guard, an await, an order or an error message the old code had.
+- **More than it was asked:** older code rewritten or repaired that no finding is about. Name it: what
+  else uses that code, and does it still get what it got?
 
 ## Output
 One block per wrong result. Two that need different changes to the code are two blocks, even in one

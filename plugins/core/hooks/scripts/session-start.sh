@@ -28,10 +28,11 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, baselines.sh, mutation.sh, risk-tier.sh, rules.sh, team-skills.sh, impact.sh)"
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, prove.sh, and a script for each command below)"
+echo "- **Scope: change only what the task needs.** A bug, failing test or lint error that was there before goes in your report, unrepaired. When new code needs shared older code to act differently, give it a version of its own; don't rewrite the shared one."
 # Fixed entry points to some of those scripts, rewritten each session: .harness/bin/evidence,
 # .harness/bin/team-skills, .harness/bin/baselines, .harness/bin/mutation,
-# .harness/bin/risk-tier, .harness/bin/rules and .harness/bin/impact. A command file, a permission rule and a tool's
+# .harness/bin/risk-tier, .harness/bin/rules, .harness/bin/new-failures and so on. A command file, a permission rule and a tool's
 # shell (which has no
 # CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
 # Nothing is written through a link: a repository could ship .harness/bin, or a file in it, as a
@@ -39,14 +40,14 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh" "new-failures:scripts/new-failures.sh" "tidy:scripts/tidy.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches), \`.harness/bin/pr-bot\` (the pull request bots: only when asked for one), \`.harness/bin/tests-first\` (tests written before the code, for /tests-first), \`.harness/bin/qa\` (before and after in the running app, for /qa)"
+  echo "- Harness commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (runs a check; says which failures this change caused), \`tidy\` (repeated blocks and over-complex functions it added), \`baselines\` (suppressions it added, tests it dropped), \`evidence\` (file or check evidence), \`risk-tier\` (does it need a full review), \`mutation\` (mutation run on changed files), \`impact\` (with Ariadne: the tests a change reaches), \`rules\` (each rule, its enforcer and case), \`team-skills\` (the team-skills map), \`tests-first\` and \`qa\` (for those commands), \`pr-bot\` (pull request bots: only when asked)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)

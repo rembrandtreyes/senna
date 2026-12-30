@@ -47,7 +47,8 @@ with you, so you never ship alone.
   `jq`, or meets a rule it can't read blocks the call instead of letting it through.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
-  that changed.
+  that changed. A test, type or lint error that was there before the change is shown, not sent back
+  to be fixed: `.harness/bin/new-failures -- <command>` tells the two apart.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
   reviewer verdict. For a task, a pass counts only with evidence that the change was run and
   seen working on the code as it is now.
@@ -78,7 +79,9 @@ with you, so you never ship alone.
   review covers uncommitted and untracked files, and a PR that is already merged; code from a fork
   is not run without your yes. The tests come back in the report for the author to keep, and each
   must-fix a user would meet (a page, an API route, a job) is also reproduced in the running app,
-  against local services. When you then ask for the fixes, a fresh subagent rechecks them before
+  one copy of it at a time, against local services. The work is done by subagents that write to
+  files in `.harness/hunt/`, so a hunt adds little to the session it runs in. When you then ask for the
+  fixes, one fresh subagent makes them, in the change's own code, and another rechecks them before
   they count: nobody has read that code yet, and a fix often gives old code a new job. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
@@ -246,7 +249,10 @@ The full planning design is in [docs/planning-pipeline.md](docs/planning-pipelin
 | `auto` | `HARNESS_MODE=auto claude`, or the unattended settings template | same | + tests, up to 3 retries | same as parallel |
 
 Stop hooks only run for languages whose files actually changed, so a TS-only change never waits
-on `cargo test`. In every mode they also ask once when source files changed and no test did
+on `cargo test`. When a type check or a test run (TypeScript, `go test`) fails, core runs the same command on
+the code from before the change and compares the failures by name: only new ones block, and you are told of
+the others. The old code's run is kept for the day in `.harness/.base-runs/`; without core, or when there is
+nothing to compare with, every failure blocks. In every mode they also ask once when source files changed and no test did
 (skipped in projects with no tests yet; `HARNESS_TEST_NUDGE=off` turns it off), and Claude either
 adds a test or says why none is needed. Once the retry budget is spent, the harness hands control
 back to you instead of looping. Tune it with `HARNESS_MAX_STOP_RETRIES`,
@@ -365,6 +371,11 @@ rule applies there.
 The reviewer's `Repro:` commands only read and run. `/vet` reruns each when the code is
 checked out: a blocker whose command passes moves to Should fix as unconfirmed, and one that
 would install, delete, push or reach the network is left for you.
+
+**Repeated code.** `.harness/bin/tidy` (core's `scripts/tidy.sh`) lists what a change repeats, from its own code
+or from the project's (blocks of 50 tokens and 5 lines or more, tests and generated files left out),
+and the functions it adds with more than 20 paths through them, by the project's own eslint. `/send-it`
+runs it with the other checks, and so does the subagent that fixes what `/hunt` found. It never blocks.
 
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test

@@ -367,13 +367,18 @@ ok "a new hunt starts without the last one's proofs, which are kept aside" 'grep
 ok ".harness/ stays out of git" '! git -C "$r" status --porcelain | grep -q harness'
 
 # ---- /hunt uses it ------------------------------------------------------------------------------------------
-sk="$repo/plugins/core/skills/hunt/SKILL.md"; ve="$repo/plugins/core/skills/hunt/references/verifier.md"
+sk="$repo/plugins/core/skills/hunt/SKILL.md"; rf="$repo/plugins/core/skills/hunt/references"; ve="$rf/verifier.md"; cl="$rf/clerk.md"; fx="$rf/fixer.md"
 ok "/hunt reviews the snapshot, untracked files included" 'grep -qF "prove snapshot" "$sk" && grep -qF -- "git diff -U5 <merge-base> <head>" "$sk"'
 ok "/hunt runs no code from a fork without a yes" 'grep -qF "fork: (.head.repo.full_name != .base.repo.full_name)" "$sk" && grep -qF "code from" "$ve"'
 ok "/hunt <level> passes the range, the nits and the focus on" 'grep -qF -- "--include-nits --include-pre-existing <target>" "$sk" && grep -qF "<merge-base>..<head>" "$sk" && grep -qF "with a focus on <focus>" "$sk"'
 ok "/hunt sets an earlier hunt's proofs aside" 'grep -qF "prove begin --name" "$sk"'
-ok "/hunt reruns the proofs and reports from the record" 'grep -qF "prove rerun --name" "$sk" && grep -qF "prove status --name" "$sk"'
-ok "/hunt has the fixes rechecked by someone else before they count" 'grep -qF "one fresh \`general-purpose\` subagent" "$sk" && grep -qF "references/recheck.md" "$sk" && [ -s "${ve%/*}/recheck.md" ]'
+ok "/hunt keeps its work out of the session: files, and a line back" 'grep -qF "fresh \`general-purpose\` subagents in the foreground" "$sk" && grep -qF "<name>.found/" "$sk" && grep -qF "and return one line" "$rf/finders.md" && grep -qF "Return one line per candidate" "$ve"'
+ok "every brief /hunt names is there" '[ "$(grep -ohE "[a-z]+\.md" "$sk" "$cl" "$fx" "$ve" | grep -xE "(clerk|finders|verifier|fixer|recheck)\.md" | sort -u | while read -r f; do [ -s "$rf/$f" ] && echo x; done | wc -l)" -eq 5 ]'
+ok "the clerk reruns the proofs and reports from the record" 'grep -qF "prove rerun --name" "$cl" && grep -qF "prove status --name" "$cl" && grep -qF "prove status --name" "$sk"'
+ok "one copy of the app at a time" 'tr "\n" " " < "$sk" | tr -s " " | grep -qF "Never two of these at a time" && grep -qF "one copy of the app" "$ve"'
+ok "/hunt has the fixes written fresh, and rechecked by someone else" 'grep -qF "references/fixer.md" "$sk" && grep -qF "references/recheck.md" "$sk" && grep -qF "someone who did not write them" "$sk"'
+ok "a fix leaves alone what was wrong before the change" 'grep -qF "new-failures" "$fx" && grep -qF "rewrite the older code" "$fx" && grep -qF "gives the same wrong result without the change" "$ve"'
+ok "/send-it does not search again what /hunt covered, and stops after two rounds" 'grep -qF ".covered" "$sk" && grep -qF ".covered" "$repo/plugins/core/commands/send-it.md" && grep -qF "Two such rounds at most" "$repo/plugins/core/commands/send-it.md"'
 ok "the verifiers prove with the script, in its scratch copy" '[ "$(grep -oE "bash <prove.sh> (open|run|reset|close)" "$ve" | sort -u | wc -l)" -eq 4 ]'
 
 echo "prove: $checks checks, $fails failed"

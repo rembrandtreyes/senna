@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stop: only if .go files changed.
 #   interactive: go build + go vet (per affected module)
-#   parallel/auto: + go test (extra flags via HARNESS_GO_TEST_FLAGS, e.g. "-race")
+#   parallel/auto: + go test (extra flags via HARNESS_GO_TEST_FLAGS, e.g. "-race"); tests that
+#   already failed before the change don't block
 # Override: .harness/checks/go-stop.sh
 source "$(dirname "$0")/common.sh"
 has go || exit 0
@@ -38,7 +39,7 @@ for m in $mods; do
   run_check "go vet" "$m" go vet ./...
   if is_strict; then
     # shellcheck disable=SC2086
-    run_check "go test" "$m" go test ${HARNESS_GO_TEST_FLAGS:-} ./...
+    run_new "go test" "$m" go test ${HARNESS_GO_TEST_FLAGS:-} ./...
   fi
 done
 

@@ -2395,3 +2395,38 @@ The fix reused old code for new data, its one test passed, and nobody looked fur
   and whether a second recheck pays for itself.
 - **Next, for the round:** the owner sets the budget. senna's four steps don't fit in $8 a build, and the recheck
   adds about $2.
+
+## What the head-to-head taught: stay in the change, and out of the session (2026-12-30)
+Three features into the round, senna's builds had no fewer proven bugs than plain Claude Code's and cost several
+times as much. Reading its transcripts gave the causes, and core 0.37.0 (with every other plugin that carries
+`common.sh`) goes at those, in general terms: nothing in it names a feature, a story or a check of the round.
+- **It repaired what it was not asked to.** The Stop check wanted a green suite and `/send-it` said "fix any failures
+  first", so old failing tests, old bugs and shared components got rewritten, and several proven bugs were in there.
+  Now `scripts/new-failures.sh` runs a failing check on the code from before the change as well and compares the
+  failures by name; the TypeScript and Go Stop hooks and `/send-it` act on the new ones only, and the old ones are
+  told to the user. Session start, `/hunt`'s finders, the fixer, the reviewer and `/send-it` all say the same: older
+  problems are reported, and shared code that must act differently for the new caller gets a version of its own.
+- **It paid for its own history.** Each step ran in one session that grew past 400,000 tokens. `/hunt` now sets the
+  scope and starts five steps of subagents, which write to files (`.harness/hunt/<name>.found`, `.candidates.md`,
+  `.verdicts`, `.report.md`) and return a line or two. The fixes are made by a fresh subagent too
+  (`references/fixer.md`), and the recheck is capped at two rounds.
+- **It read the same code three times over.** `/hunt` leaves `.harness/hunt/<name>.covered`, the commit it has read up
+  to. `/send-it` then sends one reviewer for what came after it (plus the security auditor on the high tier), and
+  stops after two rounds of fixes.
+- **It ran out of memory.** Each verifier started the app. One subagent now does that for all findings, after the others.
+- **Nothing looked at repeated code.** `scripts/tidy.sh` lists the blocks a change repeats and the functions it adds over
+  the complexity limit (`/send-it` step 1 and the fixer).
+- **Patterns the finders missed,** now in their brief: a failed lookup answered as "not found", success reported for a
+  write that matched no row, a short failure made permanent, a field shown to people it was not written for, limits
+  an outside service enforces, long words on a phone, and old callers of code whose behaviour changed.
+- **One layer of subagents.** The first version had a coordinator that started the others. Claude Code cloud sessions set
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, where a subagent has no Agent tool, so the session starts them all.
+- **Checked:** the script tests (`new-failures`, `tidy`, `prove`, `lang-ts-stop` and the rest), and the three steps live
+  with Sonnet on a small app with planted bugs and a test that was failing already. `/hunt` found all of them, proved
+  six of seven must-fixes and ran the app once, in 5 minutes for $1.47, and its session grew by 12,000 tokens. The fixes
+  took 101 seconds and $0.36, touched only the change's own code, and left the old test and the shared helper as they
+  were. `/send-it` sent one reviewer, fixed what it asked for in one round, and stopped at the push, for $0.74.
+- **Also here:** `guards.sh` failed now and then on a busy machine: it wrote to a hook that had already stopped, and
+  `pipefail` reported the broken pipe as the hook's own exit code.
+- **Not checked:** whether it wins anything. The features of this round were read while fixing senna, so they cannot
+  prove it; that takes new ones. `new-failures` in a monorepo, and Rust, where the Stop hook is as it was.

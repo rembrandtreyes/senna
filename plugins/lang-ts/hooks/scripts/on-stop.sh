@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stop: SLOW checks, only if TS/JS files changed.
 #   interactive: typecheck
-#   parallel/auto: typecheck + tests
+#   parallel/auto: typecheck + tests (tests that already failed before the change don't block)
 # Typecheck: tsc --noEmit in the nearest tsconfig.json's folder, with that folder's
 # tsconfig.typecheck.json when it has one.
 # Project override: .harness/checks/ts-stop.sh
@@ -54,9 +54,9 @@ for t in $tsdirs; do
   # include reaches files outside its rootDir. tsc then stops at those config errors (TS6059)
   # without checking any types, so check it the way the project does.
   if [ -f "$t/tsconfig.typecheck.json" ]; then
-    run_check "typecheck (tsconfig.typecheck.json)" "$t" "$tsc" --noEmit -p tsconfig.typecheck.json
+    run_new "typecheck (tsconfig.typecheck.json)" "$t" "$tsc" --noEmit -p tsconfig.typecheck.json
   else
-    run_check "typecheck" "$t" "$tsc" --noEmit -p .
+    run_new "typecheck" "$t" "$tsc" --noEmit -p .
   fi
 done
 
@@ -66,7 +66,7 @@ if is_strict; then
     [ -n "$has_test" ] || continue
     case "$has_test" in *"no test specified"*) continue ;; esac
     pm="$(pm_for "$p")"
-    run_check "tests" "$p" env CI=true "$pm" run test
+    run_new "tests" "$p" env CI=true "$pm" run test
   done
 fi
 

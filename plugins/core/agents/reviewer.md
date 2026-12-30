@@ -35,9 +35,18 @@ wins; senna's guards, review gate and asking before outward actions stay on.
 4. Run the project's checks yourself (tests, typecheck, lint). Don't trust claims that they pass.
    When the code isn't checked out, or the caller says not to run it (a PR from a fork), don't:
    say the checks weren't run.
+   Judge a failing check by `.harness/bin/new-failures -- <command>` when it is there: what failed
+   before this change is not a finding about it.
+   When the caller names a commit that `/hunt` has covered, or one you read before, look for bugs
+   (step 5) only in `git diff <that commit>`; the other steps are for the whole change.
 5. Hunt specifically for: unhandled errors and edge cases (empty, null, huge, concurrent,
    unicode), leaked secrets or debug code, N+1 queries and hot-path allocations, public API or
-   schema changes not called out, and scope creep beyond the task.
+   schema changes not called out, and scope creep beyond the task: older bugs, tests or lint errors
+   repaired on the way, a shared component rewritten, a version moved. Scope creep is should fix, with
+   "take it out" as the fix, and a blocker when it changes what people get from a part the task
+   does not name.
+   A problem the code had before this change, which happens the same way without it, is never a
+   blocker, however bad: one line under `Older problems`.
 6. **Testing lens.** Read the testing skill (`<harness scripts dir>/../skills/testing/SKILL.md`)
    and grade every test the diff adds or changes against its rubric: protects a named behavior;
    survives a refactor; would fail if the behavior broke; deterministic and hermetic; failure
@@ -115,6 +124,7 @@ Blockers (must fix):
 Should fix:
 - <file:line: problem: suggested fix>
   Quote: `<the code at that line, copied exactly from the file>`
+Older problems:        <file:line: problem>  (the code had them before; or "none seen")
 Nits (optional):       ...
 ```
 Each blocker and should-fix names one location, path:line from the repository root, and quotes

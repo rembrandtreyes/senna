@@ -895,7 +895,7 @@ ok "gate: and a line the session adds on top of both is" '[ "$code" -eq 2 ] && s
 
 # the entry point session start writes
 fresh; start; printf '// @ts-ignore\n' >> "$r/src/a.ts"; drop_one
-ok "session start writes .harness/bin/baselines and .harness/bin/mutation, and names them" '[ -x "$r/.harness/bin/baselines" ] && [ -x "$r/.harness/bin/mutation" ] && grep -qF ".harness/bin/baselines" "$tmp/start.out" && grep -qF ".harness/bin/mutation" "$tmp/start.out"'
+ok "session start writes .harness/bin/baselines and .harness/bin/mutation, and names them" '[ -x "$r/.harness/bin/baselines" ] && [ -x "$r/.harness/bin/mutation" ] && grep -qF "\`baselines\`" "$tmp/start.out" && grep -qF "\`mutation\`" "$tmp/start.out"'
 out="$(cd "$r/src" && env -u CLAUDE_PROJECT_DIR ../.harness/bin/baselines status 2>&1)"; code=$?
 ok "the entry point works from any folder of the project" '[ "$code" -eq 0 ] && line "branch: feat" && line "suppressions: +1  WORSE" && line "test_cases: -1  WORSE"'
 gate
