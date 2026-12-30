@@ -108,6 +108,10 @@ scope file has Ariadne's `risks`, start with the functions it names.
   refund only once)? Is a check-then-act or read-modify-write atomic where two requests,
   workers, tabs, retries or redelivered webhooks can interleave? Is it idempotent? Does a failure
   that passes by itself (a timeout, a rate limit, a 5xx) end in a state nothing leaves again?
+- **Copies.** When the same data is in more than one place (on the screen, in local state, in a cache, in the
+  saved row, in another tab), list the places. After each failure, refusal, cancel and retry: which copy is
+  shown, is it the newest, and what does the next save write over? A result that stopped halfway and is
+  shown as finished belongs here, and so does a change that is not saved and doesn't say so.
 - **Ownership.** Every read or write of a user's or tenant's data checks who owns it, before any
   privileged client or bypass is used.
 - **Money and limits.** Charges, credits, quotas, rate limits and counters: incremented once,

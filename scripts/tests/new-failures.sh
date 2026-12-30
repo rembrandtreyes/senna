@@ -62,6 +62,37 @@ ok "a test file that no longer loads is new" '[ "$code" -eq 1 ]'
 now "$old
      Errors  1 error"; N -- sh run.sh
 ok "so is an unhandled error beside the old failure" '[ "$code" -eq 1 ] && grep -qF "Errors 1 error" <<<"$out"'
+unhandled() { printf '%s\n' "⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯" "" "Vitest caught $1 unhandled errors during the test run." ""; shift
+  for e in "$@"; do printf '%s\n' "⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯" "${e#*|}" " ❯ src/x.ts:7:3" "This error originated in \"${e%%|*}\" test file. It doesn't mean the error was thrown inside the file itself." ""; done
+  printf '     Errors  %s errors\n' "$#"; }
+was "$old
+$(unhandled 1 "src/a.test.ts|TypeError: late")"
+now "$old
+$(unhandled 2 "src/a.test.ts|TypeError: late" "src/b.test.ts|Error: socket closed")"; N -- sh run.sh
+ok "unhandled errors are told apart by where they come from: only the one that is new counts" '[ "$code" -eq 1 ] && grep -qF "  - unhandled in src/b.test.ts: Error: socket closed" <<<"$out" && ! sed -n "/^new:/,/^old:/p" <<<"$out" | grep -q "late\|Errors" && grep -q "^old: 2 " <<<"$out"'
+was "$old"; mkdir -p dist/lib; echo 1 > dist/lib/pad.test.js; now "$old
+ FAIL  dist/lib/pad.test.js > pads
+Error: Cannot find module 'tape'
+$(unhandled 1 "dist/lib/x.test.js|TypeError: no")"; N -- sh run.sh
+ok "what fails in files git ignores (a build) is not the change's: said, and not counted" '[ "$code" -eq 0 ] && grep -q "^ignored: 2 " <<<"$out" && ! grep -q "^new:" <<<"$out"'
+now "
+ RUN  v4.0.18 /x
+not ok 3 - printed by a test
+ × printed too
+$old
+     Errors  0 errors"; N -- sh run.sh
+ok "what a test prints while vitest runs is not a failure of its own" '[ "$code" -eq 0 ] && ! grep -q printed <<<"$(sed "/^---/,\$d" <<<"$out")"'
+now " RUN  v4.0.18 /x
+$old
+not ok 3 - from the runner after it"; N -- sh run.sh
+ok "what the next runner prints is" '[ "$code" -eq 1 ] && grep -qF "from the runner after it" <<<"$out"'
+was ""; now " FAIL  dist/lib/pad.test.js > pads
+Error: Cannot find module 'tape'"; N -- sh run.sh
+ok "also when nothing else fails" '[ "$code" -eq 0 ] && grep -q "^ignored: 1 " <<<"$out"'
+was "$old"; now " FAIL  src/c.test.ts > counts
+Error: boom"; echo "src/c.test.ts" >> .gitignore; mkdir -p src; echo 1 > src/c.test.ts; git add -f src/c.test.ts; N -- sh run.sh
+ok "a test in git still counts when the change puts it in .gitignore" '[ "$code" -eq 1 ] && grep -qF "src/c.test.ts > counts" <<<"$out"'
+git rm -qf --cached src/c.test.ts; rm -r src; git checkout -q .gitignore
 now "Segmentation fault"; N -- sh run.sh
 ok "a failure it cannot name counts as new: exit 3, with the output" '[ "$code" -eq 3 ] && grep -qF "Segmentation fault" <<<"$out"'
 
@@ -150,6 +181,13 @@ if command -v node >/dev/null; then
   printf 'require("node:test")("new one", () => { throw new Error("broken now") })\n' > t/new.test.js; N -- node --test
   ok "and the new one does" '[ "$code" -eq 1 ] && grep -q "new one" <<<"$out"'
 fi
+
+for f in plugins/core/commands/send-it.md plugins/core/skills/hunt/references/fixer.md; do
+  ok "${f##*/} runs the checks through it" 'grep -q "new-failures" "$repo/$f"'
+done
+for f in lang-ts lang-go; do
+  ok "the $f Stop hook runs its checks through it" 'grep -q "run_new" "$repo/plugins/$f/hooks/scripts/on-stop.sh"'
+done
 
 if [ "$fails" -gt 0 ]; then echo "new-failures: $fails of $checks checks failed"; exit 1; fi
 echo "new-failures: $checks checks passed"

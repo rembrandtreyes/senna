@@ -2418,14 +2418,22 @@ times as much. Reading its transcripts gave the causes, and core 0.37.0 (with ev
   the complexity limit (`/send-it` step 1 and the fixer).
 - **Patterns the finders missed,** now in their brief: a failed lookup answered as "not found", success reported for a
   write that matched no row, a short failure made permanent, a field shown to people it was not written for, limits
-  an outside service enforces, long words on a phone, and old callers of code whose behaviour changed.
+  an outside service enforces, long words on a phone, old callers of code whose behaviour changed, and an older copy of
+  the data that comes back after a failure (that last one from the five bugs in senna's own post-versions build).
 - **One layer of subagents.** The first version had a coordinator that started the others. Claude Code cloud sessions set
   `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, where a subagent has no Agent tool, so the session starts them all.
 - **Checked:** the script tests (`new-failures`, `tidy`, `prove`, `lang-ts-stop` and the rest), and the three steps live
   with Sonnet on a small app with planted bugs and a test that was failing already. `/hunt` found all of them, proved
   six of seven must-fixes and ran the app once, in 5 minutes for $1.47, and its session grew by 12,000 tokens. The fixes
   took 101 seconds and $0.36, touched only the change's own code, and left the old test and the shared helper as they
-  were. `/send-it` sent one reviewer, fixed what it asked for in one round, and stopped at the push, for $0.74.
+  were. `/send-it` first asked the owner about two small bugs in the new code ($0.74). Reworded, it fixes those itself in
+  the unattended modes: it did, sent one reviewer, went one more round for the tests, and stopped at the push, in 200
+  seconds for about $1.49.
+- **Tried on a real build of the round** whose starting point has 35 failing tests: the first `new-failures` called 58
+  things new that were not. Its test runner also ran tests inside `.next`, a folder the old code's copy doesn't have. Now
+  failures in files git ignores are listed apart and don't count, a stray error is compared by the file it came from, and
+  what a test prints while vitest runs is not read as a failure. It then named the 35 as old. One stray error that names
+  no file still counts as new there, and is gone without `.next`.
 - **Also here:** `guards.sh` failed now and then on a busy machine: it wrote to a hook that had already stopped, and
   `pipefail` reported the broken pipe as the hook's own exit code.
 - **Not checked:** whether it wins anything. The features of this round were read while fixing senna, so they cannot

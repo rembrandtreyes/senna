@@ -11,12 +11,13 @@
 # installed packages linked in, and the files git ignores, such as .env.local, linked too). A
 # failure is old when the same test fails there with the same first line of its message, numbers
 # aside, and as many times. So a test that failed before for one reason and now fails for another
-# is new. What the base run found is kept for the day in .harness/.base-runs/, so only the first
+# is new. A failure in a file git ignores (tests inside a build folder) belongs to neither: it is
+# listed, and does not count. What the base run found is kept for the day in .harness/.base-runs/, so only the first
 # failing run of a day pays for it.
 #
 # It can only compare what it can name: vitest, jest, node --test, TAP, Playwright, pytest, go test,
 # go build and vet, cargo, tsc and eslint.
-# Exit 0 = the command passed, or everything that failed was failing before (listed)
+# Exit 0 = the command passed, or what failed was failing before or is in ignored files (listed)
 #      1 = something new fails (listed first, then the end of the output)
 #      3 = it failed and there is nothing to compare with: count every failure as new (the end of
 #          the output, and why)
@@ -31,7 +32,7 @@ proj=""; dir=""; limit="${HARNESS_BASE_RUN_TIMEOUT:-420}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --) shift; break ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --project|--dir|--timeout) [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in --project) proj="$2" ;; --dir) dir="$2" ;; --timeout) limit="$2" ;; esac; shift 2 ;;
     *) die "unknown option $1 (the command goes after --)" ;;
@@ -82,8 +83,13 @@ failures() {
       function untimed(s) { sub(/[ \t]*\(?[0-9][0-9.]* ?m?s\)?[ \t]*$/, "", s); return s }
       function flush(msg,  i) { for (i = 1; i <= np; i++) print norm(p[i]) " :: " norm(msg); np = 0 }
       function add(id) { p[++np] = id }
+      function stray() { if (loose) { print norm("unhandled" (from == "" ? "" : " in " from)) " :: " norm(why); strays++ } loose = 0; why = ""; from = "" }
       { $0 = plain($0) }
       /^[ \t]*$/ { next }
+      # vitest: an error outside any test, with the file it came from some lines further down
+      /⎯ (Unhandled Rejection|Unhandled Error|Uncaught Exception|Test Run Error) ⎯/ { flush(""); stray(); loose = 1; next }
+      loose && why == "" { why = $0; next }
+      loose && /^This error originated in "/ { from = $0; sub(/^[^"]*"/, "", from); sub(/".*/, "", from); stray(); next }
       # go: the package line. The tests in it have lines of their own
       /^FAIL(\t| *$)/ { flush(""); if ($0 ~ /\t/) { sub(/\t[0-9.]+s$/, ""); print norm($0) " ::" } next }
       # vitest names the test on the line, several in a row when they share a message; jest the file
@@ -99,6 +105,10 @@ failures() {
       }
       /^ *--- FAIL: / { s = $0; sub(/^ *--- FAIL: /, "", s); add(untimed(s)); next }
       np { flush($0); next }
+      # vitest names every failure of its own on a FAIL line. The rest is what the tests print
+      /^ *RUN +v[0-9]/ { inside = 1 }
+      /^ *Test Files / { inside = 0 }
+      inside && /^ *(not ok|×|✕|✖) / { next }
       /^(FAILED|ERROR) [^ ]+(::| - )/ { print norm($0) " ::"; next }
       /^ *not ok [0-9]+/ { print norm(untimed($0)) " ::"; next }
       /^ *(×|✕|✖) / { if ($0 ~ / problems? \(| failing tests:/) next; print norm(untimed($0)) " ::"; next }
@@ -111,9 +121,9 @@ failures() {
       /^(\.\/)?[^ :][^:]*\.[cm]?[jt]sx?$/ { lintfile = $0; next }
       /^ *[0-9]+:[0-9]+ +([Ee]rror)[ :]/ { s = $0; sub(/^ *[0-9]+:[0-9]+ +/, "", s); print norm(lintfile " " s) " ::"; next }
       # what makes a run fail with every test green: an unhandled rejection, a coverage limit, a panic
-      /^ *Errors +[0-9]+ errors?/ { gsub(/ +/, " "); print $0 " ::"; next }
+      /^ *Errors +[0-9]+ errors?/ { stray(); if (strays < $2 + 0) { gsub(/ +/, " "); print $0 " ::" } next }
       /^(ERROR: Coverage|panic: )/ || /coverage threshold/ { print norm($0) " ::"; next }
-      END { flush("") }' | LC_ALL=C sort
+      END { flush(""); stray() }' | LC_ALL=C sort
 }
 show() { cut -c1-300 | sed -e 's/ ::$//' -e 's/ :: /: /' -e 's/^/  - /'; }
 tail_of() { echo "--- the end of the output"; tail -n "$2" "$1" | cut -c1-400; }
@@ -129,6 +139,27 @@ top="$(git -C "$proj" rev-parse --show-toplevel 2>/dev/null)" && top="$(cd "$top
 base="$(bash "$here/baselines.sh" --project "$proj" base 2>/dev/null)"
 [ -n "$base" ] || unknown "there is no earlier commit to compare with"
 case "$dir/" in "$top"/*) rel="${dir#"$top"}"; rel="${rel#/}" ;; *) unknown "$dir is outside the repository" ;; esac
+
+# Failures in files git ignores go in a list of their own. git names a folder here only when no file
+# in it is tracked, so a test that is in git can't get out of the count this way.
+git -C "$dir" ls-files --others --ignored --exclude-standard --directory 2>/dev/null | sed 's/[0-9][0-9]*/N/g' > "$tmp/out-of-git"
+: > "$tmp/ignored"
+LC_ALL=C awk -v ign="$tmp/ignored" '
+  FILENAME != ARGV[2] { if ($0 != "") skip[++n] = $0; next }
+  { id = $0; sub(/^unhandled in /, "", id)
+    for (i = 1; i <= n; i++) {
+      len = length(skip[i]); next_c = substr(id, len + 1, 1)
+      if (substr(id, 1, len) == skip[i] && (skip[i] ~ /\/$/ || next_c == " " || next_c == ":")) { print > ign; next }
+    }
+    print }' "$tmp/out-of-git" "$tmp/now" > "$tmp/ours"
+mv "$tmp/ours" "$tmp/now"
+say_ignored() {
+  [ -s "$tmp/ignored" ] || return 0
+  echo "ignored: $(wc -l < "$tmp/ignored" | tr -d ' ') in files git ignores, such as a build folder. They are not part of the change, and an error above that names no file may come from them:"
+  head -n 3 "$tmp/ignored" | show
+  n="$(($(wc -l < "$tmp/ignored") - 3))"; [ "$n" -le 0 ] || echo "  - and $n more"
+}
+if [ ! -s "$tmp/now" ]; then say_ignored; exit 0; fi
 
 # The run on the old code, once a day for each command. A folder git tracks came with the
 # repository, and could call a new failure old.
@@ -174,6 +205,7 @@ if [ -s "$tmp/old" ]; then
   head -n 10 "$tmp/old" | show
   n="$(($(wc -l < "$tmp/old") - 10))"; [ "$n" -le 0 ] || echo "  - and $n more, in $runs/$key"
 fi
+say_ignored
 [ -s "$tmp/new" ] || exit 0
 tail_of "$tmp/now.log" 40
 exit 1
