@@ -54,9 +54,46 @@ what is measured and what counts as a win. The features and the hidden checks st
 | Apply the rule | `evals/build/score.sh` | none |
 
 `evals/build/arms/<kit>.txt` is everything a contestant is told. A new kit is one such file plus its
-setup in `kits.sh`. The first round started on 2026-12-27, without a spending cap. No result yet.
+setup in `kits.sh`.
 
-One trial build has (2026-12-27): senna, on the download feature. It tested the runner and doesn't
+**First round (2026-12-27 to 12-31): senna did not win.** Five features of one app, one build each, no spending cap.
+senna 0.36.0 built four of them. The fifth, an email series, was built by 0.37.0 and 0.38.0 instead, which were
+changed after reading the first four, so no single senna has all five.
+
+| Five features | Proven bugs | With leads | Hidden checks | Weak tests | Duplicated blocks | Unused | Too complex | Builds |
+|---|---|---|---|---|---|---|---|---|
+| pstack | **24** | 45 to 46 | 62 of 64 | 30 | 16 | 2 | 1 | $34.74 |
+| plain Claude Code | 28 | 45 | 62 of 64 | 36 | 21 | 2 | 1 | $22.11 |
+| Matt Pocock's skills | 29 | 44 to 45 | 62 of 64 | 44 | 16 | 4 | 3 | $38.55 |
+| gstack | 44 | 61 | 60 of 64 | 41 | 14 | 1 | 1 | $76.63 |
+| senna 0.36.0, four features only | 23 | 29 | 51 of 51 | 26 | 20 | 2 | 3 | $210.67 |
+| the same four, for comparison: pstack | 21 | 36 to 37 | 51 of 51 | 27 | 10 | 1 | 1 | $30.00 |
+
+A **lead** is a bug proven on one build that another build has too, though its own review missed it. Leads come from
+reading the code afterwards, not from a blind count, so they don't decide anything (RULE.md, point 6).
+
+| The email series, all six graded blind together | Proven bugs | With leads | Hidden checks | Weak tests | Duplicated blocks | Build |
+|---|---|---|---|---|---|---|
+| senna 0.38.0 | 3 | 5 | **13 of 13** | 2 | 5 | $34.36, 180 min |
+| plain Claude Code | 3 | 7 | 11 of 13 | 2 | 8 | $4.21, 25 min |
+| pstack | 3 | 9 | 11 of 13 | 3 | 6 | $4.74, 30 min |
+| senna 0.37.0 | 4 | 5 | 9 of 13 | 2 | 4 | $32.31, 180 min |
+| Matt Pocock's skills | 4 | 9 | 11 of 13 | 2 | 4 | $6.82, 77 min |
+| gstack | 5 | 9 | 11 of 13 | 5 | 5 | $8.81, 40 min |
+
+- **It loses on repeated code whichever way the bugs are counted.** On proven bugs alone pstack is ahead. With leads
+  senna has the fewest on the four it built, but it also has the most duplicated blocks, and the rule wants both.
+- **It costs 3 to 12 times as much.** Of 0.38.0's $34, $5 wrote the feature and $29 looked for problems and fixed them.
+  Both new versions ran into the three-hour limit in their last review.
+- **0.37.0 overrode an approved story.** Its hunt called a one-click unsubscribe link a bug and put a button behind
+  it. That failed three stories. No other senna build failed one.
+- **0.38.0 did better on this one feature:** the only build to pass every hidden check, and level with the best on bugs.
+  One feature and one build can't show that it is better in general. It also added a way to rejoin the list that
+  nobody asked for.
+- **What the costs leave out:** `run.sh` misses what a step cut off by the time limit has used. The builds above have
+  it added from the session's own records. The reviews cost $113.83 more, and the whole round $563.
+
+Before the round there was one trial build (2026-12-27): senna, on the download feature. It tested the runner and doesn't
 count towards the round, because its first step ran with the account's plugins loaded.
 
 | Measured | Result |

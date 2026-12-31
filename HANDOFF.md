@@ -2438,3 +2438,30 @@ times as much. Reading its transcripts gave the causes, and core 0.37.0 (with ev
   `pipefail` reported the broken pipe as the hook's own exit code.
 - **Not checked:** whether it wins anything. The features of this round were read while fixing senna, so they cannot
   prove it; that takes new ones. `new-failures` in a monorepo, and Rust, where the Stop hook is as it was.
+
+## The first head-to-head round: not won (2026-12-31)
+Numbers in evals/README.md, "Head-to-head". Over five features pstack left the fewest proven bugs (24; plain Claude
+Code 28, Matt Pocock's skills 29, gstack 44). senna 0.36.0 left 23 on four, where pstack left 21.
+- **No senna has all five.** The owner had 0.37.0 and then 0.38.0 build the last feature, so it is the only one either
+  was tested on, and the only one not read while they were changed.
+- **0.38.0 is on `claude/senna-contract-first`,** not merged: contract before code, smaller builds, a rewrite when one
+  part keeps breaking, one fresh final reviewer. It passed 13 of 13 hidden checks and left 3 proven bugs, level with
+  plain Claude Code and pstack. 0.37.0, on this branch, passed 9 of 13 and left 4.
+- **Next for senna, in this order:**
+  1. An approved story is the owner's decision. A finding that asks for something else is reported, never built (0.37.0
+     put a button behind a link that had to work at once, and changed its own tests of three stories to match).
+  2. Fixing a finding must not add a feature. While fixing, 0.37.0's change grew from 1,551 to 2,701
+     lines and 0.38.0's from 1,248 to 2,825, with a way to rejoin a list: a route, an email and two migrations.
+  3. Finish inside three hours, and for less. $5 of $34 wrote the feature.
+  4. Repeated code: the most of all contestants over the round.
+- **The next round needs new features.** These five have now been read.
+- **Next for the runner:** `run.sh` leaves out the cost of a step that the time limit cut off (0.36.0's scheduling build
+  cost about $70, not $47; the email series $32.31 and $34.36, not $32.26 and $25.16). `grade.sh` should keep why a
+  hidden check failed, and stop test workers that outlive their folder: one ran for seven hours beside the builds.
+  The count of weak tests sees vitest only.
+- **Two hidden checks were wrong and were corrected** (a story allowed what the check refused), run again on all five
+  builds, and tried on an app that has to fail them. A trial app on port 3000 once broke a grading run: nothing else
+  may use that port meanwhile.
+- **gstack dropped `/qa` while the round ran.** All five of its builds follow its newer docs (`arms/gstack.txt`).
+- **Machine:** 16 GB is too little for three copies of the app at once. Something empties `/tmp` between review
+  sessions, so work that has to last belongs elsewhere.
