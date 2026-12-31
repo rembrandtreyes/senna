@@ -161,7 +161,7 @@ model {
   harness.plan.spec -> harness.plan.designer 'dispatches 2-3 in parallel'
   harness.plan.spec -> harness.plan.prdCritic 'gates an imported PRD on'
   harness.plan.spec -> harness.plan.specCritic 'gates on (up to 3 rounds)'
-  harness.plan.spec -> harness.ops.apiContracts 'uses for the API section' { style { line dashed } }
+  harness.plan.spec -> harness.core.apiContracts 'uses for the API section and the failure tables' { style { line dashed } }
   harness.plan.spec -> harness.core.poc 'suggests it when reading cannot settle the design' { style { line dashed } }
   harness.plan.spec -> project.specs 'writes spec.md, adr/, model/, and prd.md when it imports one'
   harness.plan.spec -> harness.plan.model 'runs flows (Mermaid into spec.md)'

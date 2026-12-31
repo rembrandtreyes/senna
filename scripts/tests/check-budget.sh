@@ -44,6 +44,16 @@ ok "over: a folded description is joined and counted" 'printf "%s" "$out" | grep
 ok "over: SessionStart one byte over is named" 'printf "%s" "$out" | grep -F "start.sh prints 9501 bytes" >/dev/null'
 ok "over: a typed-only command without the key is named" 'printf "%s" "$out" | grep -F "plugins/x/commands/orch.md is orchestration" >/dev/null'
 
+# Where the checkout is must not decide it: the same tree in a folder with a longer name measures the
+# same, with the plugin's own folder counted at a fixed length (CI's path is longer than most).
+for d in "$tmp/s" "$tmp/a-much-longer-folder-name-than-the-other-one"; do
+  tree "$d" 100 20 600 1 yes
+  # shellcheck disable=SC2016  # the variable belongs to the hook
+  printf '#!/usr/bin/env bash\nfor i in 1 2 3; do echo "$CLAUDE_PLUGIN_ROOT/scripts and more"; done\n' > "$d/plugins/x/hooks/scripts/start.sh"
+done
+out="$(for d in "$tmp/s" "$tmp/a-much-longer-folder-name-than-the-other-one"; do bash "$cb" "$d" -v 2>&1 | sed -n 's/^start \([0-9]*\) .*/\1/p'; done | tr '\n' ' ')"
+ok "a longer path to the checkout measures the same: 3 lines of 70 + 18 characters" '[ "$out" = "264 264 " ]'
+
 # Descriptions in the other shapes YAML allows are read whole: a plain value continued on
 # indented lines, and a folded block with a blank line in it.
 mkdir -p "$tmp/shapes/plugins/y/agents"
@@ -57,8 +67,10 @@ printf 'x/commands/gone\n' >> "$tmp/at/scripts/typed-only-commands.txt"
 out="$(bash "$cb" "$tmp/at" 2>&1)"; code=$?
 ok "a typed-only entry with no file fails" '[ "$code" -eq 1 ] && printf "%s" "$out" | grep -F "plugins/x/commands/gone.md does not exist" >/dev/null'
 
-out="$(bash "$cb" "$here" 2>&1)"; code=$?
+out="$(bash "$cb" "$here" -v 2>&1)"; code=$?
 ok "the real tree is within budget" '[ "$code" -eq 0 ]'
+out="$(printf '%s\n' "$out" | sed -n 's|^start \([0-9]*\) plugins/core/.*|\1|p')"
+ok "with 100 bytes to spare at core's session start, for what a machine adds of its own" '[ -n "$out" ] && [ "$out" -le 9400 ]'
 
 if [ "$fails" -gt 0 ]; then echo "check-budget: $fails of $checks check(s) failed"; exit 1; fi
 echo "check-budget: $checks checks passed"

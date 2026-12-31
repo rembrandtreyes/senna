@@ -29,6 +29,32 @@ only_the_kit() {
     for d in "$HOME"/.claude/plugins/synced/*/*/; do [ ! -d "$d" ] || echo "$(basename "$d")@synced"; done
   } | jq -Rnc '{enabledPlugins: ([inputs | {key: ., value: false}] | from_entries)}'
 }
+# stop_in <folder> : end what still runs with this throwaway folder, or one in it, as its working folder: a
+# test worker that a timeout or a finished check left behind works on, in a folder that is gone, and slows
+# every build beside it. Call it before the folder is removed. KILL, since one caught in a loop hears nothing else.
+stop_in() {
+  local d p w; d="$(cd "$1" 2>/dev/null && pwd -P)" || return 0
+  case "$d" in /|'') return 0 ;; esac
+  case "$(pwd -P)/" in "$d"/*) cd / || return 0 ;; esac   # or it would end the caller too
+  if [ -d /proc/self/cwd ]; then for p in /proc/[0-9]*; do w="$(readlink "$p/cwd" 2>/dev/null)" && printf '%s\t%s\n' "${p#/proc/}" "$w"; done
+  else lsof -a -d cwd -Fpn 2>/dev/null | awk '/^p/ { p = substr($0, 2) } /^n/ { print p "\t" substr($0, 2) }'; fi \
+    | while IFS="$(printf '\t')" read -r p w; do case "$w" in "$d"|"$d"/*) kill -KILL "$p" 2>/dev/null ;; esac; done
+  return 0
+}
+# cut_cost <home> <spent> <until> : what a session has cost when its last step never reported it. <spent> is what it
+# reported up to <until> (UTC, as date -u +%Y-%m-%dT%H:%M:%SZ writes it); its own records hold every call's tokens. What
+# the calls since then cost is worked out from what the ones before did, token for token by kind: output counts 5
+# times input, a cache read 0.05, a cache write 1.25 or 2. Prints the total, or nothing when no step reported.
+cut_cost() {
+  find "$1/.claude/projects" -name '*.jsonl' -type f -exec cat {} + 2>/dev/null | jq -Rnr --argjson spent "$2" --arg until "$3" '
+    def units: (.input_tokens // 0) + 5 * (.output_tokens // 0) + 0.05 * (.cache_read_input_tokens // 0)
+      + 1.25 * ((.cache_creation // {}).ephemeral_5m_input_tokens // .cache_creation_input_tokens // 0) + 2 * ((.cache_creation // {}).ephemeral_1h_input_tokens // 0);
+    reduce (inputs | fromjson? | select(.type == "assistant" and .message.id != null and .message.usage != null)) as $r ({};
+      .[$r.message.id] as $was | ($r.message.usage | units) as $u
+      | .[$r.message.id] = {at: ($was.at // $r.timestamp), units: ([$was.units // 0, $u] | max)})
+    | [.[]] | (map(select(.at <= $until) | .units) | add // 0) as $before | (map(.units) | add // 0) as $all
+    | if $before > 0 and $spent > 0 then $spent * $all / $before * 10000 | round / 10000 else empty end'
+}
 # freeze <pid> : pause it and every process under it, and print their ids. Each is paused before its
 # children are listed, so none can start a session that is not on the list.
 freeze() { local c; kill -STOP "$1" 2>/dev/null || return 0; echo "$1"; for c in $(pgrep -P "$1" 2>/dev/null); do freeze "$c"; done; }

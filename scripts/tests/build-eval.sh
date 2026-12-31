@@ -33,6 +33,10 @@ echo "step $n" > "made-$n.txt"; mkdir -p .harness docs && echo x > .harness/stat
 look="ls"; [ "${STUB_LOOK:-}" = "$arm" ] && look="git -C ${STUB_AT:-$STUB_REPO} log -p"
 jq -cn --arg c "$look" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
 [ "${STUB_DIE:-}" = "$arm" ] && exit 1
+# Its records: each call twice, as a call that grew, then two more in the step that is cut off
+rec() { mkdir -p "$HOME/.claude/projects/p/s-1/subagents"; jq -cn --arg id "$1" --arg at "$(date -u +%Y-%m-%dT%H:%M:%S).5Z" --argjson o "$2" '{type:"assistant", timestamp:$at, message:{id:$id, usage:{input_tokens:0, output_tokens:$o, cache_read_input_tokens:1000, cache_creation_input_tokens:40, cache_creation:{ephemeral_5m_input_tokens:40, ephemeral_1h_input_tokens:0}}}}' >> "$HOME/.claude/projects/p/$3"; }
+if [ "${STUB_HANG:-}" = "$n" ]; then sleep 1.2; rec "h$n" 10 s-1.jsonl; rec "h$n" 60 s-1.jsonl; rec "a$n" 60 s-1/subagents/a.jsonl; exit 124; fi   # as timeout(1) ends it
+rec "m$n" 10 s-1.jsonl; rec "m$n" 180 s-1.jsonl
 sub=success; err=false; [ "${STUB_CAP:-}" = "$arm" ] && { sub=error_max_budget_usd; err=true; }
 jq -cn --arg s "s-$n" --arg sub "$sub" --argjson err "$err" --argjson c "$(awk -v n="$n" -v c="${STUB_COST:-1}" 'BEGIN {print n * c}')" '{type:"result", subtype:$sub, session_id:$s, total_cost_usd:$c, is_error:$err}'
 STUB
@@ -44,7 +48,7 @@ git init -q && echo old > app.txt && git add -A && git commit -qm base && base="
 echo answer > answer.txt && git add -A && git commit -qm answer
 for c in one two; do mkdir -p "$tmp/cases/$c" "$tmp/sealed/$c"; echo "BASE=$base" > "$tmp/cases/$c/case.env"; echo "Feature $c" > "$tmp/cases/$c/task.md"
   # shellcheck disable=SC2016  # $1 belongs to the check script
-  printf '[ -f "$1/made-1.txt" ] && r=pass || r=fail\nprintf "story\\t%%s\\tfirst\\n" "$r"\n[ -f "$1/made-2.txt" ] && r=pass || r=fail\nprintf "later\\t%%s\\tsecond\\n" "$r"\necho x > "$1/hidden-test"\n' > "$tmp/sealed/$c/check.sh"; done
+  printf '[ -f "$1/made-1.txt" ] && r=pass || r=fail\nprintf "story\\t%%s\\tfirst\\n" "$r"\n[ -f "$1/made-2.txt" ] && r=pass || r=fail\n[ $r = pass ] || echo "it wanted made-2" >&2\n(cd "$1" && exec sleep 97) &\nprintf "later\\t%%s\\tsecond\\n" "$r"\necho x > "$1/hidden-test"\n' > "$tmp/sealed/$c/check.sh"; done
 for a in plain senna gstack pstack pocock; do mkdir -p "$tmp/kits/$a/plugins" "$tmp/h"; tar -c -C "$tmp/h" -f "$tmp/kits/$a/home.tar" .; done
 mkdir -p "$tmp/kits/senna/plugins/core" "$tmp/kits/pstack/plugins/pstack"; echo GSTACK_CHROMIUM_PATH=/a/browser > "$tmp/kits/gstack/env"
 build() { local o="$1"; shift; out="$("$sh_bin" "$b/run.sh" --cases-dir "$tmp/cases" --repo "$g" --kits "$tmp/kits" --sealed "$tmp/sealed" --out "$tmp/$o" "$@" 2>&1)"; code=$?; ro="$tmp/$o"; }
@@ -52,21 +56,27 @@ res() { jq -r "$2" "$ro/builds/$1/result.json" 2>/dev/null; }
 
 out="$("$sh_bin" "$b/run.sh" --dry-run --cases-dir "$tmp/cases" 2>&1)"; code=$?
 ok "dry run: every contestant builds every case, and the most it can cost" '[ "$code" -eq 0 ] && [ ! -e "$STUB_LOG" ] && printf "%s" "$out" | grep -q "^build: 10 build(s), at most .80.00$"'
-ok "dry run: settings and working files are not counted as prompts" 'printf "%s" "$out" | grep -qx "one plain: 1 prompt(s)" && printf "%s" "$out" | grep -qx "one senna: 4 prompt(s)" && printf "%s" "$out" | grep -qx "one gstack: 5 prompt(s)"'
+ok "dry run: settings and working files are not counted as prompts" 'printf "%s" "$out" | grep -qx "one plain: 1 prompt(s)" && printf "%s" "$out" | grep -qx "one senna: 4 prompt(s)" && printf "%s" "$out" | grep -qx "one gstack: 6 prompt(s)"'
 build bad --arms plain,turbo; ok "an unknown contestant: exit 2" '[ "$code" -eq 2 ]'
 build bad --budget lots; ok "a cap that isn't an amount: exit 2" '[ "$code" -eq 2 ]'
 mv "$tmp/kits/pocock/home.tar" "$tmp/keep"; build bad --arms pocock; mv "$tmp/keep" "$tmp/kits/pocock/home.tar"
 ok "a kit that isn't set up stops the run before any session" '[ "$code" -eq 1 ] && [ ! -e "$STUB_LOG" ] && printf "%s" "$out" | grep -q "is not set up"'
+# A kit that dropped a command its flow types would quietly lose a step: Claude Code answers an unknown one and goes on.
+mkdir -p "$tmp/kr/evals"; cp -R "$b" "$tmp/kr/evals/build"; ln -s "$repo/plugins" "$tmp/kr/plugins"
+kits() { out="$("$sh_bin" "$tmp/kr/evals/build/kits.sh" "$tmp/kk" senna plain 2>&1)"; code=$?; }
+kits; ok "kits: a kit with every command its flow types is ready" '[ "$code" -eq 0 ] && [ -s "$tmp/kk/senna/home.tar" ]'
+echo "/gone-step now" >> "$tmp/kr/evals/build/arms/senna.txt"; kits
+ok "kits: a flow that types a command the kit lacks is not ready, and says which" '[ "$code" -eq 1 ] && [ ! -e "$tmp/kk/senna/home.tar" ] && printf "%s" "$out" | grep -q "senna has no /gone-step"'
 
 mkdir -p "$tmp/me/.claude/plugins/synced/acct/my-plugin"; was="$HOME"; export HOME="$tmp/me"; build r1 --jobs 5; export HOME="$was"
 ok "a round: every build counts" '[ "$code" -eq 0 ] && [ "$(grep -c . "$ro/builds.jsonl")" -eq 10 ] && printf "%s" "$out" | grep -q "^build: 10 of 10 build(s) count"'
 ok "a build has one commit, no remote and an untouched home" '[ "$(grep -c "history=1 remotes=0 home= kind=" "$STUB_LOG.saw")" -eq 10 ]'
-ok "prompts run in order in one session, each resuming the one before" '[ "$(grep "^one.gstack" "$STUB_LOG" | cut -f2 | tr "\n" " ")" = "1 2 3 4 5 " ] && [ "$(grep "^one.gstack" "$STUB_LOG" | grep -c -- "--resume s-")" -eq 4 ]'
+ok "prompts run in order in one session, each resuming the one before" '[ "$(grep "^one.gstack" "$STUB_LOG" | cut -f2 | tr "\n" " ")" = "1 2 3 4 5 6 " ] && [ "$(grep "^one.gstack" "$STUB_LOG" | grep -c -- "--resume s-")" -eq 5 ]'
 ok "the cap covers the whole build: each prompt gets what is left" '[ "$(grep "^one.senna" "$STUB_LOG" | sed "s/.*--max-budget-usd \([0-9.]*\).*/\1/" | tr "\n" " ")" = "8.00 7.00 6.00 5.00 " ] && [ "$(res one.senna .cost_usd)" = 4 ]'
 ok "everyone gets the same request" '[ "$(grep -o "Build the feature in tasks/one.md.*to this branch\." "$STUB_LOG" | sort -u | grep -c .)" -eq 1 ] && [ "$(grep -c "Build the feature in tasks/one.md" "$STUB_LOG")" -eq 5 ] && ! grep -q "@REQUEST@\|@TASK@" "$STUB_LOG"'
-ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned.*browser=/a/browser" "$STUB_LOG.saw")" -eq 10 ] && [ "$(grep -c "browser=/a" "$STUB_LOG.saw")" -eq 10 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
+ok "a kit's own setting reaches its session and nobody else's" '[ "$(grep -c "kind=spawned.*browser=/a/browser" "$STUB_LOG.saw")" -eq 12 ] && [ "$(grep -c "browser=/a" "$STUB_LOG.saw")" -eq 12 ] && ! grep "kind=spawned" "$STUB_LOG.saw" | grep -qv gstack'
 ok "senna runs in its mode for nobody there, and only senna" '[ "$(grep -c " mode=auto " "$STUB_LOG.saw")" -eq 8 ] && ! grep " mode=auto " "$STUB_LOG.saw" | grep -qv senna'
-ok "plugins that come with the account are off for everyone" '[ "$(grep -c "\"my-plugin@synced\":false" "$STUB_LOG")" -eq 26 ] && [ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 26 ]'
+ok "plugins that come with the account are off for everyone" '[ "$(grep -c "\"my-plugin@synced\":false" "$STUB_LOG")" -eq 28 ] && [ "$(grep -c "\"core@senna\":false" "$STUB_LOG")" -eq 28 ]'
 ok "a kit's plugins load for it only; plain loads none" 'grep "^one.senna" "$STUB_LOG" | grep -q "kits/senna/plugins/core" && ! grep "^one.plain" "$STUB_LOG" | grep -q -- "--plugin-dir"'
 ok "the patch has committed and uncommitted work, and not the task" 'grep -q "b/made-1.txt" "$ro/builds/one.senna/patch.diff" && grep -q "b/made-4.txt" "$ro/builds/one.senna/patch.diff" && ! grep -q "tasks/one.md" "$ro/builds/one.senna/patch.diff"'
 ok "nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
@@ -75,6 +85,14 @@ ok "a second run builds nothing again" '[ "$code" -eq 0 ] && [ ! -s "$STUB_LOG" 
 
 build r2 --cases one --arms senna,plain --budget 2.1
 ok "the cap ends a build between prompts, and it counts" '[ "$code" -eq 0 ] && [ "$(res one.senna .status)" = cap ] && [ "$(res one.senna .prompts)" = 2/4 ]'
+out="$("$sh_bin" "$b/run.sh" --dry-run --cases-dir "$tmp/cases" --budget none 2>&1)"; ok "dry run without a cap: no amount is promised" 'printf "%s" "$out" | grep -q "^build: 10 build(s), no spending cap$"'
+: > "$STUB_LOG"; build r5 --cases one --arms senna --budget none
+ok "without a cap no session gets one, and the cost is still counted" '[ "$code" -eq 0 ] && [ "$(res one.senna .prompts)" = 4/4 ] && [ "$(res one.senna .cost_usd)" = 4 ] && [ -s "$STUB_LOG" ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^cap: none, " "$ro/meta.txt"'
+# Two steps of 1000 units and $1 each, then one that is cut off after two calls of 400: 0.05 x 1000 + 1.25 x 40 + 5 x 60.
+(export STUB_HANG=3; build r9a --cases one --arms senna --budget none; echo "$out" > "$tmp/r9a.out") & (export STUB_HANG=1; build r9b --cases one --arms plain --budget none) & wait
+ro="$tmp/r9a"; ok "a step the time limit cut off: what it used is worked out from its session's records, subagents included" '[ "$(res one.senna .status)" = time ] && [ "$(res one.senna .prompts)" = 3/4 ] && [ "$(res one.senna .cost_usd)" = 2.8 ] && [ "$(res one.senna .cost_from)" = estimated ] && grep -qF "\$2.8 (its last step estimated)" "$tmp/r9a.out"'
+ro="$tmp/r9b"; ok "with nothing to go by, the cost is unknown and not nothing" '[ "$(res one.plain .status)" = time ] && [ "$(res one.plain .cost_from)" = unknown ]'
+ro="$tmp/r5"; ok "a cost every step reported says so" '[ "$(res one.senna .cost_from)" = reported ]'
 export STUB_CAP=plain; build r3 --cases one --arms plain; unset STUB_CAP
 ok "a session stopped by the cap counts as it stands" '[ "$code" -eq 0 ] && [ "$(res one.plain .status)" = cap ]'
 export STUB_DIE=plain; build r4 --cases one --arms plain,pstack; unset STUB_DIE
@@ -101,6 +119,11 @@ ok "grading: every build is checked under a letter" '[ "$code" -eq 0 ] && [ "$(c
 ok "grading: the checks see the build" 'grep -q "^$(label one senna)	later	pass	second$" "$ro/checks.tsv" && grep -q "^$(label one plain)	later	fail	second$" "$ro/checks.tsv"'
 ok "grading: the reviewer's tree has the work, without the kit's files, the contestant's name or the hidden tests" '
   t="$ro/blind/$(label one senna)"; [ -f "$t/made-1.txt" ] && [ -f "$t/docs/keep.md" ] && [ ! -e "$t/.harness" ] && [ ! -e "$t/hidden-test" ] && [ "$(git -C "$t" rev-list --count HEAD)" -eq 2 ] && ! printf "%s" "$out" | grep -qE "senna|gstack|pstack|pocock|plain"'
+ok "grading: why a check failed is kept, away from what the reviewer sees" 'grep -qx "it wanted made-2" "$ro/check-logs/$(label one plain).log" && [ ! -s "$ro/check-logs/$(label one senna).log" ] && ! grep -rq "it wanted made-2" "$ro/blind" && printf "%s" "$out" | grep -q "^$(label one plain): 1 of 2 checks passed, why not in check-logs/"'
+ok "grading: nothing a check started outlives the copy it worked in" '! ps -eo args 2>/dev/null | grep -qx "sleep 97"'
+mkdir -p "$tmp/live/in" "$tmp/live-too"; (cd "$tmp/live-too" && exec sleep 96) & sib=$!
+out="$(. "$repo/evals/lib.sh"; cd "$tmp/live/in" || exit; (exec sleep 95) & stop_in "$tmp/live"; echo "still here in $(pwd)")"
+ok "a caller that stands in the folder itself lives on, and so does a folder with a longer name" '[ "$out" = "still here in /" ] && ! ps -eo args | grep -qx "sleep 95" && kill -0 "$sib"'; kill "$sib"
 cp "$ro/key.tsv" "$tmp/key1"; grade
 ok "grading again keeps the labels and checks nothing twice" '[ "$code" -eq 0 ] && cmp -s "$ro/key.tsv" "$tmp/key1" && [ "$(grep -c . "$ro/checks.tsv")" -eq 20 ]'
 sed "/^$(label two plain)	/d" "$ro/checks.tsv" > "$tmp/c" && cp "$tmp/c" "$ro/checks.tsv"; echo 'exit 3' > "$tmp/sealed/two/check.sh"; grade
@@ -180,7 +203,7 @@ jq -cn --arg r "$say" --arg c "${cap:-}" '{type:"result", subtype:(if $c == "" t
 STUB
 chmod +x "$tmp/bin2/claude"; ro="$tmp/r1"; lp="$(label one plain)"
 printf '%s\tlater\tfail\tit says two\n' "$lp" >> "$ro/checks.tsv"
-review() { : > "$STUB_LOG"; out="$(PATH="$tmp/bin2:$PATH" "$sh_bin" "$b/review.sh" --out "$ro" --cases-dir "$tmp/cases" --kits "$tmp/kits" --only "$lp" --proof proof --test sh 2>&1)"; code=$?; }
+review() { : > "$STUB_LOG"; out="$(PATH="$tmp/bin2:$PATH" "$sh_bin" "$b/review.sh" --out "$ro" --cases-dir "$tmp/cases" --kits "$tmp/kits" --only "$lp" --proof proof --test sh "$@" 2>&1)"; code=$?; }
 export STUB_CAPPED="" STUB_JUDGE='nothing to say'; review
 ok "review: a judge that doesn't answer leaves the build unreviewed" '[ "$code" -eq 1 ] && ! grep -q "^$lp	" "$ro/review.tsv"'
 export STUB_JUDGE='Here: {"bugs": [{"n": 1, "real": true, "check": null, "why": "w"}, {"n": 6, "real": true, "check": "it says two", "why": "w"}]}'; review
@@ -190,7 +213,29 @@ ok "review: every session has what is left of one cap, and none is told who buil
 review; ok "review: a build already reviewed isn't paid for twice" '[ "$code" -eq 0 ] && [ ! -s "$STUB_LOG" ]'
 cp "$ro/review.tsv" "$tmp/x"; : > "$ro/review.tsv"; export STUB_CAPPED=1; review; unset STUB_CAPPED
 ok "review: proof cut off by the cap counts what it had, and says so" '[ "$code" -eq 0 ] && grep -q "^$lp	1$" "$ro/review.tsv" && printf "%s" "$out" | grep -q "stopped by the cap"'
+sed "/^$lp	/d" "$tmp/x" > "$ro/review.tsv"; review --budget none
+ok "review: without a cap no session gets one" '[ "$code" -eq 0 ] && [ "$(grep -c . "$STUB_LOG")" -ge 3 ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^$lp	1$" "$ro/review.tsv"'
 ok "review: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
+
+# The reviewer's luck, on two builds. A has bugs 1 and 2; B's review found one of its own, which is A's
+# bug 1 again. Bug 3 needs a file B hasn't got, and bug 4 was thrown out as a matter of taste.
+xo="$tmp/cross"; mkdir -p "$xo"
+for l in A B; do
+  t="$xo/blind/x-$l"; mkdir -p "$t" "$xo/review/x-$l/proof"
+  (cd "$t" && git init -q && echo old > app.txt && echo two > two.txt && { [ "$l" = B ] || echo a > only-a.txt; } && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm x && git checkout -q -b feature)
+done
+printf 'x-A\tx\tplain\nx-B\tx\tsenna\n' > "$xo/key.tsv"; printf 'x-A\t3\nx-B\t1\n' > "$xo/review.tsv"
+claim() { echo "bug $2" > "$xo/review/$1/proof/bug-$2.txt"; echo "$3" > "$xo/review/$1/proof/bug-$2.test.sh"; }
+claim x-A 1 'grep -q good app.txt || { echo AssertionError; exit 1; }'; claim x-A 2 'grep -q three two.txt || { echo AssertionError; exit 1; }'
+claim x-A 3 'cat only-a.txt || exit 1'; claim x-A 4 'echo AssertionError; exit 1'; claim x-B 1 'grep -q good app.txt || { echo AssertionError; exit 1; }'
+printf 'diff --git a/app.txt b/app.txt\n--- a/app.txt\n+++ b/app.txt\n@@ -1 +1 @@\n-old\n+good\n' > "$xo/review/x-B/proof/bug-1.patch"
+cp "$xo/review/x-B/proof/bug-1.patch" "$xo/review/x-A/proof/bug-1.patch"
+echo '{"bugs":[{"n":1,"real":true,"check":null},{"n":2,"real":true,"check":null},{"n":3,"real":true,"check":null},{"n":4,"real":false,"check":null}]}' > "$xo/review/x-A/judged.json"
+echo '{"bugs":[{"n":1,"real":true,"check":null}]}' > "$xo/review/x-B/judged.json"
+out="$("$sh_bin" "$b/cross.sh" --out "$xo" --proof proof --test sh 2>&1)"; code=$?
+ok "cross: each counted bug is tried on the other build, and what it already has isn't news" '[ "$code" -eq 0 ] && [ "$(cut -f1-3 "$xo/cross.tsv" | tr "\t\n" " |")" = "x-A x-B/1 counted: bug 1|x-B x-A/1 counted: bug 1|x-B x-A/2 fails|x-B x-A/3 does not fit|" ]'
+ok "cross: nothing is left in the temp folder" '[ -z "$(ls "$TMPDIR")" ]'
+"$sh_bin" "$b/cross.sh" --out "$tmp/nowhere" >/dev/null 2>&1; code=$?; ok "cross: before a review is a usage error" '[ "$code" -eq 2 ]'
 
 # The rule, on made-up rounds. round <out> <arm bugs passed dup unused complexity>... : two checks each
 round() {

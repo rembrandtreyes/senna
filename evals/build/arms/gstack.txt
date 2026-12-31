@@ -1,11 +1,13 @@
-# gstack, as its README's loop has it from an approved request: /autoplan, build, /review, /qa,
-# /gstack-ship. /office-hours is left out: it is for finding out what to build. "spawned" is its
-# own setting for a run with nobody at the keyboard (docs/OPENCLAW.md): it takes the recommended
-# answer to each question.
+# gstack, as its README's loop has it from an approved request: /autoplan, build, /review, "your agent
+# tests the app and fixes what breaks", /gstack-ship. That step was /qa until gstack removed it after
+# 1.114.1.0; the two prompts for it are what docs/cut-skills.md says to type instead. /office-hours is
+# left out: it is for finding out what to build. "spawned" is its own setting for a run with nobody at
+# the keyboard (docs/OPENCLAW.md): it takes the recommended answer to each question.
 trace .gstack
 env GSTACK_SESSION_KIND=spawned
 /autoplan @TASK@
 The plan is approved. @REQUEST@
 /review
-/qa
+Test the app at http://localhost:3000 like a user would. Report what you saw happen; don't fix anything yet.
+Fix what you found, with a failing test first.
 /gstack-ship

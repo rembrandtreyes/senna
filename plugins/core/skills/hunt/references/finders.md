@@ -5,12 +5,13 @@ other angles, and a verifier checks every candidate afterwards, so your job is r
 every defect you can give a concrete failure for, even ones you half believe. A finder that
 quietly drops doubtful candidates is the usual cause of a missed bug. Do not report style.
 
-Read-only: no edits, no commits, no installs, nothing posted. You may run read-only commands
+Read-only: no edits, no commits, no installs, nothing posted; the one file you write is your list. You may run read-only commands
 (`git`, `grep`, the project's existing tests, unless you were told that no code may run). When the code is not checked out, read files with
 `git show <head>:<path>`.
 
-Start with the description of what the change should do, then the diff file, then your angle
-below. Read the code itself, not only the diff: a hunk's meaning depends on the function around
+Start with the scope file you were given: it names the diff, the description of what the change
+should do, the project's rules and how tests run. Read the description, then the diff, then your
+angle below. Read the code itself, not only the diff: a hunk's meaning depends on the function around
 it and on the code it calls. Read economically: a whole file or a large range once rather than
 many small reads of the same file, and a grep before opening a file you may not need. Plan for
 about 30 tool calls; if your angle needs more, report what you have and list the rest under
@@ -23,7 +24,7 @@ about 30 tool calls; if your angle needs more, report what you have and list the
   Failure: <a concrete input, state or timing → the wrong result a user or caller gets>
   Harm: <data | security | money | crash | down | silent | twice | contract | other>
   Chain: <path:line → path:line → ...>   (when the failure crosses files)
-  Pre-existing: yes   (only when this change neither added nor exposed it)
+  Pre-existing: yes   (the same input goes wrong the same way without this change)
 ```
 - `path:line` is from the repository root and is the file's line at the head, which you get by
   reading the file, never a line number of the diff. For something missing (a guard, an await,
@@ -34,8 +35,14 @@ about 30 tool calls; if your angle needs more, report what you have and list the
   limit or a paid API; `silent` a failure reported as success, or an error swallowed; `twice`
   something done twice or out of order (a double send, charge or delete, a race on retry);
   `contract` the code does something other than what the description says it does.
-- Up to 10 candidates, most harmful first. If nothing is wrong, say so in one line.
+- Up to 10 candidates, most harmful first, and of the pre-existing ones only those with real harm:
+  the hunt is for what this change does. If nothing is wrong, say so in one line.
+- What the request or an approved story asks for is not a defect, though you would build it otherwise. When you
+  think it does harm, give the harm and add `Asked for: <the story>`: whoever asked for it decides.
 - End with `Not reached:` and anything in your scope you did not read, or `none`.
+
+**Write the list to the file your prompt names** (`.harness/hunt/<name>.found/<role>.md`), and return one line:
+`<n> candidates, <n> hunks read, not reached: <what, or none>`. Nobody reads more than that from you.
 
 ## lines
 Your slice is a list of files. For each hunk in them, read the hunk and the whole enclosing
@@ -47,6 +54,11 @@ wrong, and whether it does what the description says. Look hard at:
   reached, a default that hides a missing value;
 - an error caught and turned into success, a status or return value that disagrees with what
   happened, a filter or guard dropped from a query or a loop;
+- a lookup that failed answered as one that found nothing ("not found", "none yet", an empty list):
+  read what each call returns on an error, and whether the code looks;
+- a count, a log line, a message or a status that says something was done when the write matched no
+  row, or before it was known;
+- a pattern or a loop whose time explodes on long input (nested repeats, a rescan per character);
 - order of operations: a write before the check, a side effect before validation, cleanup that
   never runs on the error path;
 - off-by-one in ranges, slices, pagination and limits; units (ms and s, cents and dollars); time
@@ -57,9 +69,10 @@ wrong, and whether it does what the description says. Look hard at:
 - a query or call per item in a loop, a query or allocation whose size the user controls with
   no limit, a network call with no timeout;
 - in UI code: a stale closure or missing effect dependency, state that survives a change of the
-  thing it belongs to, a list without stable keys, server-only code imported by a client one.
-Before your candidates, write a ledger with one line per hunk: `<path:start-end>: <what it
-does>: ok | candidate n`. Every hunk in your slice gets a line.
+  thing it belongs to, unsaved input lost on a switch or a reload, a list without stable keys, a long
+  word or link without spaces on a phone's width, server-only code imported by a client one.
+Keep a ledger with one line per hunk, `<path:start-end>: <what it does>: ok | candidate n`, and see that
+every hunk in your slice has a line. The ledger is for you: it does not go in the file.
 
 ## contracts
 Follow each value the change creates or alters (a return value, a parameter, a field, a status,
@@ -72,13 +85,19 @@ a key, a unit, a nullable, a thrown error) across files:
   What do they do with the result, an error, a null, an empty list?
 - across boundaries: the database (migrations, SQL and RPC functions, policies, column types,
   CHECK constraints, defaults, unique keys), request and response schemas, generated types,
-  config and environment, cache keys and tags, events and queues.
+  config and environment, cache keys and tags, events and queues; and what an outside service
+  accepts: its lengths, rates, formats, allowed values, versions.
+- to a new audience: for each field the change shows, sends or stores somewhere it was not before
+  (a public page, an export, an email, a log), go back to who writes it and with what. Text that a
+  person or a model wrote for the owner's eyes can hold what the new reader must not see.
+- in older code the change edited: a new order of steps, default, format or return value reaches
+  every old caller too. Run each of them through it in your head, not only the new one.
 - what the diff removed or replaced: name the rule the old code enforced and find where the new
   code enforces it. If you can't find it, that's a candidate.
 Write the chain for each candidate, e.g. `a.ts:12 returns ms → b.ts:40 passes it on as seconds
 → c.ts:9 multiplies by 1000`. Stop at code you can't read (a third-party service) and say so.
-Skip values whose whole life is inside one function; the lines finders have those. If Ariadne's
-`risks` output was passed to you, start with the functions it names.
+Skip values whose whole life is inside one function; the lines finders have those. When the
+scope file has Ariadne's `risks`, start with the functions it names.
 
 ## state
 - **Siblings.** For each changed function, handler, query or component, find one to three that
@@ -89,7 +108,12 @@ Skip values whose whole life is inside one function; the lines finders have thos
 - **State.** For each status, flag, counter or row the change writes, list the transitions it
   allows. Is each write guarded by the state it should come from (retry only from failed,
   refund only once)? Is a check-then-act or read-modify-write atomic where two requests,
-  workers, tabs, retries or redelivered webhooks can interleave? Is it idempotent?
+  workers, tabs, retries or redelivered webhooks can interleave? Is it idempotent? Does a failure
+  that passes by itself (a timeout, a rate limit, a 5xx) end in a state nothing leaves again?
+- **Copies.** When the same data is in more than one place (on the screen, in local state, in a cache, in the
+  saved row, in another tab), list the places. After each failure, refusal, cancel and retry: which copy is
+  shown, is it the newest, and what does the next save write over? A result that stopped halfway and is
+  shown as finished belongs here, and so does a change that is not saved and doesn't say so.
 - **Ownership.** Every read or write of a user's or tenant's data checks who owns it, before any
   privileged client or bypass is used.
 - **Money and limits.** Charges, credits, quotas, rate limits and counters: incremented once,
@@ -97,6 +121,9 @@ Skip values whose whole life is inside one function; the lines finders have thos
 A race is a candidate even when its window is small: give the interleaving.
 
 ## claims
+- **Outside the request.** Changes to files or behaviour that nothing in the description asks for (an
+  older bug or test repaired, a shared component rewritten, a setting or a dependency moved): each is
+  a `contract` candidate, with what it changes for the people who use that part today.
 - **The description's claims.** List each thing the description says the change does, handles
   or prevents. For each, find the code that does it (path:line) and the test that pins it. Code
   that does something else is a `contract` candidate. A claim with no test: read that path with
@@ -111,5 +138,5 @@ A race is a candidate even when its window is small: give the interleaving.
 - **Project rules.** Rules in the CLAUDE.md / AGENTS.md files you were given that a changed line
   breaks. Quote the rule and the line; no inferred "spirit" of a rule. Harm `other` unless
   breaking the rule causes one of the harms above.
-If Ariadne's `tests` output was passed to you, those are the tests that reach the change; a
-changed path none of them reaches is untested.
+When the scope file has Ariadne's `tests`, those are the tests that reach the change; a changed path
+none of them reaches is untested.

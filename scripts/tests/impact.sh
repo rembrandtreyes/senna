@@ -164,7 +164,7 @@ ok "at most five reports are kept" '[ "$(ls "$r/.harness/impact/"*.json | grep -
 gate="$repo/plugins/core/hooks/scripts/review-gate.sh"
 ok "the review gate asks for Ariadne's part in cached mode only" 'grep -q "a=cached" "$gate" && grep -q "HARNESS_ARIADNE=\"\$a\" bash" "$gate"'
 printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$repo/plugins/core/hooks/scripts/session-start.sh" > "$tmp/ss.out" 2>&1
-ok "session start writes .harness/bin/impact and names it" '[ -x "$r/.harness/bin/impact" ] && grep -qF ".harness/bin/impact" "$tmp/ss.out"'
+ok "session start writes .harness/bin/impact and names it" '[ -x "$r/.harness/bin/impact" ] && grep -qF "\`impact\`" "$tmp/ss.out"'
 printf 'export const q = 1\n' > "$r/src/q.ts"
 out="$(STUB_JSON="$tmp/json/tests.json" "$r/.harness/bin/impact" tests 2>&1)"; code=$?
 ok ".harness/bin/impact answers from any folder" '[ "$code" -eq 0 ] && line "src/b.spec.ts"'

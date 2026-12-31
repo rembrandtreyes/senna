@@ -45,9 +45,14 @@ with you, so you never ship alone.
   work, `curl | sh`, and reads of secrets before they run, in Claude's own commands and in the
   ones a skill injects as it loads. They fail closed: a guard that crashes, times out, has no
   `jq`, or meets a rule it can't read blocks the call instead of letting it through.
+- **A contract before code.** A change that touches an API call, a server action, a form or saved data starts
+  with the `api-contracts` skill, on a plain request too: the schemas both sides check at runtime,
+  every way each call can fail and what the user and their data see of it, which copy wins, and a
+  failing test for each. The plan names the code it reuses and gives a reason for each new file.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
-  that changed.
+  that changed. A test, type or lint error that was there before the change is shown, not sent back
+  to be fixed: `.harness/bin/new-failures -- <command>` tells the two apart.
 - **Review gates** keep a PRD, spec, or task from being marked done without a passing critic or
   reviewer verdict. For a task, a pass counts only with evidence that the change was run and
   seen working on the code as it is now.
@@ -78,8 +83,11 @@ with you, so you never ship alone.
   review covers uncommitted and untracked files, and a PR that is already merged; code from a fork
   is not run without your yes. The tests come back in the report for the author to keep, and each
   must-fix a user would meet (a page, an API route, a job) is also reproduced in the running app,
-  against local services. When you then ask for the fixes, a fresh subagent rechecks them before
-  they count: nobody has read that code yet, and a fix often gives old code a new job. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  one copy of it at a time, against local services. The work is done by subagents that write to
+  files in `.harness/hunt/`, so a hunt adds little to the session it runs in. When you then ask for the
+  fixes, one fresh subagent makes them, in the change's own code, and another rechecks them before
+  they count: nobody has read that code yet, and a fix often gives old code a new job. When the recheck
+  finds several serious new bugs in one part, that part is rewritten simpler instead of patched again. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
   must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
@@ -131,12 +139,12 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/poc` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; the API contracts skill; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/poc` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
-| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent), API contracts skill |
+| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent) |
 | `pr-story` | pull requests (opt-in) | PR descriptions and reviews told as a story, with evidence for every claim; author and reviewer modes, per-change checklists, and a facts script for size, tags, and refs |
 | `decision-log` | any branch (opt-in) | each decision in its own file as it's settled, reloaded every session and after compaction; a check at each stop for one that wasn't logged (about 3s); `/decide` |
 | `lang-template` | other stacks | copy it to add Python, Java, Kotlin, Swift... (not listed in the marketplace) |
@@ -212,11 +220,13 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /tests-first T-3  a model that won't build the task writes its tests; you approve them, and they are
                   locked while it is built, some of them hidden (see "Tests before code")
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
-  ...implement... hooks format and lint every edit and verify at every stop
+  ...implement... api-contracts first (schemas, failures, a failing test for each); hooks format and
+                  lint every edit and verify at every stop
 /qa               the app from before the change and from after it, taken through the same steps, with
                   pictures side by side (see "Proof from the running app")
-/send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
-                  fix blockers, open a draft PR, hand it to /steward
+/send-it          checks, one fresh reviewer of the whole change that is told nothing of earlier findings
+                  (+ the security-auditor on risky changes), fix blockers, run what goes out and file the
+                  evidence, open a draft PR with what needs your decision, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
 /hunt xhigh       the same proof, with /code-review xhigh finding the bugs; user-facing ones
@@ -248,7 +258,10 @@ The full planning design is in [docs/planning-pipeline.md](docs/planning-pipelin
 | `auto` | `HARNESS_MODE=auto claude`, or the unattended settings template | same | + tests, up to 3 retries | same as parallel |
 
 Stop hooks only run for languages whose files actually changed, so a TS-only change never waits
-on `cargo test`. In every mode they also ask once when source files changed and no test did
+on `cargo test`. When a type check or a test run (TypeScript, `go test`) fails, core runs the same command on
+the code from before the change and compares the failures by name: only new ones block, and you are told of
+the others. The old code's run is kept for the day in `.harness/.base-runs/`; without core, or when there is
+nothing to compare with, every failure blocks. In every mode they also ask once when source files changed and no test did
 (skipped in projects with no tests yet; `HARNESS_TEST_NUDGE=off` turns it off), and Claude either
 adds a test or says why none is needed. Once the retry budget is spent, the harness hands control
 back to you instead of looping. Tune it with `HARNESS_MAX_STOP_RETRIES`,
@@ -334,8 +347,9 @@ On 50 merged pull requests from two TypeScript repositories, Ariadne's list held
 test files each PR changed, and a typical PR selected about 5% of the test files. Measured offline,
 with each PR's non-test changes applied to its base.
 
-`/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
-and the security-auditor on the high one (`/vet full` forces it).
+`/vet` and `/send-it` dispatch the reviewer alone on the standard tier. On the high one `/vet` adds
+best-practices and the security-auditor (`/vet full` forces it); `/send-it` adds the security-auditor, and
+best-practices only when the change adds a dependency or moves a version.
 
 **Findings must point at code that is there.** The reviewer names one location for each blocker
 and should-fix (`path:line` from the repository root), and quotes that line exactly. Before
@@ -367,6 +381,22 @@ rule applies there.
 The reviewer's `Repro:` commands only read and run. `/vet` reruns each when the code is
 checked out: a blocker whose command passes moves to Should fix as unconfirmed, and one that
 would install, delete, push or reach the network is left for you.
+
+**Repeated code.** `.harness/bin/tidy` (core's `scripts/tidy.sh`) lists what a change repeats, from its own code
+or from the project's (blocks of 50 tokens and 5 lines or more, or 36 tokens when the change wrote both; tests
+and generated files left out), with what to do about each,
+the JavaScript and TypeScript exports and files it adds that nothing uses, and the functions it adds with
+more than 20 paths through them, by the project's own eslint. Session start tells Claude to run it before
+a commit, `/send-it` runs it with the other checks, and so does the subagent that fixes what `/hunt` found. It never blocks.
+That ten files of the project have a block is no reason for an eleventh: what stays needs another reason.
+
+**Fixes that only fix.** The request and its approved stories are yours. A finding that asks for something
+else, or that can only be cured with something the request doesn't name (a page, an email, a table, a
+setting, a dependency), is a question for you: `/hunt` lists it under "For the owner", the reviewer does the
+same, `/send-it` puts it in the pull request under "Needs your decision", and nobody builds it.
+`.harness/bin/fix-scope <commit>` (core's `scripts/fix-scope.sh`) checks that without a model: it lists the pages,
+routes, migrations, emails, files, settings and dependencies that the fixes since that commit added, the
+tests from before them that they rewrote, and fixes that are large beside the change itself.
 
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test
@@ -763,7 +793,7 @@ plugins/
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill
-  ops/            security-auditor agent, /triage via Sentry MCP, api-contracts skill
+  ops/            security-auditor agent, /triage via Sentry MCP
   pr-story/       PR descriptions and reviews told as a story, evidence for every claim (opt-in)
   decision-log/   a file per decision, reloaded each session, checked at each stop (opt-in)
   lang-template/  copy to add Python, Java, Kotlin, Swift... (not listed in marketplace)

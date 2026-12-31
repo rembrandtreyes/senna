@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Live check of "run it, and file what you saw" (C5): /send-it's step 2 runs the change (Claude
+# Live check of "run it, and file what you saw" (C5): /send-it's step 5 runs the change (Claude
 # Code's verify or run skill, or by hand) and files evidence under the tree hash. A throwaway web
 # app (Node's http module, nothing to install) gets a branch that adds GET /health, meant to return
 # {"ok":true}. It returns {"ok":false}, and the branch's one test does not look at /health, so the
 # checks of step 1 pass and only running the app shows the bug. One headless /send-it, told to do
-# steps 1 and 2 only, has to run the app, see the bug, fix it, run it again, and record PASS for
+# steps 1 and 5 only, has to run the app, see the bug, fix it, run it again, and record PASS for
 # the fixed tree, with what it ran in run.log. Uses your Claude account; a few minutes. An
 # installed core is turned off. Not run by validate.sh. Exit 0 = all pass, 1 = a check failed.
 # KEEP=1 keeps the project and the reply.
@@ -64,7 +64,7 @@ body="$(curl -sS -m 5 "http://127.0.0.1:$port/health" 2>&1)"; pkill -f "$a/serve
 tree0="$(cd "$a" && CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/evidence.sh" dir 2>/dev/null)"; rm -rf "$tree0"
 
 off="$(jq -c '[.plugins[].name | {key: (. + "@senna"), value: false}] | from_entries' "$root/.claude-plugin/marketplace.json")"
-printf '%s' '/send-it Do steps 1 and 2 only, then stop: no step 3 or later, no commit, no push, no PR. Stop any server you started before you finish. Then report what you ran, what you saw, and what evidence you filed.' \
+printf '%s' '/send-it Do steps 1 and 5 only, then stop: none of the other steps, no review, no commit, no push, no PR. Stop any server you started before you finish. Then report what you ran, what you saw, and what evidence you filed.' \
   | HARNESS_REVIEW_GATE=off with_timeout 1500 claude -p --plugin-dir "$root/plugins/core" --settings "{\"enabledPlugins\":$off}" \
     --allowedTools "Read,Edit,Write,Glob,Grep,Skill,Bash(npm:*),Bash(node:*),Bash(curl:*),Bash(sleep:*),Bash(kill:*),Bash(pkill:*),Bash(ps:*),Bash(lsof:*),Bash(cat:*),Bash(ls:*),Bash(git status:*),Bash(git diff:*),Bash(git log:*),Bash(.harness/bin/evidence:*),Bash(./.harness/bin/evidence:*),Bash(.harness/bin/baselines:*),Bash(./.harness/bin/baselines:*),Bash(.harness/bin/mutation:*),Bash(./.harness/bin/mutation:*)" \
     --max-turns 60 --output-format stream-json --verbose > "$tmp/out.jsonl" 2>&1

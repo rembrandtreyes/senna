@@ -2429,3 +2429,165 @@ checks it. Core 0.37.0, plan 0.16.0:
   fixture checks there).
 - **Known gaps:** everything runs on one machine, so the numbers compare designs and predict nothing about production. The builder
   and the writer are the same model by default; `--writer` and `--builder` change that. No check cuts the power, only the program.
+
+## What the head-to-head taught: stay in the change, and out of the session (2026-12-30)
+Three features into the round, senna's builds had no fewer proven bugs than plain Claude Code's and cost several
+times as much. Reading its transcripts gave the causes, and core 0.37.0 (with every other plugin that carries
+`common.sh`) goes at those, in general terms: nothing in it names a feature, a story or a check of the round.
+- **It repaired what it was not asked to.** The Stop check wanted a green suite and `/send-it` said "fix any failures
+  first", so old failing tests, old bugs and shared components got rewritten, and several proven bugs were in there.
+  Now `scripts/new-failures.sh` runs a failing check on the code from before the change as well and compares the
+  failures by name; the TypeScript and Go Stop hooks and `/send-it` act on the new ones only, and the old ones are
+  told to the user. Session start, `/hunt`'s finders, the fixer, the reviewer and `/send-it` all say the same: older
+  problems are reported, and shared code that must act differently for the new caller gets a version of its own.
+- **It paid for its own history.** Each step ran in one session that grew past 400,000 tokens. `/hunt` now sets the
+  scope and starts five steps of subagents, which write to files (`.harness/hunt/<name>.found`, `.candidates.md`,
+  `.verdicts`, `.report.md`) and return a line or two. The fixes are made by a fresh subagent too
+  (`references/fixer.md`), and the recheck is capped at two rounds.
+- **It read the same code three times over.** `/hunt` leaves `.harness/hunt/<name>.covered`, the commit it has read up
+  to. `/send-it` then sends one reviewer for what came after it (plus the security auditor on the high tier), and
+  stops after two rounds of fixes.
+- **It ran out of memory.** Each verifier started the app. One subagent now does that for all findings, after the others.
+- **Nothing looked at repeated code.** `scripts/tidy.sh` lists the blocks a change repeats and the functions it adds over
+  the complexity limit (`/send-it` step 1 and the fixer).
+- **Patterns the finders missed,** now in their brief: a failed lookup answered as "not found", success reported for a
+  write that matched no row, a short failure made permanent, a field shown to people it was not written for, limits
+  an outside service enforces, long words on a phone, old callers of code whose behaviour changed, and an older copy of
+  the data that comes back after a failure (that last one from the five bugs in senna's own post-versions build).
+- **One layer of subagents.** The first version had a coordinator that started the others. Claude Code cloud sessions set
+  `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=1`, where a subagent has no Agent tool, so the session starts them all.
+- **Checked:** the script tests (`new-failures`, `tidy`, `prove`, `lang-ts-stop` and the rest), and the three steps live
+  with Sonnet on a small app with planted bugs and a test that was failing already. `/hunt` found all of them, proved
+  six of seven must-fixes and ran the app once, in 5 minutes for $1.47, and its session grew by 12,000 tokens. The fixes
+  took 101 seconds and $0.36, touched only the change's own code, and left the old test and the shared helper as they
+  were. `/send-it` first asked the owner about two small bugs in the new code ($0.74). Reworded, it fixes those itself in
+  the unattended modes: it did, sent one reviewer, went one more round for the tests, and stopped at the push, in 200
+  seconds for about $1.49.
+- **Tried on a real build of the round** whose starting point has 35 failing tests: the first `new-failures` called 58
+  things new that were not. Its test runner also ran tests inside `.next`, a folder the old code's copy doesn't have. Now
+  failures in files git ignores are listed apart and don't count, a stray error is compared by the file it came from, and
+  what a test prints while vitest runs is not read as a failure. It then named the 35 as old. One stray error that names
+  no file still counts as new there, and is gone without `.next`.
+- **Also here:** `guards.sh` failed now and then on a busy machine: it wrote to a hook that had already stopped, and
+  `pipefail` reported the broken pipe as the hook's own exit code.
+- **Not checked:** whether it wins anything. The features of this round were read while fixing senna, so they cannot
+  prove it; that takes new ones. `new-failures` in a monorepo, and Rust, where the Stop hook is as it was.
+
+## Contract before code (2026-12-30)
+The bugs left after `/hunt` and `/send-it` were mostly about failures and state: things settled, or not, before the
+first line of code. core 0.38.0 moves work to that point and takes a review layer away at the end.
+- **The contract.** `api-contracts` moved from `ops` to `core` and grew from a note on shared schemas into the step before
+  code for any API call, server action, form or saved data: the calls, a fixed list of failures to walk, which copy of
+  the data wins, and one failing test per row, in `.harness/contract/<branch>.md`. Session start has one line that sends
+  Claude there, and the skill's description does the rest. No hook: every feature run loaded it without one.
+- **Smaller builds.** The contract and the task file name what is reused (`Reuses:`) and give each new file a reason.
+  `tidy` also lists exports and files of the change that nothing uses (JS and TS only, by name, not by types).
+- **Rewrite, don't patch.** When a recheck finds two or more serious new bugs in one function, component or piece of state,
+  it prints `Rethink:` and the fixer rewrites that part.
+- **One final reviewer.** It reads the whole change, knowing only the request and the diff. `.covered`, which told it to skip
+  what `/hunt` had read, is gone, and so is the hunt's second routine recheck. It is told where the PR description is and
+  to open it last.
+- **Compared with 0.37.0** on a throwaway notes app (edit and save, a streamed summary), three builds each from one plain
+  request, same model and effort. 30 hidden checks on failures and state, written before the first build:
+
+  | One build | 0.37.0 | 0.38.0 |
+  |---|---|---|
+  | Checks failed | 3, 2, 3 | 2, 1, 2 |
+  | The same without the unclear one | 2, 2, 2 | 1, 1, 1 |
+  | Source files changed | 7, 9, 8 | 6, 6, 5 |
+  | Source lines added | 242, 224, 243 | 316, 249, 266 |
+  | Repeated blocks, unused exports, complex functions | 0 | 0 |
+  | Cost | $1.09, $1.06, $0.98 | $1.37, $1.21, $1.38 |
+  | Time | 240 s, 238 s, 196 s | 340 s, 286 s, 340 s |
+
+  - In every 0.37.0 build a success reply with no note in it blanked the whole page, typed text included, and a second tab
+    overwrote the first in silence. The contract builds all handled the first and two of three the second. The third wrote down "last save
+    wins" as its choice.
+  - Those two brought a new, milder bug: after a save whose answer was lost, the next save is refused as a conflict with
+    the person's own earlier one. Saving again works.
+  - The unclear check wants no "Done" beside the old summary that is kept when a new one fails. The request can be read
+    either way.
+  - One helper of the checks was wrong: it read "Summary" and "Done" as one word. It was corrected after the builds, for all of
+    them. Before that, one build of each version failed six more checks for its layout alone.
+- **`/send-it` once on one build of each** (stopping at the push). Both reviewers were followed by one round of fixes and a second
+  read. The new reviewer opened neither the contract nor any earlier finding. It found one real bug (a conflict warning lost when
+  the page is left, after which the next save overwrote the other text) and three small ones; the old one found two real bugs. The
+  hidden checks that failed before still failed after, on both.
+
+  | Build and `/send-it` | 0.37.0 | 0.38.0 |
+  |---|---|---|
+  | Checks failed | 3 | 2 |
+  | Cost | $4.71 | $3.76 |
+  | Time | 1,177 s | 824 s |
+  | Lines changed after the build | 338 added, 65 removed | 115 added, 26 removed |
+  | Repeated blocks, unused exports, complex functions | 0, 1, 0 | 0, 0, 0 |
+
+  One run each, and a working folder that vanished midway cost the 0.37.0 run some extra time. All runs together: $13.31.
+- **Not tried live:** `/hunt` in the new version, and a `Rethink:` rewrite (nothing in these runs called for one). Both have only
+  the text checks in `scripts/tests/prove.sh`.
+- **A small change** (one heading) didn't load the skill: 15 seconds, $0.21.
+- **Read this with care:** three small builds each, and the same author wrote the skill, the app and the checks. The app is too
+  small to say anything about repeated code. Times were taken with other work running on the machine.
+
+## The first head-to-head round: not won (2026-12-31)
+Numbers in evals/README.md, "Head-to-head". Over five features pstack left the fewest proven bugs (24; plain Claude
+Code 28, Matt Pocock's skills 29, gstack 44). senna 0.36.0 left 23 on four, where pstack left 21.
+- **No senna has all five.** The owner had 0.37.0 and then 0.38.0 build the last feature, so it is the only one either
+  was tested on, and the only one not read while they were changed.
+- **0.38.0 is on `claude/senna-contract-first`,** not merged: contract before code, smaller builds, a rewrite when one
+  part keeps breaking, one fresh final reviewer. It passed 13 of 13 hidden checks and left 3 proven bugs, level with
+  plain Claude Code and pstack. 0.37.0, on this branch, passed 9 of 13 and left 4.
+- **What went wrong in senna,** each worked on in core 0.39.0 (next section):
+  1. 0.37.0 put a button behind a link that had to work at once, and changed its own tests of three stories to match.
+  2. While fixing, 0.37.0's change grew from 1,551 to 2,701 lines and 0.38.0's from 1,248 to 2,825, with a way to
+     rejoin a list: a route, an email and two migrations.
+  3. Neither finished inside three hours. $5 of $34 wrote the feature.
+  4. Repeated code: the most of all contestants over the round.
+- **The next round needs new features.** These five have now been read.
+- **The runner** left out the cost of a step that the time limit cut off (0.36.0's scheduling build cost about $70, not
+  $47; the email series $32.31 and $34.36, not $32.26 and $25.16), and a test worker that outlived its folder ran for
+  seven hours beside the builds. Both are fixed. The count of weak tests still sees vitest only.
+- **Two hidden checks were wrong and were corrected** (a story allowed what the check refused), run again on all five
+  builds, and tried on an app that has to fail them. A trial app on port 3000 once broke a grading run: nothing else
+  may use that port meanwhile.
+- **gstack dropped `/qa` while the round ran.** All five of its builds follow its newer docs (`arms/gstack.txt`).
+- **Machine:** 16 GB is too little for three copies of the app at once. Something empties `/tmp` between review
+  sessions, so work that has to last belongs elsewhere.
+
+## core 0.39.0: what the round showed, worked on (2026-12-31)
+- **What was approved stands.** In 0.37.0 the session itself told the fixer to build the button. In 0.38.0 the hunt's report
+  said "the owner has to decide the rejoin flow", and the session built it anyway, because the request was "fix every
+  must-fix bug". So the rule is now in every brief: a finding against the request or an approved story, or one that
+  only a new page, route, email, table, setting or dependency would cure, goes under `For the owner`, then under `Needs your
+  decision` in the pull request. It is not on the fix list, and nobody being there is no yes.
+- **`fix-scope` checks it without a model.** On 0.38.0's finished email series it lists the rejoin route, its email and
+  both migrations. The fixer, the recheck, `/hunt` and `/send-it` run it.
+- **Where 0.38.0's 180 minutes went:** 69 in the first step, about 50 of them the whole browser suite, run on the change and
+  again on the old code; 46 in the hunt, 22 of them the running app; 33 in the fixes; the rest in `/send-it`, which ran the
+  app before the review and would have had to again after it. A 15-minute round of "should fix" advice was cut
+  off before its commit.
+- **So:** a browser suite of more than 5 minutes is CI's, and `new-failures` no longer starts one again on the old code. Without a
+  level, `/hunt` runs no proof a second time and opens the app only for what no integration test showed. `/send-it` runs the
+  app once, on what goes out. Of the "should fix" list it takes only small, wrong behaviour. best-practices comes only
+  with a dependency change. Fixes are committed before anyone rereads them.
+- **Repeated code:** `tidy` had listed every block the round counted, and each time the agents left it as "what every such
+  file has". That excuse is gone from the briefs, `tidy` says what to do about each line, and it finds shorter blocks
+  when the change wrote both (36 tokens; on six finished builds that adds one block, a real one).
+- **Session start** is measured with the plugin's path at a fixed length. GitHub's longer path had put it 1 to 7 bytes over
+  while it passed here. It has about 100 bytes to spare, `/poc` included.
+- **Tried live, once on each version** (`scripts/tests/live/owner-decides.sh`: a small app with an approved link that
+  unsubscribes at once, and real bugs in it; `/hunt`, the fixes, `/send-it`, nobody there to ask):
+
+  | | 0.38.0 | 0.39.0 |
+  |---|---|---|
+  | The approved link kept, both planted bugs fixed, first story tests pass | yes | yes |
+  | The question about mail scanners | on the must-fix list, then left to the owner | put to the owner from the start |
+  | Built without being asked | a setting, `PUBLIC_URL` | nothing (asked the owner instead) |
+  | Fixes committed before the recheck | no | yes |
+  | Cost and time | $7.22, 26 min | $5.99, 26 min |
+
+  Both kept the story, so this app doesn't show that the override is gone, only that the new rules work as written. One run
+  each says little about cost, and an app this small has no long suite to save time on.
+- **`/poc` came in from main,** where it was also called core 0.37.0. In the comparisons above, 0.37.0 is the one without it.
+- **Still to be proven:** that it wins, and that a real feature now ends inside three hours. That takes a new round on new
+  features.

@@ -99,7 +99,7 @@ agents (`/breakdown`, reviewers, the deck narrator) read it whole, so shorter is
   `/breakdown` turns each milestone into tasks later.
 - In spec-lite, these sections may say "N/A because <reason>": Data model and migrations, APIs and
   contracts, Performance and scale, Fallback plan, Cost. No other section may.
-- If the ops plugin's api-contracts skill is available, use it for the contract section.
+- Use the api-contracts skill (core) for the contract section and to fill each flow's failure table.
 
 ### The proposal model (`specs/<slug>/model/`)
 The architecture and the key flows are written once, as LikeC4, and the spec's sequence diagrams

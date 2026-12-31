@@ -154,11 +154,36 @@ $(printf '%s\n' "$out" | tail -n 40)"
   fi
 }
 
+# run_new <label> <dir> <cmd...> : run_check for a slow check of the whole project, which can fail for
+# reasons the change has nothing to do with. What failed on the code the change started from goes
+# to NOTE, which finish_stop shows the user, and does not block: Claude would otherwise repair old tests
+# nobody asked about. core's new-failures.sh tells the two apart; session start leaves a
+# link to it in .harness/bin. Without core every failure blocks, as in run_check.
+NOTE=""
+run_new() {
+  local label="$1" dir="$2" nf out rc; shift 2
+  nf="$(project_dir)/.harness/bin/new-failures"
+  if [ ! -x "$nf" ] || [ -L "$nf" ] || [ -L "$(project_dir)/.harness" ] || [ -L "$(project_dir)/.harness/bin" ]; then run_check "$label" "$dir" "$@"; return; fi
+  out="$("$nf" --dir "$dir" -- "$@" 2>&1)"; rc=$?
+  if [ "$rc" -eq 0 ]; then
+    case "$out" in "old: "*) NOTE="${NOTE}${label} (in ${dir}), ${out}
+" ;; esac
+    return 0
+  fi
+  REPORT="${REPORT}
+### ${label} (in ${dir})
+$(printf '%s\n' "$out" | tail -n 90)"
+}
+
 # finish_stop <key> : exit 0 if REPORT is empty; otherwise block (exit 2) so
 # Claude keeps working, or, once the retry budget is spent, report to the human.
 finish_stop() {
   local key="$1"
-  if [ -z "$REPORT" ]; then stop_passed "$key"; exit 0; fi
+  if [ -z "$REPORT" ]; then
+    stop_passed "$key"
+    [ -z "$NOTE" ] || jq -n --arg m "Harness: $NOTE" '{systemMessage: $m}'
+    exit 0
+  fi
   if stop_may_block "$key"; then
     printf 'Harness verification failed (%s). Fix these before finishing:%s\n' "$key" "$REPORT" >&2
     exit 2

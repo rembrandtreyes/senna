@@ -21,12 +21,20 @@ promote real lessons into here.
   can do it.
 - Mutations go through server actions or route handlers, and are validated there. Never trust the
   client.
+- **A lookup has three answers: found, not there, and failed.** `notFound()`, an empty state or a 404 is
+  for the second only. Check the client's `error` first and throw or return a 5xx for the third: a
+  database that is down for a minute must not tell people (or a search engine) that their page is gone.
+- A page that anyone can open selects its columns by name, and each one is there on purpose. Look up who
+  writes the field: notes, prompts, reasons and names of people were often meant for the owner alone.
 - Keep secrets server-only. Only `NEXT_PUBLIC_*` reaches the browser, so never put secrets there.
 - In a parallel worktree, the dev server port comes from `PORT` in `.harness/ports.env`.
 
 ## React
 - Derive state instead of syncing it. Most `useEffect`s that set state are bugs waiting to happen.
 - Colocate: component, styles, and test live side by side.
+- Look at it 375px wide with real, ugly content: a 60-character word or link with no spaces
+  (`overflow-wrap: anywhere`), a long name, no items, a hundred items. Nothing scrolls sideways.
+- What someone typed survives a tab switch, a failed save and a refetch.
 - Accessibility is part of done: semantic elements, labels, keyboard access, and focus handling in
   dialogs.
 

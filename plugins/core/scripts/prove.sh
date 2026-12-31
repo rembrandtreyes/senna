@@ -40,9 +40,10 @@
 #       Drop the test and the fix from the copy (after a finding that was not proven).
 #   prove.sh rerun --name <hunt> [<id>...]
 #       Do it again from the saved patches, in new copies (every proven one by default).
-#   prove.sh status --name <hunt> [--head <commit>]
+#   prove.sh status --name <hunt> [--head <commit>] [--look]
 #       One line per finding: <id> TAB <result> TAB <layer> TAB <path:line> TAB <finding>, then a
-#       count. With --head, a proof made on other code is "stale".
+#       count. With --head, a proof made on other code is "stale". With --look, a "look at this" line
+#       under each proven one that has something no run can judge (a mock, a caught error).
 #   prove.sh close <scratch> | --name <hunt>
 #       Remove a scratch copy, or every one this hunt left.
 #
@@ -82,7 +83,7 @@ mark='{copy}'   # stands for the path of the copy in a saved command: every run 
 
 cmd="${1:-}"; [ $# -gt 0 ] && shift
 name=""; head=""; proj=""; tests=0; expect=""; at=""; finding=""; layer=unit; dir="."; limit=300
-setup=""; inline=false; loadfail=false; pypath="${PYTHONPATH:-}"
+setup=""; inline=false; loadfail=false; look=false; pypath="${PYTHONPATH:-}"
 for f in tests words fixes copies keeps; do : > "$tmp/$f"; done
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -90,6 +91,7 @@ while [ $# -gt 0 ]; do
     -h|--help) cmd=help; break ;;
     --inline) inline=true; shift ;;
     --load-failure) loadfail=true; shift ;;
+    --look) look=true; shift ;;
     --*) [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in
         --project) proj="$2" ;; --name) name="$2" ;; --head) head="$2" ;;
@@ -709,7 +711,7 @@ status() {
        else .result end) as $r | [.id, $r, .layer, .at, (.finding | gsub("[\t\n]"; " "))] | join("\t")' "$p" 2>/dev/null)" \
       || line="$(basename "$(dirname "$p")")	unreadable"
     printf '%s\n' "$line"; n=$((n + 1))
-    case "$line" in *"	proven	"*) k=$((k + 1)) ;; esac
+    case "$line" in *"	proven	"*) k=$((k + 1)); [ "$look" = false ] || look_at "$(dirname "$p")" | cut -c1-300 | sed 's/^/  look at this: /' ;; esac
   done
   echo "prove: $k of $n proven"
 }

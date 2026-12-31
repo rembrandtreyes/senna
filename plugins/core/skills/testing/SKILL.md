@@ -36,7 +36,8 @@ contract < E2E.
 - Code whose risk is the boundary gets an integration test against the real dependency, not a
   unit test with the boundary mocked.
 - E2E only for the critical journeys the spec names. Get the existing E2E suite running in CI
-  before writing more.
+  before writing more. While you work, run the specs that reach what you changed. A whole browser suite of
+  more than about 5 minutes is CI's to run, and never yours to run twice to compare with the old code.
 The language skills (react-next, go, rust, expo) say which tool covers each layer.
 
 ## Bug fixes
@@ -50,6 +51,15 @@ The language skills (react-next, go, rust, expo) say which tool covers each laye
 When the session context says that this task's tests are locked (`/tests-first`), they are the contract:
 fill in the stand-ins until `.harness/bin/tests-first verify` passes, and add tests of your own in other
 files. Write code for the criterion, not for the inputs you can see, because hidden tests use others.
+
+## Tests that failed before you came
+A test that fails on the code you started from is not yours to repair: name it, and leave it. `.harness/bin/new-failures
+-- <test command>` tells those from the ones your change broke. Repair it only when the task is about it.
+
+## Seen only in a browser
+A behaviour you checked in a running app or an E2E test still needs its rules pinned lower down: the
+limits, conditions and wording in it go in a function with unit tests, so that a changed `<` or a dropped
+field fails in seconds.
 
 ## Flaky tests
 A flaky test is a bug in the test or the code, never something to retry away. Find the source

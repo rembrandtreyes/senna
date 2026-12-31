@@ -17,6 +17,7 @@ set -uo pipefail
 root="${1:-$(cd "$(dirname "$0")/.." && pwd)}"; root="$(cd "$root" && pwd)" || exit 1
 verbose=""; [ "${2:-}" = -v ] && verbose=1
 SKILL_MAX=20000 DESC_MAX=1024 START_MAX=9500
+ROOT_LEN=70   # an installed plugin: /Users/<name>/.claude/plugins/cache/senna/core/<version>
 export LC_ALL=C
 fail=0
 over() { echo "over budget: $*"; fail=1; }
@@ -106,7 +107,11 @@ for hj in "$root"/plugins/*/hooks/hooks.json; do
     printf '{"source":"startup","session_id":"budget","transcript_path":"%s"}' "$tmp/tr/session.jsonl" \
       | HOME="$home" CLAUDE_PROJECT_DIR="$p" CLAUDE_PLUGIN_ROOT="$pr" HARNESS_BASELINES=off \
         GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$script" > "$tmp/start.out" 2>/dev/null
-    n="$(wc -c < "$tmp/start.out" | tr -d ' ')"; out="$(cat "$tmp/start.out")"
+    out="$(cat "$tmp/start.out")"
+    # The plugin's folder counts as ROOT_LEN bytes wherever it is named, so that the same text measures
+    # the same in any checkout.
+    named="$(ROOT="$pr" awk '{ s = $0; while ((i = index(s, ENVIRON["ROOT"])) > 0) { n++; s = substr(s, i + length(ENVIRON["ROOT"])) } } END { print n + 0 }' "$tmp/start.out")"
+    n="$(($(wc -c < "$tmp/start.out") + named * (ROOT_LEN - ${#pr})))"
     [ -n "$verbose" ] && echo "start $n ${script#"$root"/}"
     [ "$n" -le "$START_MAX" ] || over "${script#"$root"/} prints $n bytes at session start with every section filled (limit $START_MAX)"
     case "$script" in */plugins/core/hooks/scripts/session-start.sh)

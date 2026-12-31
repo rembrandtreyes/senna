@@ -89,5 +89,31 @@ run
 ok "both changed: each with its own config" 'called apps/a "--noEmit -p tsconfig.typecheck.json" && called apps/b "--noEmit -p ." && [ "$(printf "%s\n" "$calls" | wc -l | tr -d " ")" -eq 2 ]'
 ok "both changed: exit 0" '[ "$code" -eq 0 ]'
 
+# Auto mode runs the tests too. One that already failed where the branch left main does not block,
+# the user is told of it, and a test the change broke still blocks. Without core (no .harness/bin)
+# every failure blocks, as it did.
+git checkout -q -- . && printf '%s\n' '{"scripts": {"test": "sh ./fake-test.sh"}}' > package.json
+printf 'cat results.txt; [ ! -s results.txt ]\n' > fake-test.sh
+old_one=" FAIL  a.test.ts > dates > says Monday
+AssertionError: expected Tue to be Mon"
+printf '%s\n' "$old_one" > results.txt; git add -A && git commit -qm "a test that fails" && git checkout -q -b feat
+strict() {
+  out="$(printf '{"hook_event_name":"Stop","stop_hook_active":false}' \
+    | CLAUDE_PROJECT_DIR="$r" HARNESS_MODE=auto HARNESS_TEST_NUDGE=off "$sh_bin" "$hook" 2>"$tmp/err")"
+  code=$?; err="$(cat "$tmp/err")"
+}
+if command -v npm >/dev/null; then
+  echo 'export const a = 4;' > apps/a/src/a.ts; echo 'export const top = 1;' > top.ts
+  strict
+  ok "tests, without core: an old failure blocks" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "says Monday"'
+  mkdir -p .harness/bin
+  printf '#!/usr/bin/env bash\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' "$r" "$(dirname "$hook")/../../../core/scripts/new-failures.sh" > .harness/bin/new-failures; chmod +x .harness/bin/new-failures
+  strict
+  ok "tests, with core: an old failure does not block, and the user is told" '[ "$code" -eq 0 ] && [ -z "$err" ] && printf "%s" "$out" | jq -e ".systemMessage | test(\"says Monday\")" >/dev/null'
+  printf '%s\n FAIL  b.test.ts > adds up\nError: boom\n' "$old_one" > results.txt
+  strict
+  ok "tests, with core: a new one blocks, and is named as new" '[ "$code" -eq 2 ] && printf "%s" "$err" | grep -q "^new: " && printf "%s" "$err" | grep -q "adds up: Error: boom"'
+else echo "lang-ts-stop: no npm here, the test run was not checked"; fi
+
 if [ "$fails" -gt 0 ]; then echo "lang-ts-stop: $fails of $checks checks failed"; exit 1; fi
 echo "lang-ts-stop: $checks checks passed"

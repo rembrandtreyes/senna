@@ -355,7 +355,7 @@ ok "with HARNESS_BASELINE_REF: both follow it" '[ "$(HARNESS_BASELINE_REF=main c
 change src/auth/login.ts
 printf '{"source":"startup"}' | CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$hooks/session-start.sh" > "$tmp/start.out" 2>&1
 out="$(cd "$r/src" && env -u CLAUDE_PROJECT_DIR ../.harness/bin/risk-tier 2>&1)"; code=$?
-ok "session start writes .harness/bin/risk-tier, and it answers from any folder" '[ "$code" -eq 0 ] && line "tier: high" && grep -qF ".harness/bin/risk-tier" "$tmp/start.out"'
+ok "session start writes .harness/bin/risk-tier, and it answers from any folder" '[ "$code" -eq 0 ] && line "tier: high" && grep -qF "\`risk-tier\`" "$tmp/start.out"'
 RV="$repo/plugins/core/agents/reviewer.md"; VET="$repo/plugins/core/commands/vet.md"; SI="$repo/plugins/core/commands/send-it.md"
 ok "reviewer: a blocker about behaviour carries a command it ran and saw fail" 'grep -q "Repro:" "$RV" && grep -q "that you ran and saw fail" "$RV"'
 flat() { tr '\n' ' ' < "$1" | tr -s ' '; }   # a sentence may break across lines

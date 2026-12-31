@@ -99,6 +99,11 @@ model {
         technology 'skill'
         link ../plugins/core/skills/architecture/SKILL.md 'code'
       }
+      apiContracts = component 'api-contracts' {
+        description 'The contract step before code: schemas both sides check, every failure of each call, which copy of the data wins, a failing test per row, and what is reused'
+        technology 'skill'
+        link ../plugins/core/skills/api-contracts/SKILL.md 'code'
+      }
       testing = component 'testing skill' {
         description 'Rubric for what to test, at which layer, and what verifies each mock'
         technology 'skill'
@@ -233,6 +238,7 @@ model {
   claudeCode -> harness.core.vet '/vet <PR or base>'
   claudeCode -> harness.core.records '/records'
   claudeCode -> harness.core.architecture '/architecture, or on cross-service questions'
+  claudeCode -> harness.core.apiContracts 'before code that touches an API call, form or saved data'
   claudeCode -> harness.core.testing 'writing, fixing, or reviewing tests; every bug fix'
   claudeCode -> harness.core.testAudit '/test-audit, or quarterly via /retro'
   harness.core.testAudit -> harness.core.explorer 'dispatches (batches of commits)'
@@ -282,6 +288,7 @@ model {
   harness.core.supplyLock -> project.harnessState 'writes supply-lock.json (local, never committed)'
   harness.core.sessionStart -> harness.core.supplyLock 'checks for drift, reports it' { style { line dashed } }
   harness.core.icm -> harness.core.architecture 'takes areas from the model when there is one' { style { line dashed } }
+  harness.core.reviewer -> harness.core.apiContracts 'walks its list of failures through the diff'
   harness.core.reviewer -> harness.core.testing 'grades the diff\'s tests against the rubric'
   claudeCode -> harness.core.debugger 'bugs and failing tests'
 

@@ -27,11 +27,14 @@ last_of() {
 git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/dev/null
 
 echo "## Harness context"
-echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, evidence.sh, baselines.sh, mutation.sh, risk-tier.sh, rules.sh, team-skills.sh, impact.sh)"
+echo "- Mode: **${mode}** (set by HARNESS_MODE or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, prove.sh, one per command below)"
+echo "- **Scope: change only what the task needs.** What was broken before goes in your report, unrepaired. New code that needs shared older code to act differently gets its own version. Reuse before you add a file."
+echo "- **The request and its approved stories are decided.** What a finding, a doc or good practice asks against or beyond them is a question for the user: report it, don't build it."
+echo "- **Contract first.** A change to an API call, server action, form or saved data: load the \`api-contracts\` skill before you write code."
 # Fixed entry points to some of those scripts, rewritten each session: .harness/bin/evidence,
 # .harness/bin/team-skills, .harness/bin/baselines, .harness/bin/mutation,
-# .harness/bin/risk-tier, .harness/bin/rules and .harness/bin/impact. A command file, a permission rule and a tool's
+# .harness/bin/risk-tier, .harness/bin/rules, .harness/bin/new-failures and so on. A command file, a permission rule and a tool's
 # shell (which has no
 # CLAUDE_PROJECT_DIR) can then all name the same short path, whatever folder the plugin is in.
 # Nothing is written through a link: a repository could ship .harness/bin, or a file in it, as a
@@ -39,14 +42,14 @@ echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh" "poc:scripts/poc.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh" "poc:scripts/poc.sh" "new-failures:scripts/new-failures.sh" "tidy:scripts/tidy.sh" "fix-scope:scripts/fix-scope.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands for this project: \`.harness/bin/evidence\` (file or check evidence), \`.harness/bin/team-skills\` (the team-skills map), \`.harness/bin/baselines\` (suppressions and tests this change added or dropped), \`.harness/bin/mutation\` (the project's mutation run on changed files), \`.harness/bin/risk-tier\` (whether this change touches paths that get a full review), \`.harness/bin/rules\` (each rule with its enforcer and its case), \`.harness/bin/impact\` (with Ariadne installed: the tests a change reaches), \`.harness/bin/pr-bot\` (the pull request bots: only when asked for one), \`.harness/bin/tests-first\` (tests written before the code, for /tests-first), \`.harness/bin/qa\` (before and after in the running app, for /qa), \`.harness/bin/poc\` (rival prototypes, for /poc)"
+  echo "- Commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (which failures this change caused), \`tidy\` (**before a commit**: repeated, unused and over-complex code it added; clean it up), \`fix-scope <commit>\` (what fixes since then add beyond a fix), \`baselines\` (suppressions, dropped tests), \`evidence\`, \`risk-tier\`, \`mutation\`, \`impact\` (with Ariadne: tests a change reaches), \`rules\`, \`team-skills\`, \`tests-first\`, \`qa\`, \`poc\`, \`pr-bot\` (only when asked)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)
@@ -103,7 +106,7 @@ done
 if [ $# -eq 0 ] && [ -n "$note" ]; then
   printf '\n## Decision records\n- %s\n' "$note"
 elif [ $# -gt 0 ]; then
-  LC_ALL=C awk -v max=40 -v b=1800 -v lmax=160 -v dir="$rdir" -v note="$note" '
+  LC_ALL=C awk -v max=40 -v b=1750 -v lmax=160 -v dir="$rdir" -v note="$note" '
     function cut(s, m) { if (length(s) <= m) return s; s = substr(s, 1, m - 3); sub(/[\300-\377][\200-\277]*$/, "", s); return s "..." }
     function done_file(  s) {
       if (f == "" || (st != "" && st != "accepted" && st != "proposed")) return
@@ -126,7 +129,7 @@ elif [ $# -gt 0 ]; then
       print ""; print "## Decision records (" dir "/: " ka + 0 " accepted, " kp + 0 " proposed)"
       if (note != "") print "- " note
       if (!k) exit
-      print "The team'"'"'s rules. Follow the accepted ones in what you write, and the proposed ones unless told otherwise; read a record in full before changing code it covers. The reviewer checks every change against them. Never edit them: a change of direction is a new record the team writes."
+      print "The team'"'"'s rules. Follow the accepted ones, and the proposed ones unless told otherwise; read a record in full before changing code it covers. The reviewer checks every change against them. Never edit them: a change of direction is a new record."
       for (i = 1; i <= k && i <= max && used + length(line[i]) + 1 <= b; i++) { print line[i]; used += length(line[i]) + 1 }
       if (i <= k) print "- and " (k - i + 1) " more in " dir "/"
     }' "$@"
@@ -144,7 +147,7 @@ if [ -s "$H/supply-lock.json" ] && [ -f "$sl" ]; then
     if [ -n "$drift" ]; then
       echo
       echo "## Supply chain: not what was locked"
-      echo "Something this project's sessions can run has changed since the user last looked at it. Say so before relying on it. \`/icm audit\` shows what each item runs now and, once the user has looked, locks it again."
+      echo "Something sessions here can run has changed since the user last looked. Say so before relying on it. \`/icm audit\` shows what it runs now and locks it again."
       printf '%s\n' "$drift" | first_of - 20 600 "/icm audit"
     fi
   fi
@@ -164,7 +167,7 @@ elif [ -s "$H/team-skills.json" ] && [ -f "$ts" ]; then
   if [ -n "$tlist" ]; then
     echo
     echo "## Team skills (adopted with /adopt: $(printf '%s\n' "$tlist" | grep -c .))"
-    echo "The team's own skills, mapped to senna's steps. Load a build skill before you write code it covers; senna's step commands load the others. Where one differs from senna on a convention, the team's wins. senna's guards, review gate and asking before outward actions stay on."
+    echo "The team's own skills, mapped to senna's steps. Load a build skill before you write code it covers; senna's steps load the others. On a convention the team's wins; senna's guards, review gate and asking before outward actions stay on."
     printf '%s\n' "$tlist" | while IFS="$(printf '\t')" read -r st step name invoke path approved paths; do
       for_paths=""; [ "$paths" != - ] && for_paths=" (for: $paths)"
       case "$st" in
@@ -188,7 +191,7 @@ if [ -f "$H/current-task" ]; then
     echo "## Current task: $t"
     first_of "$root/$t" 50 1100 "$t"
     if td="$(tests_dir)" && [ "$(tests_state "$td")" = locked ]; then
-      echo "- **Its tests were written first and are locked** (list: \`${td#"$root"/}/report.md\`). Build until they pass and never edit them; if one is wrong, stop and tell the user why. When you think it is done: \`.harness/bin/tests-first verify\`, which also runs hidden ones."
+      echo "- **Its tests were written first and are locked** (list: \`${td#"$root"/}/report.md\`). Build until they pass and never edit them; if one is wrong, stop and tell the user why. At the end: \`.harness/bin/tests-first verify\`, which also runs hidden ones."
     fi
   fi
 fi
@@ -202,7 +205,7 @@ done
 if [ -n "$latest" ]; then
   echo
   echo "## Last handoff ($(basename "$latest"))"
-  first_of "$latest" 60 1300 ".harness/$(basename "$latest")"
+  first_of "$latest" 60 1250 ".harness/$(basename "$latest")"
 fi
 
 # Where this session starts from. The baselines gate asks a session about what it did, so

@@ -147,7 +147,8 @@ for g in guard-bash.sh guard-files.sh; do
 done
 # Only the guards: every other hook still skips quietly, so a missing tool never stops a session.
 for h in session-start.sh progress-log.sh review-gate.sh boundary-check.sh record-verdict.sh pre-compact.sh notify.sh skill-ledger.sh team-skills-gate.sh; do
-  printf '{"tool_name":"Bash","tool_input":{"command":"ls"}}' | PATH="$nojq" HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$h" >/dev/null 2>&1; code=$?
+  # not through a pipe: a hook that stops before it reads its input breaks the pipe, and pipefail reports that
+  PATH="$nojq" HARNESS_MODE=auto CLAUDE_PROJECT_DIR="$r" "$sh_bin" "$scripts/$h" >/dev/null 2>&1 <<<'{"tool_name":"Bash","tool_input":{"command":"ls"}}'; code=$?
   ok "$h, no jq: exit 0" '[ "$code" -eq 0 ]'
 done
 for d in "$core"/../*/hooks/scripts; do
