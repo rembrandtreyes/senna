@@ -90,8 +90,8 @@ reading the code afterwards, not from a blind count, so they don't decide anythi
 - **0.38.0 did better on this one feature:** the only build to pass every hidden check, and level with the best on bugs.
   One feature and one build can't show that it is better in general. It also added a way to rejoin the list that
   nobody asked for.
-- **What the costs leave out:** `run.sh` misses what a step cut off by the time limit has used. The builds above have
-  it added from the session's own records. The reviews cost $113.83 more, and the whole round $563.
+- **What the costs hold:** what a step cut off by the time limit used is added from the session's own records (`run.sh`
+  does that itself since). The reviews cost $113.83 more, and the whole round $563.
 
 Before the round there was one trial build (2026-12-27): senna, on the download feature. It tested the runner and doesn't
 count towards the round, because its first step ran with the account's plugins loaded.

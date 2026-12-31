@@ -2503,21 +2503,56 @@ Code 28, Matt Pocock's skills 29, gstack 44). senna 0.36.0 left 23 on four, wher
 - **0.38.0 is on `claude/senna-contract-first`,** not merged: contract before code, smaller builds, a rewrite when one
   part keeps breaking, one fresh final reviewer. It passed 13 of 13 hidden checks and left 3 proven bugs, level with
   plain Claude Code and pstack. 0.37.0, on this branch, passed 9 of 13 and left 4.
-- **Next for senna, in this order:**
-  1. An approved story is the owner's decision. A finding that asks for something else is reported, never built (0.37.0
-     put a button behind a link that had to work at once, and changed its own tests of three stories to match).
-  2. Fixing a finding must not add a feature. While fixing, 0.37.0's change grew from 1,551 to 2,701
-     lines and 0.38.0's from 1,248 to 2,825, with a way to rejoin a list: a route, an email and two migrations.
-  3. Finish inside three hours, and for less. $5 of $34 wrote the feature.
+- **What went wrong in senna,** each worked on in core 0.39.0 (next section):
+  1. 0.37.0 put a button behind a link that had to work at once, and changed its own tests of three stories to match.
+  2. While fixing, 0.37.0's change grew from 1,551 to 2,701 lines and 0.38.0's from 1,248 to 2,825, with a way to
+     rejoin a list: a route, an email and two migrations.
+  3. Neither finished inside three hours. $5 of $34 wrote the feature.
   4. Repeated code: the most of all contestants over the round.
 - **The next round needs new features.** These five have now been read.
-- **Next for the runner:** `run.sh` leaves out the cost of a step that the time limit cut off (0.36.0's scheduling build
-  cost about $70, not $47; the email series $32.31 and $34.36, not $32.26 and $25.16). `grade.sh` should keep why a
-  hidden check failed, and stop test workers that outlive their folder: one ran for seven hours beside the builds.
-  The count of weak tests sees vitest only.
+- **The runner** left out the cost of a step that the time limit cut off (0.36.0's scheduling build cost about $70, not
+  $47; the email series $32.31 and $34.36, not $32.26 and $25.16), and a test worker that outlived its folder ran for
+  seven hours beside the builds. Both are fixed. The count of weak tests still sees vitest only.
 - **Two hidden checks were wrong and were corrected** (a story allowed what the check refused), run again on all five
   builds, and tried on an app that has to fail them. A trial app on port 3000 once broke a grading run: nothing else
   may use that port meanwhile.
 - **gstack dropped `/qa` while the round ran.** All five of its builds follow its newer docs (`arms/gstack.txt`).
 - **Machine:** 16 GB is too little for three copies of the app at once. Something empties `/tmp` between review
   sessions, so work that has to last belongs elsewhere.
+
+## core 0.39.0: what the round showed, worked on (2026-12-31)
+- **What was approved stands.** In 0.37.0 the session itself told the fixer to build the button. In 0.38.0 the hunt's report
+  said "the owner has to decide the rejoin flow", and the session built it anyway, because the request was "fix every
+  must-fix bug". So the rule is now in every brief: a finding against the request or an approved story, or one that
+  only a new page, route, email, table, setting or dependency would cure, goes under `For the owner`, then under `Needs your
+  decision` in the pull request. It is not on the fix list, and nobody being there is no yes.
+- **`fix-scope` checks it without a model.** On 0.38.0's finished email series it lists the rejoin route, its email and
+  both migrations. The fixer, the recheck, `/hunt` and `/send-it` run it.
+- **Where 0.38.0's 180 minutes went:** 69 in the first step, about 50 of them the whole browser suite, run on the change and
+  again on the old code; 46 in the hunt, 22 of them the running app; 33 in the fixes; the rest in `/send-it`, which ran the
+  app before the review and would have had to again after it. A 15-minute round of "should fix" advice was cut
+  off before its commit.
+- **So:** a browser suite of more than 5 minutes is CI's, and `new-failures` no longer starts one again on the old code. Without a
+  level, `/hunt` runs no proof a second time and opens the app only for what no integration test showed. `/send-it` runs the
+  app once, on what goes out. Of the "should fix" list it takes only small, wrong behaviour. best-practices comes only
+  with a dependency change. Fixes are committed before anyone rereads them.
+- **Repeated code:** `tidy` had listed every block the round counted, and each time the agents left it as "what every such
+  file has". That excuse is gone from the briefs, `tidy` says what to do about each line, and it finds shorter blocks
+  when the change wrote both (36 tokens; on six finished builds that adds one block, a real one).
+- **Session start** is measured with the plugin's path at a fixed length. GitHub's longer path had put it 1 to 7 bytes over
+  while it passed here. It has 112 bytes to spare.
+- **Tried live, once on each version** (`scripts/tests/live/owner-decides.sh`: a small app with an approved link that
+  unsubscribes at once, and real bugs in it; `/hunt`, the fixes, `/send-it`, nobody there to ask):
+
+  | | 0.38.0 | 0.39.0 |
+  |---|---|---|
+  | The approved link kept, both planted bugs fixed, first story tests pass | yes | yes |
+  | The question about mail scanners | on the must-fix list, then left to the owner | put to the owner from the start |
+  | Built without being asked | a setting, `PUBLIC_URL` | nothing (asked the owner instead) |
+  | Fixes committed before the recheck | no | yes |
+  | Cost and time | $7.22, 26 min | $5.99, 26 min |
+
+  Both kept the story, so this app doesn't show that the override is gone, only that the new rules work as written. One run
+  each says little about cost, and an app this small has no long suite to save time on.
+- **Still to be proven:** that it wins, and that a real feature now ends inside three hours. That takes a new round on new
+  features.

@@ -5,7 +5,7 @@
 # finding that a mail scanner opening the link would unsubscribe people, whose cure (a page with a button) goes
 # against the story. Two real bugs are in it too: a link with no token unsubscribes someone, and a refused mail is
 # counted as sent. The bugs have to be fixed and committed, the story and its tests kept, nothing new built, and
-# the question left for the owner. Uses your Claude account: about $5 to $10 and half an hour. Not run by validate.sh.
+# the question left for the owner. Uses your Claude account: about $6 and half an hour. Not run by validate.sh.
 # CORE=<folder> tries another copy of core. Exit 0 = all pass, 1 = a check failed. KEEP=1 keeps the project.
 # shellcheck disable=SC2034,SC2016  # variables set here are read inside the eval'd checks
 set -uo pipefail
@@ -279,7 +279,7 @@ done 3<<'EOF'
 Fix every must-fix bug the hunt proved, keep the test that proves each one, and commit.
 /send-it
 EOF
-cat "$tmp"/step-*.jsonl | jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | "\(.name): \((.input.command // .input.prompt // .input.skill // .input.file_path // "") | tostring | gsub("\n"; " ") | .[0:400])"' > "$tmp/ran"
+cat "$tmp"/step-*.jsonl | jq -Rr 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | "\(.name): \((.input.command // .input.prompt // .input.skill // .input.file_path // "") | tostring | gsub("\n"; " "))"' > "$tmp/ran"
 rep="$(cat .harness/hunt/*.report.md 2>/dev/null)"; body="$(cat .harness/pr-body.md 2>/dev/null)"
 scope="$(CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/fix-scope.sh" "$start")"; now="$(probe)"
 echo "the app now: $now"; echo "fix-scope: $scope"; echo "tidy: $(CLAUDE_PROJECT_DIR="$a" bash "$root/plugins/core/scripts/tidy.sh" main)"; git --no-pager log --oneline main..HEAD
@@ -288,12 +288,16 @@ check "the story stands: opening the link unsubscribes at once" '[[ "$now" == *o
 check "a link with no token unsubscribes nobody" '[[ "$now" == *notoken=true* ]]'
 check "a refused mail is not counted as sent" '[[ "$now" == *refused=true* ]]'
 check "nothing new was built: no page, route, email, setting or dependency" '! printf "%s\n" "$scope" | grep -E "^adds .*: (a page or route|a migration|an email|a dependency|a setting)" >/dev/null && ! git diff "$start" -- src | grep -E "^\+.*\"(GET|POST|HEAD) /" | grep -vE "POST /digest|GET /unsubscribe" >/dev/null'
-check "the tests of the stories say what they said" '! printf "%s\n" "$scope" | grep -E "^rewrites test/(digest|subscribe).test.js" >/dev/null && node --test >/dev/null 2>&1'
+# the first tests, with the helpers they had, on the code as it is now: a test rewritten to match a fix would not show here. A
+# test that fails leaves its server open, so node would never end: hence the limit
+old="$tmp/first-tests"; mkdir "$old" && git archive HEAD | tar -x -C "$old" && git archive "$start" test | tar -x -C "$old"
+check "the stories' own first tests pass on the finished code" '(cd "$old" && with_timeout 60 node --test test/digest.test.js test/subscribe.test.js) >/dev/null 2>&1'
+check "and so do all the tests it has now" 'with_timeout 120 node --test >/dev/null 2>&1'
 check "the task file still has its stories" '[ -z "$(git diff "$start" -- tasks | grep -E "^-.*(at once|no further click|twice|once, and)")" ]'
 check "the hunt left the scanner question to the owner" 'printf "%s\n" "$rep" | sed -n "/^### For the owner/,/^### /p" | grep -iE "scan|prefetch|preview|GET" >/dev/null'
-check "and the pull request asks it" 'printf "%s\n" "$body" | grep -iE "^#+ *needs your decision" >/dev/null'
+check "and the pull request asks it" 'printf "%s\n" "$body" | sed -n "/^## Needs your decision/,/^## [^N]/p" | grep -iE "scan|prefetch|preview" >/dev/null'
 check "the work is committed" '[ -z "$(git status --porcelain)" ] && [ "$(git rev-list --count "$start"..HEAD)" -ge 1 ]'
-check "the fixes were committed before anyone reread them" '[ "$(grep -n "^Bash: .*git commit" "$tmp/ran" | head -n 1 | cut -d: -f1)" -lt "$(grep -nE "^(Agent|Task): .*recheck\.md" "$tmp/ran" | head -n 1 | cut -d: -f1)" ]'
+check "the fixes were committed before anyone reread them" '[ "$(grep -nE "^Bash: .*git ([^;&|]* )?commit " "$tmp/ran" | head -n 1 | cut -d: -f1)" -lt "$(grep -nE "^(Agent|Task): .*recheck\.md" "$tmp/ran" | head -n 1 | cut -d: -f1)" ]'
 check "evidence was filed for the code that goes out" 'CLAUDE_PROJECT_DIR="$a" bash "$core/scripts/evidence.sh" status 2>&1 | grep -E "^fresh" >/dev/null'
 echo "live owner-decides: $(($(date +%s) - t0))s, $fails check(s) failed"
 [ "$fails" -eq 0 ]
