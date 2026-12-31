@@ -8,6 +8,16 @@ its new lines: they are in older code that the fix gave a new job.
 Fix only what you were told to. Never commit, push or install. `<merge-base>` is in the scope file, or
 is what `.harness/bin/baselines base` prints.
 
+## What is not yours to decide
+The request and its approved stories (the task file) stand. **A finding is no reason to go against them, and
+"fix every bug" is no order to build something new.** So you never:
+- change what an approved story says happens, or a test that pins it, to make a finding go away;
+- add a page, a route, an email, a table or column, a setting, a dependency or a step for the user that the
+  request doesn't name, even when it would be the best cure, and even when your list spells it out.
+Find the smaller cure in what is there: refuse the input, say what went wrong, keep the old value, do it in
+the right order. When there is none, leave it and return it as `owner`, with the question and the smallest
+options. What is under `For the owner` in a report is not on your list.
+
 ## What you may change
 - **The change's own code** (what `git diff <merge-base>` shows as added), and tests for it.
 - **Older code as little as you can.** Other features rely on it as it is. When a fix needs shared
@@ -48,9 +58,13 @@ Older code from before the change is still not yours to rewrite.
 ## Before you return
 - `.harness/bin/new-failures -- <command>` for the tests, the type checker and the linter (without that
   file, run them, and compare with the code before the change). Only what is new is yours.
-- `.harness/bin/tidy`: a block that repeats within the change, or that a helper of the project already
-  does, becomes one; what nothing uses is deleted; a function over the limit is split where it does two things. Leave what is the
-  framework's or the project's own form in every such file.
+- `.harness/bin/tidy`: do what each line says. Write once what the change has twice, use the older code's own
+  or the helper you move it to, re-export a framework's file instead of copying it, delete what
+  nothing uses, split a function that does two things. That ten files here have the block is no
+  reason for one more. One that can't be made one stays with its reason in what you return.
+- `.harness/bin/fix-scope <before>` (`<before>` is the commit you started from; without that file,
+  `fix-scope.sh` next to `prove.sh`): what your fixes add beyond a fix. Take each line out, unless its
+  finding has no smaller cure and the request names it.
 - `git diff --stat`: every file in it belongs to a finding you were given.
 
 ## Return
@@ -58,6 +72,7 @@ One line per finding, and no code:
 ```
 - <id>: fixed: <what is true now> · <files> · test: <path>
 - <id>: left: <what still goes wrong, for which input> · <why, and what it would take>
+- <id>: owner: <the question> · <what happens now> · <the smallest options>
 ```
 Then `Older problems seen:` one line each, or `none`; `Files changed outside the findings:` with why, or
-`none`; and the last line of each check you ran.
+`none`; what `tidy` and `fix-scope` still list, with why; and the last line of each check you ran.

@@ -29,12 +29,14 @@ The verifiers' blocks are in `.harness/hunt/<name>.verdicts/*.md`, one file per 
 running app. **First the proofs.**
 A verifier's word is not a proof; the record is.
 1. `prove close --name <name>` removes any scratch copy a verifier left.
-2. `prove rerun --name <name>` runs every proven one again from its saved patches in new copies.
+2. Each proof on file has already run three times, in copies of its own, and whoever fixes it runs it again.
+   So run none of them again without a reason: **the hunt had a level**, or step 3 leaves you in doubt about
+   one. Then `prove rerun --name <name> [<id>...]` does it in new copies.
    Give it time (10 seconds or more each): the longest Bash timeout, or a few ids per call. One
    that does not repeat is not proven: put what it ended in on its Proof line. (A test that needs
    a service its verifier started and stopped ends that way too: say so.)
-3. Read each proven one's `test.patch` and `fix.patch` against the code, first what `rerun` says to
-   `look at`. No run can see a test that asserts the wrong thing, reads the source instead of
+3. Read each proven one's `test.patch` and `fix.patch` against the code, first what `prove status --name <name> --look`
+   says to `look at`. No run can see a test that asserts the wrong thing, reads the source instead of
    running it, takes any error for the right one or mocks what the real module doesn't have, nor
    a fix that knows only the test's input or hides the error. A finding with one of those is
    `not proven`, for that reason.
@@ -56,6 +58,8 @@ Reach: <Ariadne's risks, or "Ariadne not installed">
    Checked: <real: evidence path:line> · found by <finder(s)>
    Proof: <proven (static | unit | integration | app): the command and the failing assertion | not proven: why, and what would run it>
    App: <reproduced: the steps, what the user saw, and the same steps with the fix | not run: why | not a user flow>
+### For the owner (a decision, not a fix)
+   <id> <path:line>: <what happens now, to whom> · <what the request or story says about it> · <the smallest options>
 ### Should fix
    one line each, with the limit on its harm (the workaround, or the developer-only cap)
 ### Needs a look (not settled)
@@ -68,6 +72,9 @@ Proven: <k of the must-fix findings, by layer> · Reproduced in the app: <m of t
 
 Proofs: .harness/hunt/<name>.proofs/<id>/ (test.patch, fix.patch, both logs) · run them again with `bash <prove.sh> rerun --name <name>`
 ```
+- An `owner` finding goes under For the owner, and so does any other whose Fix would go against the request or
+  an approved story, or would add what the request doesn't name (a page, a route, an email, a table, a
+  setting, a dependency). It is not counted in `must fix`, and nobody builds it until the owner says so.
 - `real` findings go under the heading their severity names, proven ones first. A must-fix that
   could not be proven stays under Must fix with its reason: no proof is not evidence against it.
 - An `unclear` goes under Needs a look, except one with must-fix harm that its verifier traced

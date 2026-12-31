@@ -62,7 +62,7 @@ while IFS='	' read -r label id _ <&4; do
     *) echo "cross: the app did not start for $label, see $out/cross.log" >&2; bad=1 ;;
   esac
   [ -z "$app" ] || "$app" stop "$c/repo" "$id" >> "$out/cross.log" 2>&1
-  rm -rf "${c:?}"
+  stop_in "$c"; rm -rf "${c:?}"
 done 4< "$out/key.tsv"
 cut -f3 "$out/cross.tsv" | sed 's/^counted.*/already counted/' | sort | uniq -c
 exit "$bad"

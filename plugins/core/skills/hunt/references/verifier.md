@@ -62,6 +62,12 @@ like the others.
   change hands older code something new, or shows what older code got wrong to someone new, the
   finding is about the new code: its line is there, and so is its Fix, not in the older code that
   others rely on as it is.
+- `owner`: the code does what the request or an approved story says, and the finding wants otherwise; or no
+  cure is possible without something the request doesn't name: a page, a route, an email, a table or column, a
+  setting, a dependency, a step more for the user. Look for the smaller cure first: with one, it is a
+  finding like the others, and its Fix is the smaller cure. Without one, whoever asked for the change
+  decides, however bad the harm: write the question and the smallest options on the Fix line. No proof is
+  needed.
 
 ## 3. Prove: every `must fix`, and every `traced` `unclear`
 "Proven" is what `prove.sh` prints, never your own judgement: it runs the test without the fix,
@@ -147,7 +153,7 @@ Result, one of:
   ten minutes went by. Say what would run it, such as a cloud session whose environment has that
   service. The finding keeps its severity: no proof is not evidence that it's wrong.
 
-## 4. Reproduce in the running app: every must-fix a user meets in a flow
+## 4. Reproduce in the running app: the must-fixes your prompt names
 One subagent does this for all of them, after the batches are done, so that one copy of the app
 runs and not one per batch. The findings are proven or settled by then: don't rate or prove them
 again. A test shows the line is wrong; the app shows what a user meets.
@@ -177,7 +183,8 @@ again. A test shows the line is wrong; the app shows what a user meets.
    work. Undo the fix (`bash <prove.sh> reset <scratch>`) before the next finding. The fix is on file:
    `git apply <project>/.harness/hunt/<name>.proofs/<id>/fix.patch`.
 4. Stop the app and anything it started when you are done, and close the copy.
-Give up on the app after about 15 minutes, or as soon as it can't start here (a
+Keep to about ten minutes in all, and to the project's own dev server: what is not reached by then is
+`not run: out of time`. Stop as soon as the app can't start here (a
 service with no local or fake version, credentials you don't have). Then the result is
 `app: not run: <why, and what would start it>`. The test proof stands either way.
 
@@ -191,7 +198,7 @@ script no flow reaches yet).
 - <id> <path:line>: <the problem>
   Quote: `<that line, copied exactly from the file>`
   Verdict: real | false | unclear (traced)
-  Severity: must fix | should fix (<the limit on the harm>) | nit | pre-existing | none (false)
+  Severity: must fix | should fix (<the limit on the harm>) | owner | nit | pre-existing | none (false)
   Evidence: <path:line and what it shows; for false, the line that prevents it; for unclear, the missing fact>
   Proof: proven (static | unit | integration | app): <command>: <the failing assertion, one line> | disproven: <command> | not proven: <why> | not needed (false, or below must fix)
   App: reproduced: <steps> → <what the user saw>; with the fix: <what changed> | not reproduced: <steps, what happened> | not run: <why> | not a user flow

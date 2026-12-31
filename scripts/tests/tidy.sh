@@ -35,13 +35,26 @@ ok "a small change: ok, and older twins are not its business" '[ "$code" -eq 0 ]
 { echo 'import { b } from "b";'; echo; echo '// this one posts'; block POST | sed 's/^  /      /'; } > src/new.ts; T
 ok "a block copied from older code, with other spacing: listed with its place" '[ "$code" -eq 1 ] && grep -qE "^repeats src/new.ts:[45]-1[23] = src/(old|twin2?).ts:" <<<"$out"'
 ok "one line for it, with how many more there are" '[ "$(grep -c "^repeats" <<<"$out")" -eq 1 ] && grep -q ", and 2 more like it" <<<"$out"'
+ok "and what to do with a copy of older code" 'grep -qE "more like it: use that one, or move it to a helper that this code calls$" <<<"$out"'
 git add -A; git commit -qm work; T
 ok "the same once it is committed" '[ "$code" -eq 1 ] && grep -q "^repeats src/new.ts" <<<"$out"'
 T HEAD; ok "measured from the commit it is given: nothing since" '[ "$code" -eq 3 ]'
 git rm -q src/new.ts; { block one | sed 's/rows/one/;s/owner/uno/'; block two | sed 's/rows/one/;s/owner/uno/;s/id/key/'; } > src/pair.ts
 { block three | sed 's/invalid/x/;s/await db/y/'; block four | sed 's/invalid/x/;s/await db/y/'; } > src/self.ts; T
 ok "a block twice in one new file: listed once" '[ "$(grep -c "src/self.ts:.* = src/self.ts:" <<<"$out")" -eq 1 ]'
+ok "one that this change wrote twice is to be written once" 'grep -qE "^repeats src/self.ts:.*: both are new, so write it once$" <<<"$out"'
 rm src/pair.ts src/self.ts
+# A shorter block counts when both sides are the change's own: nothing older is in the way
+own() { printf 'export const %s = (posts) =>\n  posts.map((p) => ({\n    id: p.id,\n    index: p.variation_index,\n    content: p.edited_content ?? p.generated_content,\n    error: null,\n  }));\n' "$1"; }
+git add -A; git commit -qm "before own"; O="$(git rev-parse HEAD)"
+own a1 > src/a1.ts; own b1 > src/b1.ts; T
+ok "a shorter block written twice by this change is listed" '[ "$(grep -c "^repeats src/[ab]1.ts:.* = src/[ab]1.ts:.*both are new" <<<"$out")" -eq 1 ]'
+git add -A; git commit -qm own; own c1 > src/c1.ts; T HEAD
+ok "and not when one side is older" '! grep -q "^repeats" <<<"$out"'
+rm src/c1.ts
+mkdir -p src/app/old src/app/new; { echo '"use client";'; block Failed; } > src/app/old/error.tsx; git add -A; git commit -qm old; cp src/app/old/error.tsx src/app/new/error.tsx; T HEAD
+ok "a copy of a framework's file is to re-export it" 'grep -qE "^repeats src/app/new/error.tsx:.* = src/app/old/error.tsx:.*: re-export that file.s default" <<<"$out"'
+rm -r src/app/new; git reset -q --hard "$O"
 mkdir -p src/__tests__ e2e; block a > src/__tests__/a.ts; block b > src/b.test.ts; block c > e2e/c.ts; block d > src/database.ts; T
 ok "tests and generated files are not counted" '[ "$code" -ne 1 ]'
 rm -r src/__tests__ e2e src/b.test.ts src/database.ts

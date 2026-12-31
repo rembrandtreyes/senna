@@ -34,6 +34,10 @@ callers. For each such function, query, component or setting, read its whole bod
 - **Hidden, not fixed:** an error caught and dropped, a default in place of a missing value, a check so
   narrow that only the test's input passes it.
 - **Something it broke:** a guard, an await, an order or an error message the old code had.
+- **Something new:** run `bash <the folder of prove.sh>/fix-scope.sh <before>` from the project's folder. A page, route, email,
+  table, setting or dependency that the request doesn't name, or an approved story's test that now says
+  something else, is a wrong result, however well it works. Its Fix is `take it out`, with the smaller cure
+  if you see one; don't look for bugs inside it.
 - **More than it was asked:** older code rewritten or repaired that no finding is about. Name it: what
   else uses that code, and does it still get what it got?
 

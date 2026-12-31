@@ -37,6 +37,8 @@ about 30 tool calls; if your angle needs more, report what you have and list the
   `contract` the code does something other than what the description says it does.
 - Up to 10 candidates, most harmful first, and of the pre-existing ones only those with real harm:
   the hunt is for what this change does. If nothing is wrong, say so in one line.
+- What the request or an approved story asks for is not a defect, though you would build it otherwise. When you
+  think it does harm, give the harm and add `Asked for: <the story>`: whoever asked for it decides.
 - End with `Not reached:` and anything in your scope you did not read, or `none`.
 
 **Write the list to the file your prompt names** (`.harness/hunt/<name>.found/<role>.md`), and return one line:

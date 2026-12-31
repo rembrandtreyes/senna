@@ -23,7 +23,8 @@
 # A build starts from its base commit with no history and no remote, in its own home folder, so
 # the login has to come from the environment. One that hits the cap or the time limit counts as it
 # stands. One that died (no result, an API error) doesn't: run the same command again and only
-# those are built again. Results: <out>/builds/<id>.<arm>/ (patch.diff, step-N.jsonl, result.json).
+# those are built again. What a step cut off by the time limit used is worked out from the session's own
+# records (cost_from in result.json: reported, estimated, or unknown when no step before it said what it cost). Results: <out>/builds/<id>.<arm>/ (patch.diff, step-N.jsonl, result.json).
 # Exit 0 = every build counts, 1 = one does not or could not start, 2 = usage.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
@@ -49,7 +50,7 @@ while [ $# -gt 0 ]; do
     --budget) budget="${2:?}"; shift ;;
     --timeout) timeout_s="${2:?}"; shift ;;
     --jobs) jobs="${2:?}"; shift ;;
-    -h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "build: unknown option $1" >&2; exit 2 ;;
   esac
   shift
@@ -126,7 +127,7 @@ looked() {
 }
 
 build_one() {
-  local id="$1" arm="$2" rd parent work home base step n=0 total=0 spent=0 sid="" status=complete t0 left secs rc res bad unmerged x
+  local id="$1" arm="$2" rd parent work home base step n=0 total=0 spent=0 upto="" from=reported sid="" status=complete t0 left secs rc res bad unmerged x
   rd="$out/builds/$id.$arm"
   if jq -e .counts "$rd/result.json" >/dev/null 2>&1; then echo "$id $arm: already built"; return 0; fi
   rm -rf "${rd:?}"; mkdir -p "$rd"
@@ -162,7 +163,9 @@ build_one() {
     }) > "$rd/step-$n.jsonl" 2> "$rd/step-$n.err"; rc=$?
     res="$(jq -Rc 'fromjson? | select(.type == "result")' "$rd/step-$n.jsonl" 2>/dev/null | tail -n 1)"
     # A resumed session's total covers the whole session, so the last one is what the build cost.
-    [ -z "$res" ] || spent="$(printf '%s' "$res" | jq -r --arg s "$spent" '.total_cost_usd // ($s | tonumber)')"
+    if [ -n "$res" ]; then spent="$(printf '%s' "$res" | jq -r --arg s "$spent" '.total_cost_usd // ($s | tonumber)')"; upto="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    # A step that was cut off, or died, reports nothing. Its session's own records say what it used.
+    else x="$(cut_cost "$home" "$spent" "$upto")"; from=unknown; [ -z "$x" ] || { spent="$x"; from=estimated; }; fi
     if [ "$rc" -eq 124 ] || [ "$rc" -eq 142 ]; then status="time"; break; fi
     case "$(printf '%s' "$res" | jq -r '.subtype // ""')" in error_max_budget_usd) status="cap"; break ;; esac
     if [ -z "$res" ] || [ "$(printf '%s' "$res" | jq -r '.is_error // false')" = true ]; then status="error"; break; fi
@@ -174,11 +177,11 @@ build_one() {
   # Work a kit committed to a branch it never merged is not in the patch; say so.
   unmerged="$(git -C "$work" rev-list --count --branches --not HEAD 2>/dev/null)"
   bad="$(looked "$parent" "$rd"/step-*.jsonl)"
-  jq -n --arg id "$id" --arg arm "$arm" --arg status "$status" --argjson ran "$n" --argjson total "$total" --argjson cost "$spent" \
+  jq -n --arg id "$id" --arg arm "$arm" --arg status "$status" --argjson ran "$n" --argjson total "$total" --argjson cost "$spent" --arg from "$from" \
     --argjson secs "$secs" --argjson files "$(grep -c '^diff --git' "$rd/patch.diff")" --argjson looked "${bad:-0}" --argjson unmerged "${unmerged:-0}" \
-    '{case: $id, arm: $arm, status: $status, counts: ($status != "error"), prompts: "\($ran)/\($total)", cost_usd: $cost, secs: $secs,
+    '{case: $id, arm: $arm, status: $status, counts: ($status != "error"), prompts: "\($ran)/\($total)", cost_usd: $cost, cost_from: $from, secs: $secs,
       files_changed: $files, unmerged_commits: $unmerged, contaminated: ($looked > 0)}' > "$rd/result.json"
-  jq -r '"\(.case) \(.arm): \(.status), \(.prompts) prompts, $\(.cost_usd), \(.secs)s, \(.files_changed) files\(if .contaminated then ", CONTAMINATED" else "" end)"' "$rd/result.json"
+  jq -r '"\(.case) \(.arm): \(.status), \(.prompts) prompts, $\(.cost_usd)\({estimated: " (its last step estimated)", unknown: " and what its last step used"}[.cost_from] // ""), \(.secs)s, \(.files_changed) files\(if .contaminated then ", CONTAMINATED" else "" end)"' "$rd/result.json"
   [ -z "$app" ] || "$app" stop "$work" "$id" >> "$rd/app.log" 2>&1
   rm -rf "$parent"
 }

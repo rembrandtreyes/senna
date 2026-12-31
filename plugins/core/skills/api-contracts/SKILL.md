@@ -45,7 +45,11 @@ and see each fail on what it asserts. A row that no test here can reach says why
 
 ## 5. Build small
 Add to the file, before the code:
-- `Reuses:` the existing helper, component, hook, query or error path for each part, as `path:line`.
+- `Reuses:` the existing helper, component, hook, query or error path for each part, as `path:line`. Look at how
+  the nearest feature starts and ends its routes, pages and emails: a sign-in or secret check, a page's shell
+  or an email's frame that you would copy from there is one of these parts. When no helper holds it yet,
+  write one, use it in the new code, and leave the old copies alone.
+- `Once:` what two or more of the new routes, pages or queries both need, and the one place it goes.
 - `New files:` each with the reason that no existing file can hold it. None is a good answer.
 
 Many rows, few mechanisms: one place that makes a call and turns every failure into the same few outcomes,
@@ -53,8 +57,8 @@ one state with named phases, rather than a catch and a flag per row. If the rows
 the design simpler before writing it. Then build until the tests pass. A failure you meet on the way
 becomes a row and a failing test first.
 
-Before the commit, run `.harness/bin/tidy`: merge what repeats, delete what is unused, split what is too
-complex. Then read the rows once more against the code.
+Before the commit, run `.harness/bin/tidy` and do what each line says; one that stays has a reason that is not
+"the other files have it too". Then read the rows once more against the code.
 
 ## Across languages
 One source of truth, generated everywhere else, recorded in the project's CLAUDE.md:

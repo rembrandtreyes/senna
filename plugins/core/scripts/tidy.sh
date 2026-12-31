@@ -2,15 +2,17 @@
 # tidy.sh [--project <dir>] [<base>]
 # Three things a reviewer sees at once and the writer of a change does not, counted in the lines this
 # change added (from baselines.sh base, or the commit given), tests and generated files left out:
-#   repeats   a block of code that is in the repository twice: at least 50 tokens over 5 lines, the
-#             same token for token (spacing, blank lines, comments and imports aside)
+#   repeats   a block of code that is in the repository twice: at least 50 tokens over 5 lines, or 36
+#             when this change wrote both, the same token for token (spacing, blank lines, comments
+#             and imports aside)
 #   unused    JavaScript and TypeScript: an export that no other file names, a new file nothing imports
 #             (a framework's own files and default exports are left alone)
 #   complex   a function over eslint's own limit of 20 paths, in a project that has eslint
-# Prints one line each: "repeats <path:from-to> = <path:from-to>", "unused <path:line> <what>",
-# "complex <path:line> <what>".
+# Prints one line each: "repeats <path:from-to> = <path:from-to>: <what to do>", "unused <path:line>
+# <what>", "complex <path:line> <what>".
 # Exit 0 = nothing, 1 = something is listed, 3 = there is nothing to measure, 2 = usage.
-# A line here is a question, not an order: some repeats are the framework's own form.
+# That a project has a block in ten files is no reason for an eleventh. What can't be made one (a
+# signature, a framework's form that takes no re-export) stays, and is named with its reason.
 # Portable: bash 3.2, BSD awk and git.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
@@ -18,7 +20,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 die() { echo "tidy: $*" >&2; exit 2; }
 proj=""
 case "${1:-}" in
-  -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --project) proj="${2:?--project needs a directory}"; shift 2 ;;
 esac
 if [ -z "$proj" ]; then proj="${CLAUDE_PROJECT_DIR:-}"; fi
@@ -57,7 +59,7 @@ done > "$tmp/all"
 # Each token of the change's files is kept with its line. A run of SEED tokens that starts on an
 # added line is the key under which that place is found again; from there both sides are followed
 # for as long as they are the same.
-(cd "$top" && LC_ALL=C awk -v MIN=50 -v LINES=5 -v SEED=12 -v lists="$tmp" '
+(cd "$top" && LC_ALL=C awk -v MIN=50 -v LINES=5 -v OWN=36 -v OWNLINES=5 -v SEED=12 -v lists="$tmp" '
   function is_added(f, l,  i) { for (i = 1; i <= nr[f]; i++) if (l >= from[f, i] && l <= to[f, i]) return 1; return 0 }
   # read_file <path> : its tokens into T, their lines into L; returns how many
   function read_file(f,  s, n, ln, inblock) {
@@ -98,10 +100,13 @@ done > "$tmp/all"
           if (q && CA[q] && q > p) continue
           if (i > 1 && p > first[h] && T[i - 1] == CT[p - 1] && CA[p - 1]) continue   # not where it starts
           for (m = SEED; i + m <= n && p + m <= last[h] && T[i + m] == CT[p + m]; m++) if (h == f && (q < p ? q + m >= p : p + m >= q)) break
-          if (m < MIN || L[i + m - 1] - L[i] + 1 < LINES || CL[p + m - 1] - CL[p] + 1 < LINES) continue
+          # written twice by this change: every token of both sides is its own
+          own = 0; if (q) { own = 1; for (x = 0; x < m; x++) if (!CA[p + x] || !CA[q + x]) { own = 0; break } }
+          d = L[i + m - 1] - L[i] + 1; e = CL[p + m - 1] - CL[p] + 1; if (e < d) d = e
+          if (own ? (m < OWN || d < OWNLINES) : (m < MIN || d < LINES)) continue
           # the same place found from a shifted start (a list of like lines) says nothing new
           if (h == lh && f == lf && CL[p] <= le && L[i] <= lg && CL[p] >= ls) continue
-          print h "\t" CL[p] "\t" CL[p + m - 1] "\t" f ":" L[i] "-" L[i + m - 1] "\t" m
+          print h "\t" CL[p] "\t" CL[p + m - 1] "\t" f ":" L[i] "-" L[i + m - 1] "\t" m "\t" own
           lh = h; lf = f; ls = CL[p]; le = CL[p + m - 1]; lg = L[i + m - 1]
         }
       }
@@ -112,8 +117,14 @@ TAB="$(printf '\t')"
 LC_ALL=C sort -t "$TAB" -k1,1 -k5,5nr "$tmp/pairs" | awk -F'\t' '
   $1 != h { h = $1; n0 = n + 1 }
   { for (i = n0; i <= n; i++) if ($2 <= b[i] + 0 && $3 >= a[i] + 0) { more[i]++; next }
-    n++; a[n] = $2 + 0; b[n] = $3 + 0; line[n] = "repeats " $1 ":" $2 "-" $3 " = " $4 }
-  END { for (i = 1; i <= n; i++) print line[i] (more[i] ? ", and " more[i] " more like it" : "") }' > "$tmp/out"
+    n++; a[n] = $2 + 0; b[n] = $3 + 0; line[n] = "repeats " $1 ":" $2 "-" $3 " = " $4; what[n] = todo($1, $6, $4) }
+  function todo(f, own, twin) {
+    if (own) return "both are new, so write it once"
+    sub(/:[0-9]+-[0-9]+$/, "", twin); sub(/.*\//, "", twin); sub(/.*\//, "", f)
+    if (f == twin && f ~ /^(page|layout|loading|error|global-error|not-found|template|default)\.[jt]sx$/) return "re-export that file\047s default instead of a copy of it"
+    return "use that one, or move it to a helper that this code calls"
+  }
+  END { for (i = 1; i <= n; i++) print line[i] (more[i] ? ", and " more[i] " more like it" : "") ": " what[i] }' > "$tmp/out"
 
 # unused: names are compared as words, so one that only a comment mentions still counts as used
 FRAMEWORK='(^|/)(page|layout|route|loading|error|global-error|not-found|forbidden|unauthorized|template|default|middleware|proxy|instrumentation|instrumentation-client|mdx-components|sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image|index|main|server|_[^/]*|\+[^/]*|entry[^/]*|[^/]*\.config)\.[cm]?[jt]sx?$|(^|/)(pages|routes|api|scripts|bin)/'

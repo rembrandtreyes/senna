@@ -222,9 +222,9 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
                   lint every edit and verify at every stop
 /qa               the app from before the change and from after it, taken through the same steps, with
                   pictures side by side (see "Proof from the running app")
-/send-it          checks, run it and file the evidence, one fresh reviewer of the whole change that is told
-                  nothing of earlier findings (+ security-auditor and best-practices on risky changes),
-                  fix blockers, open a draft PR, hand it to /steward
+/send-it          checks, one fresh reviewer of the whole change that is told nothing of earlier findings
+                  (+ the security-auditor on risky changes), fix blockers, run what goes out and file the
+                  evidence, open a draft PR with what needs your decision, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
 /hunt xhigh       the same proof, with /code-review xhigh finding the bugs; user-facing ones
@@ -345,8 +345,9 @@ On 50 merged pull requests from two TypeScript repositories, Ariadne's list held
 test files each PR changed, and a typical PR selected about 5% of the test files. Measured offline,
 with each PR's non-test changes applied to its base.
 
-`/vet` and `/send-it` dispatch the reviewer alone on the standard tier and add best-practices
-and the security-auditor on the high one (`/vet full` forces it).
+`/vet` and `/send-it` dispatch the reviewer alone on the standard tier. On the high one `/vet` adds
+best-practices and the security-auditor (`/vet full` forces it); `/send-it` adds the security-auditor, and
+best-practices only when the change adds a dependency or moves a version.
 
 **Findings must point at code that is there.** The reviewer names one location for each blocker
 and should-fix (`path:line` from the repository root), and quotes that line exactly. Before
@@ -380,10 +381,20 @@ checked out: a blocker whose command passes moves to Should fix as unconfirmed, 
 would install, delete, push or reach the network is left for you.
 
 **Repeated code.** `.harness/bin/tidy` (core's `scripts/tidy.sh`) lists what a change repeats, from its own code
-or from the project's (blocks of 50 tokens and 5 lines or more, tests and generated files left out),
+or from the project's (blocks of 50 tokens and 5 lines or more, or 36 tokens when the change wrote both; tests
+and generated files left out), with what to do about each,
 the JavaScript and TypeScript exports and files it adds that nothing uses, and the functions it adds with
 more than 20 paths through them, by the project's own eslint. Session start tells Claude to run it before
 a commit, `/send-it` runs it with the other checks, and so does the subagent that fixes what `/hunt` found. It never blocks.
+That ten files of the project have a block is no reason for an eleventh: what stays needs another reason.
+
+**Fixes that only fix.** The request and its approved stories are yours. A finding that asks for something
+else, or that can only be cured with something the request doesn't name (a page, an email, a table, a
+setting, a dependency), is a question for you: `/hunt` lists it under "For the owner", the reviewer does the
+same, `/send-it` puts it in the pull request under "Needs your decision", and nobody builds it.
+`.harness/bin/fix-scope <commit>` (core's `scripts/fix-scope.sh`) checks that without a model: it lists the pages,
+routes, migrations, emails, files, settings and dependencies that the fixes since that commit added, the
+tests from before them that they rewrote, and fixes that are large beside the change itself.
 
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test

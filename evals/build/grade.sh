@@ -6,7 +6,8 @@
 #
 # Writes into <out>: key.tsv (label, case, arm: not for the reviewer), blind/<label>/ (the finished
 # tree, one commit on top of its base, without the kits' own working files) and checks.tsv (label,
-# kind, pass|fail, name). A case's hidden checks are <sealed>/<id>/check.sh, run as
+# kind, pass|fail, name), and check-logs/<label>.log, what the checks said on stderr: why each failed one did,
+# which no reviewer may see. A case's hidden checks are <sealed>/<id>/check.sh, run as
 # `check.sh <tree>` in a copy of the tree. It prints one line per check, "<kind><TAB>pass|fail<TAB><name>",
 # where kind is `story` (an approved story) or `later` (a bug that turned up after the feature first
 # shipped), and exits 0 when it could run them all, whatever they say. --app <script> gets the app ready
@@ -46,7 +47,7 @@ if [ ! -s "$out/key.tsv" ]; then
 fi
 [ -s "$out/key.tsv" ] || { echo "grade: no build in $out counts yet" >&2; exit 1; }
 traces="$(sed -n 's/^trace //p' "$here"/arms/*.txt)"
-mkdir -p "$out/blind"; touch "$out/checks.tsv" "$out/quality.tsv"; bad=0
+mkdir -p "$out/blind" "$out/check-logs"; touch "$out/checks.tsv" "$out/quality.tsv"; bad=0
 while IFS='	' read -r label id arm <&4; do
   t="$out/blind/$label"
   if [ ! -d "$t/.git" ]; then
@@ -62,12 +63,12 @@ while IFS='	' read -r label id arm <&4; do
   cp -R "$t" "$c/repo"; rc=0; broken=""; w=""
   if [ -n "$app" ]; then "$app" start "$c/repo" "$id" > "$out/blind/$label.log" 2>&1; rc=$?; [ "$rc" != 3 ] || { broken=broken; rc=0; }; fi
   if grep -q "^$label	" "$out/checks.tsv"; then rc=kept
-  elif [ "$rc" = 0 ]; then bash "$sealed/$id/check.sh" "$c/repo" $broken > "$c/checks" 2>> "$out/blind/$label.log" < /dev/null || rc=1; fi
+  elif [ "$rc" = 0 ]; then bash "$sealed/$id/check.sh" "$c/repo" $broken > "$c/checks" 2> "$out/check-logs/$label.log" < /dev/null || rc=1; fi
   if [ "$rc" = kept ]; then :
   elif [ "$rc" = 0 ] && awk -F'\t' '!($1 ~ /^(story|later)$/ && $2 ~ /^(pass|fail)$/ && $3 != "") {exit 1} END {if (!NR) exit 1}' "$c/checks"; then
     sed "s/^/$label	/" "$c/checks" >> "$out/checks.tsv"
-    echo "$label: $(awk -F'\t' '$2 == "pass" {p++} END {print p + 0 " of " NR " checks passed"}' "$c/checks")"
-  else echo "grade: the checks could not run on $label, see $out/blind/$label.log" >&2; bad=1; fi
+    echo "$label: $(awk -F'\t' '$2 == "pass" {p++} END {print p + 0 " of " NR " checks passed" (p < NR ? ", why not in check-logs/" l ".log" : "")}' l="$label" "$c/checks")"
+  else echo "grade: the checks could not run on $label, see $out/check-logs/$label.log and $out/blind/$label.log" >&2; bad=1; fi
   if [ -n "$tools" ] && ! grep -q "^$label	" "$out/quality.tsv"; then
     # A build whose dependencies don't install has tests that can't run: they notice nothing.
     [ -z "$broken" ] || [ -d "$c/repo/node_modules" ] || w="--test false"
@@ -76,6 +77,6 @@ while IFS='	' read -r label id arm <&4; do
     else echo "grade: code quality could not be counted on $label, see $out/blind/$label.log" >&2; bad=1; fi
   fi
   [ -z "$app" ] || "$app" stop "$c/repo" "$id" >> "$out/blind/$label.log" 2>&1
-  rm -rf "${c:?}"
+  stop_in "$c"; rm -rf "${c:?}"
 done 4< "$out/key.tsv"
 exit "$bad"

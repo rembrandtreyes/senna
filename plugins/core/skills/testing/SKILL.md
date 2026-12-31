@@ -36,7 +36,8 @@ contract < E2E.
 - Code whose risk is the boundary gets an integration test against the real dependency, not a
   unit test with the boundary mocked.
 - E2E only for the critical journeys the spec names. Get the existing E2E suite running in CI
-  before writing more.
+  before writing more. While you work, run the specs that reach what you changed. A whole browser suite of
+  more than about 5 minutes is CI's to run, and never yours to run twice to compare with the old code.
 The language skills (react-next, go, rust, expo) say which tool covers each layer.
 
 ## Bug fixes

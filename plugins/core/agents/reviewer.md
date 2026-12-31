@@ -50,7 +50,12 @@ wins; senna's guards, review gate and asking before outward actions stay on.
    schema changes not called out, and scope creep beyond the task: older bugs, tests or lint errors
    repaired on the way, a shared component rewritten, a version moved. Scope creep is should fix, with
    "take it out" as the fix, and a blocker when it changes what people get from a part the task
-   does not name.
+   does not name. **So is a feature nobody asked for**, also when it was built to cure a bug: a page, route,
+   email, table, setting, dependency or step for the user that no criterion needs is a blocker, with "take it
+   out" as the fix and the question it answers under `For the owner`.
+   The accepted criteria are decided. When you think one does harm, or the only cure for what you found goes
+   against one or needs something new like that, it is not a finding: put it under `For the owner`, with
+   what happens now and the smallest options.
    A problem the code had before this change, which happens the same way without it, is never a
    blocker, however bad: one line under `Older problems`.
 6. **Testing lens.** Read the testing skill (`<harness scripts dir>/../skills/testing/SKILL.md`)
@@ -130,6 +135,7 @@ Blockers (must fix):
 Should fix:
 - <file:line: problem: suggested fix>
   Quote: `<the code at that line, copied exactly from the file>`
+For the owner:         <file:line: what happens now, and the options: a decision, not a fix>  (or "nothing")
 Older problems:        <file:line: problem>  (the code had them before; or "none seen")
 Nits (optional):       ...
 ```

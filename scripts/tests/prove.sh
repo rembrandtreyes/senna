@@ -292,6 +292,8 @@ P reset "$w"; fix_in; printf 'limit() { sleep 0; [ "$1" -le 10 ] || true; }\n' >
 printf '. src/limit.sh; # vi.mock("../src/x.js")\ngrep -q "le 10" src/limit.sh || { echo "10 should be allowed"; exit 1; }\n' > "$w/t.sh"; echo '{}' > "$w/package.json"
 P run "$w" F21 --fix package.json --test t.sh --expect "10 should be allowed" -- sh t.sh
 ok "a proof to look at twice says what at" '[ "$code" -eq 0 ] && [ "$(grep -c "look at this: " <<<"$out")" -eq 5 ]'
+P status --name feat__x --look; ok "status says it too when asked, under the finding it is about" '[ "$(sed -n "/^F21	proven	/,/^[^ ]*	/p" <<<"$out" | grep -c "^  look at this: ")" -eq 5 ]'
+P status --name feat__x; ok "and not when it isn't" '! grep -q "look at this" <<<"$out"'
 PROVE_PASSES=9; P rerun --name feat__x F1; PROVE_PASSES=1
 ok "and one with nothing of that does not" '! grep -q "look at this" <<<"$out" && grep -q "passed with the fix: 9 of 9" <<<"$out"'
 ok "rerun proves it again from the saved patches" '[ "$code" -eq 0 ] && grep -q "^proven: F1" <<<"$out" && [ "$(res F1 .rerun.result)" = proven ]'
@@ -374,7 +376,7 @@ ok "/hunt <level> passes the range, the nits and the focus on" 'grep -qF -- "--i
 ok "/hunt sets an earlier hunt's proofs aside" 'grep -qF "prove begin --name" "$sk"'
 ok "/hunt keeps its work out of the session: files, and a line back" 'grep -qF "fresh \`general-purpose\` subagents in the foreground" "$sk" && grep -qF "<name>.found/" "$sk" && grep -qF "and return one line" "$rf/finders.md" && grep -qF "Return one line per candidate" "$ve"'
 ok "every brief /hunt names is there" '[ "$(grep -ohE "[a-z]+\.md" "$sk" "$cl" "$fx" "$ve" | grep -xE "(clerk|finders|verifier|fixer|recheck)\.md" | sort -u | while read -r f; do [ -s "$rf/$f" ] && echo x; done | wc -l)" -eq 5 ]'
-ok "the clerk reruns the proofs and reports from the record" 'grep -qF "prove rerun --name" "$cl" && grep -qF "prove status --name" "$cl" && grep -qF "prove status --name" "$sk"'
+ok "the clerk reruns the proofs when there is a reason, and reports from the record" 'grep -qF "prove rerun --name" "$cl" && grep -qF "prove status --name" "$cl" && grep -qF "prove status --name" "$sk"'
 ok "one copy of the app at a time" 'tr "\n" " " < "$sk" | tr -s " " | grep -qF "Never two of these at a time" && grep -qF "one copy of the app" "$ve"'
 ok "/hunt has the fixes written fresh, and rechecked by someone else" 'grep -qF "references/fixer.md" "$sk" && grep -qF "references/recheck.md" "$sk" && grep -qF "someone who did not write them" "$sk"'
 ok "a fix leaves alone what was wrong before the change" 'grep -qF "new-failures" "$fx" && grep -qF "rewrite the older code" "$fx" && grep -qF "gives the same wrong result without the change" "$ve"'
@@ -383,6 +385,12 @@ flat() { tr "\n" " " < "$1" | tr -s " "; }
 ok "/send-it has one reviewer read the whole change, and nobody tells it what was found before" '! grep -qrF ".covered" "$sk" "$rf" "$rv" "$si" && flat "$si" | grep -qF "the request and the diff" && flat "$rv" | grep -qF "Do not open" && flat "$si" | grep -qF "Two such rounds at most"'
 ok "new serious bugs in one place after a fix mean a rewrite, not another patch" 'grep -qF "Rethink:" "$rc" && grep -qF "Rethink:" "$sk" && grep -qF "Rethink:" "$si" && grep -qF "## When you are sent to rewrite" "$fx"'
 ok "the reviewer walks the same list of failures as the contract" 'grep -qF "skills/api-contracts/SKILL.md" "$rv" && grep -qF "The failures to walk" "$repo/plugins/core/skills/api-contracts/SKILL.md"'
+ok "what was approved stands: a finding against it, or one that needs something new, is a question" 'flat "$ve" | grep -qF "whoever asked for the change decides" && grep -qF "### For the owner" "$cl" && flat "$cl" | grep -qF "nobody builds it until the owner says so" && flat "$sk" | grep -qF "never one under \`For the owner\`" && flat "$fx" | grep -qF "a test that pins it" && grep -qF "For the owner:" "$rv" && flat "$si" | grep -qF "Needs your decision"'
+ok "a fix that adds a feature is found by the script, by each who could stop it" 'grep -qF ".harness/bin/fix-scope" "$fx" && grep -qF ".harness/bin/fix-scope" "$sk" && grep -qF "fix-scope.sh" "$rc" && grep -qF ".harness/bin/fix-scope" "$si" && flat "$rv" | grep -qF "a feature nobody asked for"'
+ok "nobody there to ask is no yes, and advice is not a defect" 'flat "$si" | grep -qF "Nobody being there is no yes" && flat "$si" | grep -qF "about ten lines or fewer" && flat "$si" | grep -qF "only when the change adds a dependency or moves a version"'
+ok "fixes are committed before anyone reads them" 'flat "$si" | grep -qF "Commit the fixes at once" && [ "$(grep -nF "**commit** when the user asked" "$sk" | cut -d: -f1)" -lt "$(grep -nF "Have the fixes rechecked" "$sk" | cut -d: -f1)" ]'
+ok "without a level, no proof is run again and the app only for what no test showed" 'flat "$cl" | grep -qF "the hunt had a level" && flat "$sk" | grep -qF "no integration or app test has proven yet"'
+ok "that other files have a block is no reason to repeat it" '! grep -qrF "own form in every such file" "$fx" "$si" && flat "$fx" | grep -qF "no reason for one more" && flat "$si" | grep -qF "no reason for one more" && grep -qF "Once:" "$repo/plugins/core/skills/api-contracts/SKILL.md"'
 ok "the verifiers prove with the script, in its scratch copy" '[ "$(grep -oE "bash <prove.sh> (open|run|reset|close)" "$ve" | sort -u | wc -l)" -eq 4 ]'
 
 echo "prove: $checks checks, $fails failed"

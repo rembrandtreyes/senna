@@ -46,7 +46,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=dev GIT_AUTHOR_EMAIL=dev@example.com GIT_COMMITTER_NAME=dev GIT_COMMITTER_EMAIL=dev@example.com
 off="$(only_the_kit "$root")" || exit 1
 work=""
-cleanup() { stop_jobs; [ -z "$work" ] || { [ -z "$app" ] || "$app" stop "$work/repo" "$id" >/dev/null 2>&1; rm -rf "${work:?}"; }; }
+cleanup() { stop_jobs; [ -z "$work" ] || { [ -z "$app" ] || "$app" stop "$work/repo" "$id" >/dev/null 2>&1; stop_in "$work"; rm -rf "${work:?}"; }; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
 
@@ -167,7 +167,7 @@ while IFS='	' read -r label id _ <&4; do
   [ -d "$out/blind/$label/.git" ] || { echo "review: no blind/$label, run grade.sh" >&2; bad=1; continue; }
   spent=0; review_one || bad=1
   printf '%s\t%s\n' "$label" "$spent" >> "$out/review-costs.tsv"; total="$(awk -v a="$total" -v b="$spent" 'BEGIN {printf "%.2f", a + b}')"
-  if [ -n "$work" ]; then [ -z "$app" ] || "$app" stop "$work/repo" "$id" >> "$out/review/$label/app.log" 2>&1; rm -rf "${work:?}"; work=""; fi
+  if [ -n "$work" ]; then [ -z "$app" ] || "$app" stop "$work/repo" "$id" >> "$out/review/$label/app.log" 2>&1; stop_in "$work"; rm -rf "${work:?}"; work=""; fi
 done 4< "$out/key.tsv"
 echo "review: \$$total spent"
 exit "$bad"

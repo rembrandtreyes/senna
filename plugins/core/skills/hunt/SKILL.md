@@ -53,7 +53,8 @@ the files the subagents write, but for the report.
 - **What it should do.** The task file (`.harness/current-task`), else the PR title and body, else
   what the user asked for in this session, in their words (all of it: every requirement, and none of
   your own account of how you built it), else the commit messages. Note its path, or save it as
-  `.harness/hunt/<name>.asked.md`.
+  `.harness/hunt/<name>.asked.md`. Then `Owner decided:` with each approved story or criterion in one line, and any
+  choice the user made in this session: a finding against one of these is a question, not a bug to fix.
 - **Rules.** The CLAUDE.md / AGENTS.md files at the root and in each changed file's folders.
 - **Reach, when Ariadne is installed.** `.harness/bin/impact risks` and `.harness/bin/impact
   tests` (exit 3 = not installed; carry on without).
@@ -95,16 +96,20 @@ and don't review the code yourself while they run.
    each must-fix in a scratch copy: a test at the cheapest layer that fails on the head and passes once
    the fix is applied. At most 3 at a time.
 4. **The running app**: when all of those are done, one `verifier.md`, section 4, with the ids that came back
-   `must fix` in a user flow. It starts the app once and reproduces them one after the other. Never
+   `must fix` in a user flow: **with a level**, all of them; **without one**, only those that no integration or app
+   test has proven yet, the three most harmful at most, and with none left skip this step (`/send-it` runs
+   the app anyway). It starts the app once and reproduces them one after the other. Never
    two of these at a time: each running app takes gigabytes of memory, and a machine that runs
    out kills whatever it likes.
-5. **Check and report**: one `clerk.md`, section 2. It runs every proof again in a fresh copy, reads each
-   test and fix against the code, and writes `<name>.report.md`.
+5. **Check and report**: one `clerk.md`, section 2, told whether there was a level (then it runs every proof
+   again in a fresh copy). It reads each test and fix against the code, and writes `<name>.report.md`.
 
 ## 3. Report
 Show the user the report as it came back, and check two things first: `prove status --name
 <name> --head <head>` lists as `proven` what the report calls proven, and `prove close --name <name>`
 leaves no scratch copy. A finding called proven that `status` does not show so is `not proven`. The
+What is under `For the owner` you put to the user as a question, with its options; when nobody is there it stays
+in the report and goes in the pull request, unbuilt. The
 proof tests are the author's to keep: offer to add them as regression tests, and add them only
 when the user says so.
 
@@ -112,8 +117,12 @@ when the user says so.
 Not here either: the fixes are written by someone who starts fresh, from the report.
 1. Keep the version you start from: `prove snapshot` prints it (`<before>`).
 2. Start one fresh `general-purpose` subagent, in the foreground, with the paths of `references/fixer.md`
-   and the scope file, the report's path, and the ids to fix: every must-fix, unless the user said
-   otherwise. Never a pre-existing one that the user did not name.
+   and the scope file, the report's path, `<before>`, and the ids to fix: what is under `Must fix`, unless the
+   user said otherwise. Never a pre-existing one that the user did not name, and **never one under `For the
+   owner`**: "fix every bug" doesn't decide those, and neither do you, also when nobody is there to ask. Give
+   ids, not designs: a new page, email, table or setting in your prompt is a feature nobody asked for.
+   When it returns, look at what `.harness/bin/fix-scope <before>` prints, send back what has no place, and
+   **commit** when the user asked for a commit: a session that is cut off keeps what is committed.
 3. **Have the fixes rechecked**, by someone who did not write them: another fresh
    `general-purpose` subagent, in the foreground, with the path of `references/recheck.md`, `<before>`,
    `<after>` (`prove snapshot` again), the scope file, and the findings fixed with their Failure lines.
@@ -123,6 +132,6 @@ Not here either: the fixes are written by someone who starts fresh, from the rep
    **Unless it returned a `Rethink:` line:** two or more serious new bugs in one part mean that patching it
    makes more. Start a fresh subagent with `references/fixer.md` ("When you are sent to rewrite"), the line,
    the scope file, the report and the blocks. A rewrite is new code, so recheck it once.
-5. Read `git diff --stat <before>`: files the report does not name need a reason, or go back. Commit when that
-   was asked. Then say, per finding: what was fixed, what the recheck found, and what is still
-   wrong, each with its failure. A loss you know of is still wrong, never a side note under a fixed bug.
+5. Read `git diff --stat <before>`: files the report does not name need a reason, or go back. Commit what the
+   recheck changed the same way, as a commit of its own. Then say, per finding: what was fixed, what the
+   recheck found, what waits for the user's decision, and what is still wrong, each with its failure. A loss you know of is still wrong, never a side note under a fixed bug.

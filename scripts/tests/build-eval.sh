@@ -33,6 +33,10 @@ echo "step $n" > "made-$n.txt"; mkdir -p .harness docs && echo x > .harness/stat
 look="ls"; [ "${STUB_LOOK:-}" = "$arm" ] && look="git -C ${STUB_AT:-$STUB_REPO} log -p"
 jq -cn --arg c "$look" '{type:"assistant", message:{content:[{type:"tool_use", name:"Bash", input:{command:$c}}]}}'
 [ "${STUB_DIE:-}" = "$arm" ] && exit 1
+# Its records: each call twice, as a call that grew, then two more in the step that is cut off
+rec() { mkdir -p "$HOME/.claude/projects/p/s-1/subagents"; jq -cn --arg id "$1" --arg at "$(date -u +%Y-%m-%dT%H:%M:%S).5Z" --argjson o "$2" '{type:"assistant", timestamp:$at, message:{id:$id, usage:{input_tokens:0, output_tokens:$o, cache_read_input_tokens:1000, cache_creation_input_tokens:40, cache_creation:{ephemeral_5m_input_tokens:40, ephemeral_1h_input_tokens:0}}}}' >> "$HOME/.claude/projects/p/$3"; }
+if [ "${STUB_HANG:-}" = "$n" ]; then sleep 1.2; rec "h$n" 10 s-1.jsonl; rec "h$n" 60 s-1.jsonl; rec "a$n" 60 s-1/subagents/a.jsonl; exit 124; fi   # as timeout(1) ends it
+rec "m$n" 10 s-1.jsonl; rec "m$n" 180 s-1.jsonl
 sub=success; err=false; [ "${STUB_CAP:-}" = "$arm" ] && { sub=error_max_budget_usd; err=true; }
 jq -cn --arg s "s-$n" --arg sub "$sub" --argjson err "$err" --argjson c "$(awk -v n="$n" -v c="${STUB_COST:-1}" 'BEGIN {print n * c}')" '{type:"result", subtype:$sub, session_id:$s, total_cost_usd:$c, is_error:$err}'
 STUB
@@ -44,7 +48,7 @@ git init -q && echo old > app.txt && git add -A && git commit -qm base && base="
 echo answer > answer.txt && git add -A && git commit -qm answer
 for c in one two; do mkdir -p "$tmp/cases/$c" "$tmp/sealed/$c"; echo "BASE=$base" > "$tmp/cases/$c/case.env"; echo "Feature $c" > "$tmp/cases/$c/task.md"
   # shellcheck disable=SC2016  # $1 belongs to the check script
-  printf '[ -f "$1/made-1.txt" ] && r=pass || r=fail\nprintf "story\\t%%s\\tfirst\\n" "$r"\n[ -f "$1/made-2.txt" ] && r=pass || r=fail\nprintf "later\\t%%s\\tsecond\\n" "$r"\necho x > "$1/hidden-test"\n' > "$tmp/sealed/$c/check.sh"; done
+  printf '[ -f "$1/made-1.txt" ] && r=pass || r=fail\nprintf "story\\t%%s\\tfirst\\n" "$r"\n[ -f "$1/made-2.txt" ] && r=pass || r=fail\n[ $r = pass ] || echo "it wanted made-2" >&2\n(cd "$1" && exec sleep 97) &\nprintf "later\\t%%s\\tsecond\\n" "$r"\necho x > "$1/hidden-test"\n' > "$tmp/sealed/$c/check.sh"; done
 for a in plain senna gstack pstack pocock; do mkdir -p "$tmp/kits/$a/plugins" "$tmp/h"; tar -c -C "$tmp/h" -f "$tmp/kits/$a/home.tar" .; done
 mkdir -p "$tmp/kits/senna/plugins/core" "$tmp/kits/pstack/plugins/pstack"; echo GSTACK_CHROMIUM_PATH=/a/browser > "$tmp/kits/gstack/env"
 build() { local o="$1"; shift; out="$("$sh_bin" "$b/run.sh" --cases-dir "$tmp/cases" --repo "$g" --kits "$tmp/kits" --sealed "$tmp/sealed" --out "$tmp/$o" "$@" 2>&1)"; code=$?; ro="$tmp/$o"; }
@@ -84,6 +88,11 @@ ok "the cap ends a build between prompts, and it counts" '[ "$code" -eq 0 ] && [
 out="$("$sh_bin" "$b/run.sh" --dry-run --cases-dir "$tmp/cases" --budget none 2>&1)"; ok "dry run without a cap: no amount is promised" 'printf "%s" "$out" | grep -q "^build: 10 build(s), no spending cap$"'
 : > "$STUB_LOG"; build r5 --cases one --arms senna --budget none
 ok "without a cap no session gets one, and the cost is still counted" '[ "$code" -eq 0 ] && [ "$(res one.senna .prompts)" = 4/4 ] && [ "$(res one.senna .cost_usd)" = 4 ] && [ -s "$STUB_LOG" ] && ! grep -q -- "--max-budget-usd" "$STUB_LOG" && grep -q "^cap: none, " "$ro/meta.txt"'
+# Two steps of 1000 units and $1 each, then one that is cut off after two calls of 400: 0.05 x 1000 + 1.25 x 40 + 5 x 60.
+(export STUB_HANG=3; build r9a --cases one --arms senna --budget none; echo "$out" > "$tmp/r9a.out") & (export STUB_HANG=1; build r9b --cases one --arms plain --budget none) & wait
+ro="$tmp/r9a"; ok "a step the time limit cut off: what it used is worked out from its session's records, subagents included" '[ "$(res one.senna .status)" = time ] && [ "$(res one.senna .prompts)" = 3/4 ] && [ "$(res one.senna .cost_usd)" = 2.8 ] && [ "$(res one.senna .cost_from)" = estimated ] && grep -qF "\$2.8 (its last step estimated)" "$tmp/r9a.out"'
+ro="$tmp/r9b"; ok "with nothing to go by, the cost is unknown and not nothing" '[ "$(res one.plain .status)" = time ] && [ "$(res one.plain .cost_from)" = unknown ]'
+ro="$tmp/r5"; ok "a cost every step reported says so" '[ "$(res one.senna .cost_from)" = reported ]'
 export STUB_CAP=plain; build r3 --cases one --arms plain; unset STUB_CAP
 ok "a session stopped by the cap counts as it stands" '[ "$code" -eq 0 ] && [ "$(res one.plain .status)" = cap ]'
 export STUB_DIE=plain; build r4 --cases one --arms plain,pstack; unset STUB_DIE
@@ -110,6 +119,8 @@ ok "grading: every build is checked under a letter" '[ "$code" -eq 0 ] && [ "$(c
 ok "grading: the checks see the build" 'grep -q "^$(label one senna)	later	pass	second$" "$ro/checks.tsv" && grep -q "^$(label one plain)	later	fail	second$" "$ro/checks.tsv"'
 ok "grading: the reviewer's tree has the work, without the kit's files, the contestant's name or the hidden tests" '
   t="$ro/blind/$(label one senna)"; [ -f "$t/made-1.txt" ] && [ -f "$t/docs/keep.md" ] && [ ! -e "$t/.harness" ] && [ ! -e "$t/hidden-test" ] && [ "$(git -C "$t" rev-list --count HEAD)" -eq 2 ] && ! printf "%s" "$out" | grep -qE "senna|gstack|pstack|pocock|plain"'
+ok "grading: why a check failed is kept, away from what the reviewer sees" 'grep -qx "it wanted made-2" "$ro/check-logs/$(label one plain).log" && [ ! -s "$ro/check-logs/$(label one senna).log" ] && ! grep -rq "it wanted made-2" "$ro/blind" && printf "%s" "$out" | grep -q "^$(label one plain): 1 of 2 checks passed, why not in check-logs/"'
+ok "grading: nothing a check started outlives the copy it worked in" '! ps -eo args 2>/dev/null | grep -qx "sleep 97"'
 cp "$ro/key.tsv" "$tmp/key1"; grade
 ok "grading again keeps the labels and checks nothing twice" '[ "$code" -eq 0 ] && cmp -s "$ro/key.tsv" "$tmp/key1" && [ "$(grep -c . "$ro/checks.tsv")" -eq 20 ]'
 sed "/^$(label two plain)	/d" "$ro/checks.tsv" > "$tmp/c" && cp "$tmp/c" "$ro/checks.tsv"; echo 'exit 3' > "$tmp/sealed/two/check.sh"; grade
