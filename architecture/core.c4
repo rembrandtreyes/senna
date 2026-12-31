@@ -144,6 +144,11 @@ model {
         technology 'command, bash, jq, git'
         link ../plugins/core/scripts/tests-first.sh 'code'
       }
+      poc = component '/poc + poc.sh' {
+        description 'Settles a design question by building it: one model writes what every prototype is asked before there is one, a second says whether that is fair, a builder that sees one design only makes each of one to three prototypes, the script runs and times them all the same way, the second model says what the numbers mean, and the user picks'
+        technology 'command, bash, jq, Node, git'
+        link ../plugins/core/scripts/poc.sh 'code'
+      }
       qa = component '/qa + qa.sh' {
         description 'Proof from the running app: starts it from the code before a change and from the code after, takes both through the same steps (a browser, requests or commands), and decides; one model writes the steps from the task\'s criteria, a second says whether they ask for what the task says'
         technology 'command, bash, jq, Node, Playwright'
@@ -260,6 +265,9 @@ model {
   harness.core.testsGate -> harness.core.testsFirst 'asks Claude to run verify' { style { line dashed } }
   harness.core.testsFirst -> project.harnessState 'keeps the approved tests, the lock and the hidden ones in tests-first/<task>/'
   harness.core.testsFirst -> project.workTree 'puts the tests in once the user approves them'
+  claudeCode -> harness.core.poc '/poc'
+  harness.core.poc -> project.harnessState 'keeps the yardstick, the measurements and each prototype as a patch in poc/<slug>/'
+  harness.core.poc -> project.workTree 'reads specs/<slug>/poc.md, writes poc-result.md beside it once the user has picked'
   claudeCode -> harness.core.qa '/qa'
   harness.core.sendIt -> harness.core.qa 'repeats its checks on the code being sent'
   harness.core.qa -> project.harnessState 'keeps the checks, the report and the pictures in qa/<task>/, and files a result as evidence'

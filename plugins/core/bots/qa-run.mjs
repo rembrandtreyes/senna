@@ -8,44 +8,21 @@
 // The job: {project, copy, cwd, start, env, shots, version, mark, log, checks: [{id, kind, title, steps: [{do, on, value}]}]}.
 // "start" is a shell command, or empty when no check needs the app. The answer: {started, url, why, checks: {<id>:
 // {ok, step, kind, saw, broke, logged, did, help}}}.
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { spawn, spawnSync } from "node:child_process";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { isAbsolute, join, relative, resolve } from "node:path";
-import { browser, holds, nearest, pageCheck, sheet, short, sleep, Stop, traces } from "./qa-page.mjs";
+import { settings, sleep, stop } from "./procs.mjs";
+import { browser, holds, nearest, pageCheck, sheet, short, Stop, traces } from "./qa-page.mjs";
 
 const START_WAIT = Number(process.env.HARNESS_QA_START_TIMEOUT || 120) * 1000, RUN_WAIT = Number(process.env.HARNESS_QA_RUN_TIMEOUT || 120) * 1000;
 const plainText = s => String(s).replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b\[[0-9;:?]*[A-Za-z]/g, "").replace(/\x1b[()][A-Za-z0-9]/g, "").replace(/\0/g, "");
 const tail = (s, n) => plainText(s).trimEnd().split("\n").slice(-n).join("\n");
 
 // ---- Processes ------------------------------------------------------------------------------------------
-// What a run started and did not stop, detached ones too, known by a variable that only its environment has
-function leftovers(mark) {
-  const m = `HARNESS_QA_RUN=${mark}`;
-  if (existsSync("/proc/self/environ")) {
-    return readdirSync("/proc").filter(p => /^\d+$/.test(p)).filter(p => { try { return readFileSync(`/proc/${p}/environ`, "latin1").split("\0").includes(m); } catch { return false; } }).map(Number);
-  }
-  return spawnSync("ps", ["axEww", "-o", "pid=", "-o", "command="], { encoding: "utf8", maxBuffer: 1 << 28 }).stdout?.split("\n").filter(l => l.includes(m)).map(l => parseInt(l, 10)).filter(Boolean) ?? [];
-}
-// For a moment, a process that is being replaced by the program it starts has no environment to know it by. So one
-// look that finds nothing is not enough: it takes five in a row.
-async function stop(mark) {
-  const asked = new Set(), from = Date.now();
-  for (let clear = 0; clear < 5 && Date.now() - from < 6000;) {
-    const found = leftovers(mark), kill = Date.now() - from > 3000;
-    for (const p of found) if (kill || !asked.has(p)) { asked.add(p); try { process.kill(p, kill ? "SIGKILL" : "SIGTERM"); } catch { /* gone already */ } }
-    clear = found.length ? 0 : clear + 1;
-    await sleep(found.length ? 100 : 30);
-  }
-}
 const freePort = () => new Promise((yes, no) => { const s = createServer(); s.on("error", no); s.listen(0, () => { const { port } = s.address(); s.close(() => yes(port)); }); });
 function envOf(job, more) { // the caller's environment, the project's own file for this, then what every run gets
-  const own = {};
-  if (job.env) for (const l of readFileSync(job.env, "utf8").split("\n")) {
-    const m = l.match(/^\s*(?:export\s+)?([A-Za-z_]\w*)=(.*?)\s*$/);
-    if (m) own[m[1]] = m[2].replace(/^(["'])([\s\S]*)\1$/, "$2");
-  }
-  return { ...process.env, ...own, BROWSER: "none", NO_COLOR: "1", FORCE_COLOR: "0", NEXT_TELEMETRY_DISABLED: "1", CLAUDE_PROJECT_DIR: job.cwd, HARNESS_QA_VERSION: job.version, HARNESS_QA_RUN: job.mark, ...more };
+  return { ...process.env, ...settings(job.env), BROWSER: "none", NO_COLOR: "1", FORCE_COLOR: "0", NEXT_TELEMETRY_DISABLED: "1", CLAUDE_PROJECT_DIR: job.cwd, HARNESS_QA_VERSION: job.version, HARNESS_QA_RUN: job.mark, ...more };
 }
 
 // ---- The app ----------------------------------------------------------------------------------------------

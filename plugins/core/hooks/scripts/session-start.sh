@@ -42,14 +42,14 @@ echo "- **Contract first.** A change to an API call, server action, form or save
 # and a file is replaced.
 proot="$(cd "$(dirname "$0")/../.." 2>/dev/null && pwd)"
 if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir -p "$H/bin" 2>/dev/null; then
-  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh" "new-failures:scripts/new-failures.sh" "tidy:scripts/tidy.sh" "fix-scope:scripts/fix-scope.sh"; do
+  for pair in "evidence:scripts/evidence.sh" "team-skills:skills/adopt/scripts/team-skills.sh" "baselines:scripts/baselines.sh" "mutation:scripts/mutation.sh" "risk-tier:scripts/risk-tier.sh" "rules:scripts/rules.sh" "impact:scripts/impact.sh" "pr-bot:scripts/pr-bot.sh" "tests-first:scripts/tests-first.sh" "qa:scripts/qa.sh" "poc:scripts/poc.sh" "new-failures:scripts/new-failures.sh" "tidy:scripts/tidy.sh" "fix-scope:scripts/fix-scope.sh"; do
     if [ -f "$proot/${pair#*:}" ]; then
       rm -f "$H/bin/${pair%%:*}" 2>/dev/null
       printf '#!/usr/bin/env bash\n# Written by the harness at session start, and rewritten each session. Do not edit.\nCLAUDE_PROJECT_DIR=%q exec %q "$@"\n' \
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (which failures this change caused), \`tidy\` (**before a commit**: repeated, unused and over-complex code it added; clean it up), \`fix-scope <commit>\` (what fixes since then add beyond a fix), \`baselines\` (suppressions, dropped tests), \`evidence\`, \`risk-tier\`, \`mutation\`, \`impact\` (with Ariadne: tests a change reaches), \`rules\`, \`team-skills\`, \`tests-first\`, \`qa\`, \`pr-bot\` (only when asked)"
+  echo "- Commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (which failures this change caused), \`tidy\` (**before a commit**: repeated, unused and over-complex code it added; clean it up), \`fix-scope <commit>\` (what fixes since then add beyond a fix), \`baselines\` (suppressions, dropped tests), \`evidence\`, \`risk-tier\`, \`mutation\`, \`impact\` (with Ariadne: tests a change reaches), \`rules\`, \`team-skills\`, \`tests-first\`, \`qa\`, \`poc\`, \`pr-bot\` (only when asked)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)

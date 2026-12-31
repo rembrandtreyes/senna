@@ -1,6 +1,6 @@
 {
   "name": "plan",
-  "version": "0.15.3",
+  "version": "0.16.1",
   "description": "Planning pipeline: intake router, /prd, /spec, reviewer lenses, /present review decks, /debrief feedback ledger, /test-spec stories to approve before the build, with requirement IDs traced into tasks and tests.",
   "author": {
     "name": "Rembrandt Reyes"

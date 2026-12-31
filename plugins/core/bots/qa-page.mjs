@@ -5,11 +5,11 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { sleep } from "./procs.mjs";
 
 const WAIT = Number(process.env.HARNESS_QA_STEP_TIMEOUT || 5) * 1000;
 const OPEN_WAIT = 60000; // a dev server builds a page when it is first asked for
 const DESKTOP = { width: 1280, height: 800 }, PHONE = { width: 390, height: 844 };
-export const sleep = ms => new Promise(r => setTimeout(r, ms));
 const norm = s => String(s ?? "").replace(/[\s\u00a0]+/g, " ").replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').trim().toLowerCase();
 export const short = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "..." : t; };
 // holds <text> <what to find> : as whole words and whole numbers, so that 5 is not found in 50, 5.50 or -5
