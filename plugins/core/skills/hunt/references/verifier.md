@@ -63,9 +63,10 @@ like the others.
   finding is about the new code: its line is there, and so is its Fix, not in the older code that
   others rely on as it is.
 - `owner`: the code does what the request or an approved story says, and the finding wants otherwise; or no
-  cure is possible without something the request doesn't name: a page, a route, an email, a table or column, a
-  setting, a dependency, a step more for the user. Look for the smaller cure first: with one, it is a
-  finding like the others, and its Fix is the smaller cure. Without one, whoever asked for the change
+  cure is possible without something the request doesn't name: a page, a route, an email, a table, a
+  setting, a dependency, a step more for the user. Look for the smaller cure first (a column more in the
+  change's own migration is one): with one, it is a finding like the others, and its Fix is the smaller
+  cure. Without one, whoever asked for the change
   decides, however bad the harm: write the question and the smallest options on the Fix line. No proof is
   needed.
 

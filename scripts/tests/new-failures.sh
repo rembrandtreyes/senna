@@ -107,6 +107,8 @@ N -- sh -c 'cat out.txt; exit 1; # other'
 ok "each command has its own run of the old code" '[ "$code" -eq 0 ]'
 N --timeout 1 -- sh -c 'cat out.txt; case "$PWD" in *repo) ;; *) sleep 5 ;; esac; exit 1'
 ok "an old run that takes too long: exit 3, and why" '[ "$code" -eq 3 ] && grep -q "took over 1 seconds" <<<"$out"'
+N --timeout 1 -- sh -c 'echo x >> "$RUNS"; cat out.txt; sleep 3; exit 1'
+ok "a command longer than that itself is not started on the old code: what failed, and how to go on" '[ "$code" -eq 3 ] && [ "$runs" -eq 1 ] && grep -qF "  - src/a.test.ts > dates > says Monday" <<<"$out" && grep -q "only the files that failed" <<<"$out"'
 was ""; now "$old"; N -- sh run.sh
 ok "the old code passed: all of it is new" '[ "$code" -eq 1 ] && ! grep -q "^old" <<<"$out"'
 was "$old"; mkdir -p pkg/new; cp out.txt pkg/new/; N --dir "$r/pkg/new" -- sh -c 'cat out.txt; exit 1'

@@ -23,7 +23,8 @@
 #          the output, and why)
 #      2 = usage
 # Options: --dir the folder to run in (default: the project); --timeout for the run on the old code
-# (default 420). Portable: bash 3.2 and BSD tools.
+# (default 420). A command that took longer than that is not run on the old code at all: run it again
+# with only the files that failed. Portable: bash 3.2 and BSD tools.
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
@@ -32,7 +33,7 @@ proj=""; dir=""; limit="${HARNESS_BASE_RUN_TIMEOUT:-420}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --) shift; break ;;
-    -h|--help) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     --project|--dir|--timeout) [ $# -ge 2 ] || die "$1 needs a value"
       case "$1" in --project) proj="$2" ;; --dir) dir="$2" ;; --timeout) limit="$2" ;; esac; shift 2 ;;
     *) die "unknown option $1 (the command goes after --)" ;;
@@ -129,8 +130,9 @@ show() { cut -c1-300 | sed -e 's/ ::$//' -e 's/ :: /: /' -e 's/^/  - /'; }
 tail_of() { echo "--- the end of the output"; tail -n "$2" "$1" | cut -c1-400; }
 unknown() { echo "new-failures: $1, so every failure counts as new"; tail_of "$tmp/now.log" 40; exit 3; }
 
+began=$SECONDS
 (cd "$dir" && "$@") > "$tmp/now.log" 2>&1 < /dev/null
-rc=$?
+rc=$?; took=$((SECONDS - began))
 if [ "$rc" -eq 0 ]; then echo "ok: the command passed"; exit 0; fi
 failures "$tmp/now.log" "$proj" > "$tmp/now"
 [ -s "$tmp/now" ] || unknown "it ended with exit $rc and names no failure this script knows"
@@ -169,6 +171,11 @@ printf '{}' | CLAUDE_PROJECT_DIR="$proj" bash -c '. "$1" && harness_dir >/dev/nu
 if [ -L "$proj/.harness" ] || [ -L "$runs" ] || [ -n "$(git -C "$proj" ls-files -- "$runs" | head -n 1)" ]; then unknown "$runs is a link or is in git"; fi
 mkdir -p "$runs" || unknown "cannot write $runs"
 if [ ! -f "$runs/$key" ]; then
+  # What took longer here than the old code gets would only be cut off there, after as long a wait.
+  if [ "$took" -gt "$limit" ]; then
+    echo "What failed:"; head -n 30 "$tmp/now" | show
+    unknown "the command took $took seconds, longer than the run on the old code gets ($limit), so that was not started. Run this again with only the files that failed (both runs are short then)"
+  fi
   find "$runs" -type f -mtime +2 -exec rm -f {} + 2>/dev/null
   copy="$(bash "$here/prove.sh" open --project "$proj" --name base-run --head "$base" 2>"$tmp/open.err")" || { copy=""; unknown "no copy of $base: $(tail -n 1 "$tmp/open.err")"; }
   # Files git ignores (.env.local) make the two runs alike. Folders are left out: a build folder

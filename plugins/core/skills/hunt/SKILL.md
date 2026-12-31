@@ -21,7 +21,7 @@ the files the subagents write, but for the report.
 
 ## 1. Scope
 `prove` below is `bash <harness scripts dir>/prove.sh`; the scripts dir is in the session context.
-`<name>` is the branch or `pr-<n>`, with `/` written as `__`. Start with `prove begin --name
+`<name>` is the branch under review (never the base) or `pr-<n>`, with `/` written as `__`. Start with `prove begin --name
 <name>`, which sets aside the proofs of an earlier hunt: its ids mean other findings.
 - **Base and head.** Head is always a commit, so that finders, the anchor check and the proofs all
   read the same code.

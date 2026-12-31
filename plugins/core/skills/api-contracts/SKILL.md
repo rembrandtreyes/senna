@@ -54,7 +54,8 @@ Add to the file, before the code:
 
 Many rows, few mechanisms: one place that makes a call and turns every failure into the same few outcomes,
 one state with named phases, rather than a catch and a flag per row. If the rows need more than that, make
-the design simpler before writing it. Then build until the tests pass. A failure you meet on the way
+the design simpler before writing it. Then build until the tests pass (of a browser suite of more than about 5
+minutes, the specs that reach your change: the whole of it is CI's). A failure you meet on the way
 becomes a row and a failing test first.
 
 Before the commit, run `.harness/bin/tidy` and do what each line says; one that stays has a reason that is not

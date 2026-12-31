@@ -121,6 +121,9 @@ ok "grading: the reviewer's tree has the work, without the kit's files, the cont
   t="$ro/blind/$(label one senna)"; [ -f "$t/made-1.txt" ] && [ -f "$t/docs/keep.md" ] && [ ! -e "$t/.harness" ] && [ ! -e "$t/hidden-test" ] && [ "$(git -C "$t" rev-list --count HEAD)" -eq 2 ] && ! printf "%s" "$out" | grep -qE "senna|gstack|pstack|pocock|plain"'
 ok "grading: why a check failed is kept, away from what the reviewer sees" 'grep -qx "it wanted made-2" "$ro/check-logs/$(label one plain).log" && [ ! -s "$ro/check-logs/$(label one senna).log" ] && ! grep -rq "it wanted made-2" "$ro/blind" && printf "%s" "$out" | grep -q "^$(label one plain): 1 of 2 checks passed, why not in check-logs/"'
 ok "grading: nothing a check started outlives the copy it worked in" '! ps -eo args 2>/dev/null | grep -qx "sleep 97"'
+mkdir -p "$tmp/live/in" "$tmp/live-too"; (cd "$tmp/live-too" && exec sleep 96) & sib=$!
+out="$(. "$repo/evals/lib.sh"; cd "$tmp/live/in" || exit; (exec sleep 95) & stop_in "$tmp/live"; echo "still here in $(pwd)")"
+ok "a caller that stands in the folder itself lives on, and so does a folder with a longer name" '[ "$out" = "still here in /" ] && ! ps -eo args | grep -qx "sleep 95" && kill -0 "$sib"'; kill "$sib"
 cp "$ro/key.tsv" "$tmp/key1"; grade
 ok "grading again keeps the labels and checks nothing twice" '[ "$code" -eq 0 ] && cmp -s "$ro/key.tsv" "$tmp/key1" && [ "$(grep -c . "$ro/checks.tsv")" -eq 20 ]'
 sed "/^$(label two plain)	/d" "$ro/checks.tsv" > "$tmp/c" && cp "$tmp/c" "$ro/checks.tsv"; echo 'exit 3' > "$tmp/sealed/two/check.sh"; grade

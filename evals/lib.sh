@@ -35,6 +35,7 @@ only_the_kit() {
 stop_in() {
   local d p w; d="$(cd "$1" 2>/dev/null && pwd -P)" || return 0
   case "$d" in /|'') return 0 ;; esac
+  case "$(pwd -P)/" in "$d"/*) cd / || return 0 ;; esac   # or it would end the caller too
   if [ -d /proc/self/cwd ]; then for p in /proc/[0-9]*; do w="$(readlink "$p/cwd" 2>/dev/null)" && printf '%s\t%s\n' "${p#/proc/}" "$w"; done
   else lsof -a -d cwd -Fpn 2>/dev/null | awk '/^p/ { p = substr($0, 2) } /^n/ { print p "\t" substr($0, 2) }'; fi \
     | while IFS="$(printf '\t')" read -r p w; do case "$w" in "$d"|"$d"/*) kill -KILL "$p" 2>/dev/null ;; esac; done

@@ -12,10 +12,10 @@ is what `.harness/bin/baselines base` prints.
 The request and its approved stories (the task file) stand. **A finding is no reason to go against them, and
 "fix every bug" is no order to build something new.** So you never:
 - change what an approved story says happens, or a test that pins it, to make a finding go away;
-- add a page, a route, an email, a table or column, a setting, a dependency or a step for the user that the
+- add a page, a route, an email, a table, a setting, a dependency or a step for the user that the
   request doesn't name, even when it would be the best cure, and even when your list spells it out.
 Find the smaller cure in what is there: refuse the input, say what went wrong, keep the old value, do it in
-the right order. When there is none, leave it and return it as `owner`, with the question and the smallest
+the right order, add a column to the change's own migration. When there is none, leave it and return it as `owner`, with the question and the smallest
 options. What is under `For the owner` in a report is not on your list.
 
 ## What you may change
