@@ -29,4 +29,4 @@ give the command or benchmark that would measure it.
 ## api
 Contract first: the request and response shapes before and after, whether the change is
 breaking, how it's versioned, which clients are affected, and whether the schema or OpenAPI
-file changed with it. Follow the api-contracts skill (ops plugin) if it's installed.
+file changed with it. Follow the api-contracts skill (core plugin) if it's installed.

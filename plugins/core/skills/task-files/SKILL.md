@@ -16,6 +16,7 @@ named `T-<number>-<slug>.md`. `.harness/current-task` holds the path of the acti
 Status: todo            # todo | in-progress | review | done | blocked
 Depends on: T-010       # or "none"
 Touches: services/api/middleware/*, services/api/config.go
+Reuses: services/api/middleware/auth.go:20 key lookup    # existing code to build on; a new file needs a reason
 Stack: go
 Spec: specs/rate-limits/spec.md, milestone M2      # only for tasks from a spec
 Requirements: R-3, R-5                             # the PRD requirement IDs this task delivers
@@ -46,8 +47,7 @@ Why now, links, constraints, and assumptions made during planning.
 - **`Touches:` predicts conflicts.** Two tasks with overlapping `Touches:` shouldn't run in
   parallel worktrees.
 - **Cross-stack changes** (for example, a TS client plus a Go service) either get one task per side
-  with a contract task first, or one task that lists both stacks. See the api-contracts skill if
-  it's installed.
+  with a contract task first, or one task that lists both stacks (api-contracts skill).
 - **Update as you go.** Set `Status: in-progress` when starting, append to `Log` at milestones, and
   set `Status: review` in /send-it. Anything learned that changes the plan goes in `Context`.
 - If a task balloons, stop and split it. Don't silently expand scope.

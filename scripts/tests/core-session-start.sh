@@ -32,6 +32,8 @@ ok() { checks=$((checks + 1)); set +o pipefail; eval "$2"; set -- "$1" "$?"; set
 out="$(run)"; code=$?
 ok "no records: exit 0" '[ "$code" -eq 0 ]'
 lacks "no records: no section" "Decision records"
+has "the contract step is named before any code is written" "load the \`api-contracts\` skill before you write code"
+ok "and that skill is in this plugin" '[ -f "$(dirname "$hook")/../../skills/api-contracts/SKILL.md" ]'
 
 # docs/adr/ with no source file: the formats teams already use.
 A=docs/adr; mkdir -p "$A" tasks .harness

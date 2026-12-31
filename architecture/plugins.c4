@@ -3,7 +3,7 @@
 model {
   extend harness {
     ops = service 'ops plugin' {
-      description 'Security review, Sentry triage, and API contract discipline'
+      description 'Security review and Sentry triage'
       technology 'markdown, MCP'
       link ../plugins/ops 'code'
 
@@ -21,11 +21,6 @@ model {
         description 'Has the error-reader pull a Sentry issue, assesses impact, and hands the fix to the debugger'
         technology 'command'
         link ../plugins/ops/commands/triage.md 'code'
-      }
-      apiContracts = component 'api-contracts' {
-        description 'Contract-first rules for endpoints shared across TS, Go, and Rust'
-        technology 'skill'
-        link ../plugins/ops/skills/api-contracts/SKILL.md 'code'
       }
     }
 

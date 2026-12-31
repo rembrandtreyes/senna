@@ -28,8 +28,9 @@ git -C "$root" rev-parse --is-inside-work-tree >/dev/null 2>&1 && harness_dir >/
 
 echo "## Harness context"
 echo "- Mode: **${mode}** (change with HARNESS_MODE env var or .harness/mode). interactive = light checks; parallel/auto = strict stop checks, progress log."
-echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, prove.sh, and a script for each command below)"
-echo "- **Scope: change only what the task needs.** A bug, failing test or lint error that was there before goes in your report, unrepaired. When new code needs shared older code to act differently, give it a version of its own; don't rewrite the shared one."
+echo "- Harness scripts dir: ${CLAUDE_PLUGIN_ROOT:-unknown}/scripts (worktree.sh, rid-check.sh, prove.sh, one per command below)"
+echo "- **Scope: change only what the task needs.** A bug, failing test or lint error that was there before goes in your report, unrepaired. New code that needs shared older code to act differently gets its own version. A new file needs a reason: reuse first."
+echo "- **Contract first.** A change to an API call, server action, form or saved data: load the \`api-contracts\` skill before you write code."
 # Fixed entry points to some of those scripts, rewritten each session: .harness/bin/evidence,
 # .harness/bin/team-skills, .harness/bin/baselines, .harness/bin/mutation,
 # .harness/bin/risk-tier, .harness/bin/rules, .harness/bin/new-failures and so on. A command file, a permission rule and a tool's
@@ -47,7 +48,7 @@ if [ -d "$H" ] && [ ! -L "$H" ] && [ -n "$proot" ] && [ ! -L "$H/bin" ] && mkdir
         "$root" "$proot/${pair#*:}" > "$H/bin/${pair%%:*}" 2>/dev/null && chmod +x "$H/bin/${pair%%:*}" 2>/dev/null
     fi
   done
-  echo "- Harness commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (runs a check; says which failures this change caused), \`tidy\` (repeated blocks and over-complex functions it added), \`baselines\` (suppressions it added, tests it dropped), \`evidence\` (file or check evidence), \`risk-tier\` (does it need a full review), \`mutation\` (mutation run on changed files), \`impact\` (with Ariadne: the tests a change reaches), \`rules\` (each rule, its enforcer and case), \`team-skills\` (the team-skills map), \`tests-first\` and \`qa\` (for those commands), \`pr-bot\` (pull request bots: only when asked)"
+  echo "- Harness commands, run as \`.harness/bin/<name>\`: \`new-failures -- <command>\` (which failures this change caused), \`tidy\` (**run before a commit**: repeated, unused and over-complex code it added; clean it up), \`baselines\` (suppressions it added, tests it dropped), \`evidence\` (file or check evidence), \`risk-tier\` (full review or not), \`mutation\`, \`impact\` (with Ariadne: tests a change reaches), \`rules\`, \`team-skills\`, \`tests-first\`, \`qa\`, \`pr-bot\` (only when asked)"
 fi
 
 # Stack detection (shallow, skips heavy dirs)

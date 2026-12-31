@@ -47,6 +47,11 @@ function; a loss that a comment or the fixer calls known still gets its block.
   Run: <the command> → <what it printed>
   Fix: <the change to make>
 ```
+**One part, several bugs.** When two or more blocks with real harm (data lost or wrong, a hole, a crash, a
+failure shown as success) are in the same function, component or piece of state, add a line
+`Rethink: <path, the part>: <the states or copies it juggles, and what it could do without>`. Another patch
+there would bring the next bug.
+
 Leave out taste, missing tests and bugs that the code had before the fix and still has in the same
 way. End with `Held up:` and the kinds of value and callers you ran that came out right, then
 `Not tried:` and why. If nothing is wrong, say so in one line above those two.

@@ -45,6 +45,10 @@ with you, so you never ship alone.
   work, `curl | sh`, and reads of secrets before they run, in Claude's own commands and in the
   ones a skill injects as it loads. They fail closed: a guard that crashes, times out, has no
   `jq`, or meets a rule it can't read blocks the call instead of letting it through.
+- **A contract before code.** A change that touches an API call, a server action, a form or saved data starts
+  with the `api-contracts` skill, on a plain request too: the schemas both sides check at runtime,
+  every way each call can fail and what the user and their data see of it, which copy wins, and a
+  failing test for each. The plan names the code it reuses and gives a reason for each new file.
 - **Edit hooks** format and lint every file the moment it's written, in under two seconds.
 - **Stop hooks** run typecheck, build, and tests before Claude stops, only for the languages
   that changed. A test, type or lint error that was there before the change is shown, not sent back
@@ -82,7 +86,8 @@ with you, so you never ship alone.
   one copy of it at a time, against local services. The work is done by subagents that write to
   files in `.harness/hunt/`, so a hunt adds little to the session it runs in. When you then ask for the
   fixes, one fresh subagent makes them, in the change's own code, and another rechecks them before
-  they count: nobody has read that code yet, and a fix often gives old code a new job. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
+  they count: nobody has read that code yet, and a fix often gives old code a new job. When the recheck
+  finds several serious new bugs in one part, that part is rewritten simpler instead of patched again. `/hunt xhigh` lets `/code-review xhigh` find the bugs and keeps the proof. On 15
   held-out cases `/hunt` flagged all 12 planted bugs, as did gstack's `/review` and
   `/code-review xhigh`, at several times their cost. Its edge is the proof: 33 of its 42
   must-fix findings came with a failing test (evals/README.md, "Review benchmark 2"). On seven
@@ -134,12 +139,12 @@ and debugger agents, and an optional phone alert when Claude needs you.
 
 | Plugin | For | What it brings |
 |---|---|---|
-| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
+| `core` | every project | session context, guardrails, review gates, handoffs, the retro loop, decision records; explorer, reviewer, best-practices, records-sync, and debugger agents; the API contracts skill; `/breakdown` `/worktree` `/send-it` `/vet` `/hunt` `/pr-bot` `/tests-first` `/qa` `/records` `/handoff` `/retro` `/test-audit` `/icm` `/adopt` |
 | `plan` | features, projects | intake router, `/prd`, `/spec` with competing designs, reviewer lenses, `/present` review decks, `/debrief`, `/test-spec` stories you approve before the build; requirement IDs traced from PRD to story to task to test |
 | `lang-ts` | React, Next, Expo | format + lint on edit, typecheck (+ tests) on stop |
 | `lang-go` | Go | gofmt on edit, build + vet (+ tests) on stop |
 | `lang-rust` | Rust | rustfmt on edit, clippy (+ tests) on stop, perf workflow skill |
-| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent), API contracts skill |
+| `ops` | services | security-auditor agent, `/triage` via Sentry MCP (the event is read by a read-only error-reader agent) |
 | `pr-story` | pull requests (opt-in) | PR descriptions and reviews told as a story, with evidence for every claim; author and reviewer modes, per-change checklists, and a facts script for size, tags, and refs |
 | `decision-log` | any branch (opt-in) | each decision in its own file as it's settled, reloaded every session and after compaction; a check at each stop for one that wasn't logged (about 3s); `/decide` |
 | `lang-template` | other stacks | copy it to add Python, Java, Kotlin, Swift... (not listed in the marketplace) |
@@ -213,10 +218,12 @@ Forking it? Change the repo in `templates/project-settings.json` and the author 
 /tests-first T-3  a model that won't build the task writes its tests; you approve them, and they are
                   locked while it is built, some of them hidden (see "Tests before code")
 /worktree T-3 T-4 one worktree per independent task (unique ports, env copied, deps installed)
-  ...implement... hooks format and lint every edit and verify at every stop
+  ...implement... api-contracts first (schemas, failures, a failing test for each); hooks format and
+                  lint every edit and verify at every stop
 /qa               the app from before the change and from after it, taken through the same steps, with
                   pictures side by side (see "Proof from the running app")
-/send-it          checks, run it and file the evidence, reviewer + security-auditor in parallel,
+/send-it          checks, run it and file the evidence, one fresh reviewer of the whole change that is told
+                  nothing of earlier findings (+ security-auditor and best-practices on risky changes),
                   fix blockers, open a draft PR, hand it to /steward
 /vet 42           review a PR (or a branch): story, bugs, decision records, current practice
 /hunt             deep bug search on a branch or PR; each must-fix proven by a failing test
@@ -374,8 +381,9 @@ would install, delete, push or reach the network is left for you.
 
 **Repeated code.** `.harness/bin/tidy` (core's `scripts/tidy.sh`) lists what a change repeats, from its own code
 or from the project's (blocks of 50 tokens and 5 lines or more, tests and generated files left out),
-and the functions it adds with more than 20 paths through them, by the project's own eslint. `/send-it`
-runs it with the other checks, and so does the subagent that fixes what `/hunt` found. It never blocks.
+the JavaScript and TypeScript exports and files it adds that nothing uses, and the functions it adds with
+more than 20 paths through them, by the project's own eslint. Session start tells Claude to run it before
+a commit, `/send-it` runs it with the other checks, and so does the subagent that fixes what `/hunt` found. It never blocks.
 
 **Baselines.** The baselines gate (core, Stop) asks `scripts/baselines.sh check` what the change
 did to five counts: suppression comments, skipped tests, focused tests, test cases and test
@@ -738,7 +746,7 @@ plugins/
   lang-ts/        React/Next/Expo: format+lint on edit, typecheck(+tests) on stop
   lang-go/        gofmt on edit, build+vet(+tests) on stop
   lang-rust/      rustfmt on edit, clippy(+tests) on stop, perf workflow skill
-  ops/            security-auditor agent, /triage via Sentry MCP, api-contracts skill
+  ops/            security-auditor agent, /triage via Sentry MCP
   pr-story/       PR descriptions and reviews told as a story, evidence for every claim (opt-in)
   decision-log/   a file per decision, reloaded each session, checked at each stop (opt-in)
   lang-template/  copy to add Python, Java, Kotlin, Swift... (not listed in marketplace)

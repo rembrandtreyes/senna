@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fixture test for plugins/core/scripts/tidy.sh: which repeated blocks it lists for a change, which it
-# leaves alone, and the functions over the complexity limit (a fake eslint). Throwaway repo only; no
+# leaves alone, the exports and files nothing uses, and the functions over the complexity limit (a fake eslint). Throwaway repo only; no
 # model, no network. Run by scripts/validate.sh. Exit 0 = all pass. KEEP=1 keeps the fixture.
 # shellcheck disable=SC2034,SC2016  # out and code are read in eval'd checks; fixture text holds $
 set -uo pipefail
@@ -30,7 +30,7 @@ echo 'export const one = 1;' > src/small.ts
 git add -A; git commit -qm base; git checkout -q -b feat
 
 T; ok "no change: nothing to measure" '[ "$code" -eq 3 ]'
-echo 'export const two = 2;' >> src/small.ts; T
+echo 'const two = 2;' >> src/small.ts; T
 ok "a small change: ok, and older twins are not its business" '[ "$code" -eq 0 ] && grep -q "^ok" <<<"$out"'
 { echo 'import { b } from "b";'; echo; echo '// this one posts'; block POST | sed 's/^  /      /'; } > src/new.ts; T
 ok "a block copied from older code, with other spacing: listed with its place" '[ "$code" -eq 1 ] && grep -qE "^repeats src/new.ts:[45]-1[23] = src/(old|twin2?).ts:" <<<"$out"'
@@ -46,8 +46,29 @@ mkdir -p src/__tests__ e2e; block a > src/__tests__/a.ts; block b > src/b.test.t
 ok "tests and generated files are not counted" '[ "$code" -ne 1 ]'
 rm -r src/__tests__ e2e src/b.test.ts src/database.ts
 { for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do printf 'import { x%s, y%s } from "./m%s";\n' "$i" "$i" "$i"; done; } > src/i1.ts; cp src/i1.ts src/i2.ts; T
-ok "nor are the same imports in two files" '[ "$code" -ne 1 ]'
+ok "nor are the same imports in two files" '! grep -q "^repeats" <<<"$out"'
 rm src/i1.ts src/i2.ts
+
+# unused: what this change exports, or a file it adds, that nothing else uses
+git add -A; git commit -qm "before unused"; B="$(git rev-parse HEAD)"
+mkdir -p src/app/items src/lib scripts
+printf 'export function used() { return inner(); }\nexport function inner() { return 1; }\nexport const LOST = 2;\nexport type Shape = { a: number };\nexport default used;\n' > src/lib/math.ts
+printf 'import { used, type Shape } from "../../lib/math";\nexport async function GET() { return used() as unknown as Shape; }\nexport const dynamic = "force-dynamic";\n' > src/app/items/route.ts
+echo 'export default function Screen() { return null; }' > src/app/screen.tsx
+echo 'const orphan = 1; console.log(orphan);' > src/lib/orphan.ts
+echo 'export const seed = 1;' > scripts/seed.ts
+mkdir -p src/lib/box 'src/lib/(group)/[id]'; echo 'export const x = 1;' > 'src/lib/(group)/[id]/panel.ts'; echo 'import "./(group)/[id]/panel"; import { x } from "./(group)/[id]/panel"; x;' > src/lib/uses.test.ts; echo 'export const box = 1;' > src/lib/box/index.ts
+echo 'export const old = 1;' >> src/twin.ts
+printf 'import { box } from "../src/lib/box";\nimport { onlyTested } from "../src/lib/tested";\nbox; onlyTested;\n' > src/lib/box.test.ts; echo 'export const onlyTested = 1;' > src/lib/tested.ts
+T "$B"
+ok "an export nothing uses is listed with its line" '[ "$code" -eq 1 ] && grep -qxF "unused src/lib/math.ts:3 LOST: nothing uses it" <<<"$out"'
+ok "one that only its own file uses needs no export" 'grep -qF "unused src/lib/math.ts:2 inner: only this file uses it" <<<"$out"'
+ok "a new file nothing imports is listed, once" '[ "$(grep -c "src/lib/orphan.ts" <<<"$out")" -eq 1 ] && grep -qxF "unused src/lib/orphan.ts nothing imports it" <<<"$out"'
+ok "an unused export added to an older file is listed" 'grep -qF "unused src/twin.ts:11 old: nothing uses it" <<<"$out"'
+ok "what is imported, a type, a framework file, a route's default, a script and what tests use are left alone" '[ "$(grep -c "^unused" <<<"$out")" -eq 4 ]'
+git add -A; git commit -qm unused; T HEAD
+ok "what was unused before is not this change's business" '[ "$code" -eq 3 ]'
+git rm -q -r src/app src/lib scripts; git checkout -q "$B" -- src/twin.ts; git commit -qm "undo unused"
 
 # complexity: the project's own eslint, faked: it reports what complex.json says
 cat > node_modules/.bin/eslint <<'X'
@@ -56,7 +77,7 @@ echo "$*" > "$ESLINT_ARGS"; [ ! -f complex.json ] || { cat complex.json; exit 1;
 X
 chmod +x node_modules/.bin/eslint; export ESLINT_ARGS="$tmp/args"
 printf '[{"filePath": "%s/src/small.ts", "messages": [{"ruleId": "complexity", "line": 1, "message": "Function old has a complexity of 30."}, {"ruleId": "no-x", "line": 3, "message": "no"}, {"ruleId": "complexity", "line": 3, "message": "Function new has a complexity of 21."}]}]\n' "$r" > complex.json
-echo 'export const three = 3;' >> src/small.ts; T
+echo 'const three = 3;' >> src/small.ts; T
 ok "a function over the limit in an added line is listed" '[ "$code" -eq 1 ] && grep -qxF "complex src/small.ts:3 Function new has a complexity of 21." <<<"$out"'
 ok "one that was there before is not, nor another rule" '[ "$(grep -c "^complex" <<<"$out")" -eq 1 ]'
 ok "eslint is asked for that rule, for the changed files" 'grep -qF "complexity: [error, 20]" "$ESLINT_ARGS" && grep -qF "src/small.ts" "$ESLINT_ARGS" && ! grep -qF "src/old.ts" "$ESLINT_ARGS"'

@@ -71,6 +71,7 @@ Name the specific triggers with evidence from the code, not just their numbers. 
 for bugs and small tasks.
 
 ## After the user answers
+- Whatever the route, code that touches an API call, form or saved data starts with the api-contracts skill.
 - Confirmed: start the route. For /prd, pass along what you already learned so its interview
   doesn't re-ask.
 - Overridden: take their route without arguing. If the override skips a trigger worth covering

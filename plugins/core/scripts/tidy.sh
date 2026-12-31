@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # tidy.sh [--project <dir>] [<base>]
-# Two things a reviewer sees at once and the writer of a change does not, counted in the lines this
+# Three things a reviewer sees at once and the writer of a change does not, counted in the lines this
 # change added (from baselines.sh base, or the commit given), tests and generated files left out:
 #   repeats   a block of code that is in the repository twice: at least 50 tokens over 5 lines, the
 #             same token for token (spacing, blank lines, comments and imports aside)
+#   unused    JavaScript and TypeScript: an export that no other file names, a new file nothing imports
+#             (a framework's own files and default exports are left alone)
 #   complex   a function over eslint's own limit of 20 paths, in a project that has eslint
-# Prints one line each: "repeats <path:from-to> = <path:from-to>", "complex <path:line> <what>".
-# Exit 0 = neither, 1 = something is listed, 3 = there is nothing to measure, 2 = usage.
+# Prints one line each: "repeats <path:from-to> = <path:from-to>", "unused <path:line> <what>",
+# "complex <path:line> <what>".
+# Exit 0 = nothing, 1 = something is listed, 3 = there is nothing to measure, 2 = usage.
 # A line here is a question, not an order: some repeats are the framework's own form.
 # Portable: bash 3.2, BSD awk and git.
 set -uo pipefail
@@ -15,7 +18,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 die() { echo "tidy: $*" >&2; exit 2; }
 proj=""
 case "${1:-}" in
-  -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   --project) proj="${2:?--project needs a directory}"; shift 2 ;;
 esac
 if [ -z "$proj" ]; then proj="${CLAUDE_PROJECT_DIR:-}"; fi
@@ -112,6 +115,60 @@ LC_ALL=C sort -t "$TAB" -k1,1 -k5,5nr "$tmp/pairs" | awk -F'\t' '
     n++; a[n] = $2 + 0; b[n] = $3 + 0; line[n] = "repeats " $1 ":" $2 "-" $3 " = " $4 }
   END { for (i = 1; i <= n; i++) print line[i] (more[i] ? ", and " more[i] " more like it" : "") }' > "$tmp/out"
 
+# unused: names are compared as words, so one that only a comment mentions still counts as used
+FRAMEWORK='(^|/)(page|layout|route|loading|error|global-error|not-found|forbidden|unauthorized|template|default|middleware|proxy|instrumentation|instrumentation-client|mdx-components|sitemap|robots|manifest|icon|apple-icon|opengraph-image|twitter-image|index|main|server|_[^/]*|\+[^/]*|entry[^/]*|[^/]*\.config)\.[cm]?[jt]sx?$|(^|/)(pages|routes|api|scripts|bin)/'
+grep -E '\.[cm]?[jt]sx?$' "$tmp/files" | grep -vE "$FRAMEWORK" > "$tmp/mods"
+if [ -s "$tmp/mods" ]; then
+  { g ls-files; g ls-files --others --exclude-standard; } | grep -E '\.([cm]?[jt]sx?|vue|svelte|astro|mdx|html)$|(^|/)package\.json$' \
+    | grep -vE '(^|/)(node_modules|vendor|dist|build|\.next|\.harness)/' | LC_ALL=C sort -u \
+    | while IFS= read -r f; do [ -f "$top/$f" ] && [ ! -L "$top/$f" ] && printf '%s\n' "$f"; done > "$tmp/refs"
+  : > "$tmp/new"
+  while IFS= read -r f; do g cat-file -e "$base:$f" 2>/dev/null || printf '%s\n' "$f" >> "$tmp/new"; done < "$tmp/mods"
+  (cd "$top" && LC_ALL=C awk -v lists="$tmp" '
+    function is_added(f, l,  i) { for (i = 1; i <= nr[f]; i++) if (l >= from[f, i] && l <= to[f, i]) return 1; return 0 }
+    BEGIN {
+      while ((getline s < (lists "/added")) > 0) { split(s, a, "\t"); nr[a[1]]++; from[a[1], nr[a[1]]] = a[2] + 0; to[a[1], nr[a[1]]] = a[3] + 0 }
+      while ((getline f < (lists "/new")) > 0) { stem = f; sub(/.*\//, "", stem); sub(/\.[^.]*$/, "", stem); fresh[f] = stem; stems[stem] = 1 }
+      while ((getline f < (lists "/mods")) > 0) {
+        ln = 0
+        while ((getline s < f) > 0) {
+          ln++
+          if (s ~ /^export default /) dflt[f] = 1
+          if (s !~ /^export (async |declare |abstract )*(function|const|let|class|type|interface|enum)[* ]/ || !is_added(f, ln)) continue
+          sub(/^export (async |declare |abstract )*(function|const|let|class|type|interface|enum)[* ]+(enum )?/, "", s)
+          if (!match(s, /^[A-Za-z_$][A-Za-z0-9_$]*/)) continue
+          k = ++n; name[k] = substr(s, 1, RLENGTH); file[k] = f; line[k] = ln; want[name[k]] = 1
+        }
+        close(f)
+      }
+      while ((getline f < (lists "/refs")) > 0) {
+        while ((getline s < f) > 0) {
+          if (length(s) > 5000) continue
+          # a quoted path ends in the name of the file it means: "./box/math", "./math.js", "math"
+          q = s
+          while (match(q, /[\/"\047`][A-Za-z0-9_$.-]+["\047`?]/)) {
+            t = substr(q, RSTART + 1, RLENGTH - 2); q = substr(q, RSTART + RLENGTH - 1)
+            if (t in stems) { imports[t]++; self[t, f]++ }
+            sub(/\.[^.]*$/, "", t); if (t in stems) { imports[t]++; self[t, f]++ }
+          }
+          while (match(s, /[A-Za-z0-9_$]+/)) {
+            t = substr(s, RSTART, RLENGTH); s = substr(s, RSTART + RLENGTH)
+            if (t in want) { total[t]++; own[t, f]++ }
+          }
+        }
+        close(f)
+      }
+      for (f in fresh) {
+        if (imports[fresh[f]] == self[fresh[f], f] && !(dflt[f] && f ~ /(^|\/)app\//)) { lost[f] = 1; print "unused " f " nothing imports it" }
+      }
+      for (k = 1; k <= n; k++) {
+        if (lost[file[k]] || total[name[k]] > own[name[k], file[k]]) continue
+        if (own[name[k], file[k]] > 1) print "unused " file[k] ":" line[k] " " name[k] ": only this file uses it, so it needs no export"
+        else print "unused " file[k] ":" line[k] " " name[k] ": nothing uses it"
+      }
+    }') | LC_ALL=C sort >> "$tmp/out"
+fi
+
 # complexity, by the project's own eslint, whose settings stay as they are but for this one rule
 grep -E '\.[cm]?[jt]sx?$' "$tmp/files" > "$tmp/js"
 if [ -s "$tmp/js" ] && command -v jq >/dev/null; then
@@ -125,6 +182,6 @@ if [ -s "$tmp/js" ] && command -v jq >/dev/null; then
     else echo "tidy: eslint could not run here, so complexity was not measured" >&2; fi
   fi
 fi
-[ -s "$tmp/out" ] || { echo "ok: no repeated block and no function over the limit in what this change added"; exit 0; }
+[ -s "$tmp/out" ] || { echo "ok: nothing repeated, unused or over the limit in what this change added"; exit 0; }
 cat "$tmp/out"
 exit 1
